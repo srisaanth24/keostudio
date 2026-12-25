@@ -2,7 +2,7 @@ import { Mic, Heart, Pause, Play, Plus } from "lucide-react";
 import { openRecord } from "../Record";
 import { useEffect, useMemo, useState } from "react";
 import { call, pickFiles } from "../api";
-import { act, app, dragStart, edit, fail, now, place, put, rate, refreshLibrary, setting, task, toast, useApp, useClip, useProject, type DragItem } from "../hooks";
+import { act, app, dragStart, edit, fail, findClip, joins, now, place, put, rate, refreshLibrary, setting, task, toast, useApp, useClip, useProject, type DragItem } from "../hooks";
 import { clock, nice } from "../types";
 import { Btn, cx, Empty, Icon, Pic, Row, Search, Section, Select, Slider, Tabs } from "../ui";
 import { MediaPanel } from "../modules/media";
@@ -10,19 +10,21 @@ import { importFiles } from "../modules/media/services";
 import { Mcp } from "./Mcp";
 import { ColourPanel } from "./Colour";
 import { Motion } from "./Motion";
-import { Plugins, Settings } from "./Settings";
+import { Layers } from "./Layers";
+import { TextPanel } from "./Text";
+import { cutName } from "../Inspector";
 import { Templates } from "./Templates";
 import { Wave } from "./Wave";
 
 const fav = (id: string) => (app().settings.favorites ?? []).includes(id);
 const toggleFav = (id: string) => setting("favorites", fav(id) ? app().settings.favorites.filter((x: string) => x !== id) : [...(app().settings.favorites ?? []), id]);
 
-function Library({ kind, items, title, note, wide }: { kind: DragItem["kind"]; items: { id: string; name: string; category: string; description?: string; plugin?: string | null; off?: string }[]; title: string; note?: string; wide?: boolean }) {
+export function Library({ kind, items, title, note, wide, bare, top }: { bare?: boolean; top?: any; kind: DragItem["kind"]; items: { id: string; name: string; category: string; description?: string; plugin?: string | null; off?: string }[]; title: string; note?: string; wide?: boolean }) {
   const [q, setQ] = useState(""), [cat, setCat] = useState("all"), favs: string[] = useApp((s) => s.settings.favorites) ?? [], key = (id: string) => `${kind}:${id}`;
   const cats = useMemo(() => [...new Set(items.map((i) => i.category))], [items]);
   const list = items.filter((i) => (cat === "all" || (cat === "fav" ? favs.includes(key(i.id)) : i.category === cat)) && (i.name + i.category + (i.description ?? "")).toLowerCase().includes(q.toLowerCase()));
-  return <><header className="ph"><h2>{title}</h2></header><Search value={q} onChange={setQ} placeholder={`Search ${title.toLowerCase()}`} /><Tabs pills tabs={[["all", "All"], ["fav", "Favourites"], ...cats.map((c) => [c, nice(c)] as [string, string])]} value={cat} onChange={setCat} />{note && <p className="mute pad">{note}</p>}
-    <div className={cx("grid", wide && "two")}>{list.map((i) => <div key={i.id} className="tile" title={i.description ?? i.name}><button className="hit" onPointerDown={(e) => dragStart(e, { kind, id: i.id, label: i.name })} onClick={() => place({ kind, id: i.id, label: i.name })} aria-label={`Add ${i.name}`}><Pic args={{ kind, id: i.id }} /></button><span>{i.name}</span><button className={cx("heart", favs.includes(key(i.id)) && "on")} aria-label={`Favourite ${i.name}`} aria-pressed={favs.includes(key(i.id))} onClick={() => toggleFav(key(i.id))}><Heart size={12} fill={favs.includes(key(i.id)) ? "currentColor" : "none"} /></button></div>)}</div>{!list.length && <Empty title={cat === "fav" ? "No favourites yet" : "Nothing found"}>{cat === "fav" ? "Use the heart on any item to keep it here." : "Try another word or category."}</Empty>}</>;
+  return <>{!bare && <header className="ph"><h2>{title}</h2></header>}{top}<Search value={q} onChange={setQ} placeholder={`Search ${title.toLowerCase()}`} />{note && <p className="mute pad">{note}</p>}
+    <div className="shelf"><nav aria-label="Categories">{([["all", "All"], ["fav", "Favourites"], ...cats.map((c) => [c, nice(c).replace(/^Color$/, "Colour")])] as [string, string][]).map(([k, l]) => <button key={k} aria-current={cat === k} className={cx(cat === k && "on")} onClick={() => setCat(k)}>{l}</button>)}</nav><div className="pile" key={cat}><div className={cx("grid", wide && "two")}>{list.map((i) => <div key={i.id} className="tile" title={i.description ?? i.name}><button className="hit" onPointerDown={(e) => dragStart(e, { kind, id: i.id, label: i.name })} onClick={() => place({ kind, id: i.id, label: i.name })} aria-label={`Add ${i.name}`}><Pic args={{ kind, id: i.id }} /></button><span>{i.name}</span><button className={cx("heart", favs.includes(key(i.id)) && "on")} aria-label={`Favourite ${i.name}`} aria-pressed={favs.includes(key(i.id))} onClick={() => toggleFav(key(i.id))}><Heart size={12} fill={favs.includes(key(i.id)) ? "currentColor" : "none"} /></button></div>)}</div>{!list.length && <Empty title={cat === "fav" ? "No favourites yet" : "Nothing found"}>{cat === "fav" ? "Use the heart on any item to keep it here." : "Try another word or category."}</Empty>}</div></div></>;
 }
 
 function AudioPanel() {
@@ -60,14 +62,24 @@ function Assets() {
     {tab === "frames" ? <><p className="mute pad">Frames you captured in the media player and pictures made for this project.</p>{!stills.length && <Empty title="No frames yet">Open a file in Media and use the camera button above the picture.</Empty>}<div className="grid two">{stills.map((m) => <div key={m.id} className="tile media"><button className="hit" aria-label={`Add ${m.name}`} onPointerDown={(e) => dragStart(e, { kind: "media", id: m.id, label: m.name, seconds: 5 })} onClick={() => place({ kind: "media", id: m.id, label: m.name })}><Pic cmd="thumb" args={{ media: m.id, seconds: 0 }} version={m.path} /></button><span>{m.name}</span></div>)}</div></> : tab === "looks" ? <><div className="pad"><Btn disabled={!f} onClick={() => f && put({ modal: { kind: "look", clip: f.clip.id, name: f.clip.name } })}>Save look from selected clip…</Btn></div>{!looks.length && <Empty title="No saved looks">A look keeps a clip's effects and colour so you can use them again in any project.</Empty>}<div className="rows">{looks.map((l) => <div key={l.id}><span><b>{l.name}</b><small>{l.effects.length} {l.effects.length === 1 ? "effect" : "effects"} and colour{l.text ? ", with text style" : ""}</small></span><Btn disabled={!sel.length} onClick={() => act("look_apply", { id: l.id, clips: sel })}>Apply</Btn>{l.text && <Btn onClick={() => edit([{ operation: "add_text", start: now(), duration: Math.round(rate() * 4), text: l.text }], "Add saved title")}>Add title</Btn>}<Btn kind="quiet" onClick={() => put({ modal: { kind: "confirm", title: `Delete ${l.name}?`, text: "Clips that already use this look keep it.", yes: "Delete", run: () => call("look_delete", { id: l.id }).then((v) => put({ settings: { ...app().settings, looks: v } })) } })}>Delete</Btn></div>)}</div></> :
         <><div className="pad"><Btn onClick={async () => { const [p] = await pickFiles("Add font", [{ name: "Font", extensions: ["ttf", "otf", "ttc"] }]); if (p) call("font_add", { path: p }).then((r) => { toast(r.message, "good"); refreshLibrary(); }).catch(fail); }}><Plus size={13} />Add font file</Btn></div><div className="fonts">{lib.fonts.map((n) => <button key={n} style={{ fontFamily: `"${n}"` }} title={f?.clip.source.type === "text" ? "Use for the selected text" : "Select a text clip to use this font"} onClick={() => (f?.clip.source.type === "text" ? edit([{ operation: "set_text", clip_id: f.clip.id, text: { font: n } }], "Change font") : toast("Select a text clip first"))}>{n}</button>)}</div></>}</>;
 }
+/** Whether a click changes the selected clip or everything on screen for a while. */
+function Target() { const to = useApp((s) => s.fxTo); return <div className="target"><span>Add to</span><Tabs pills tabs={[["clip", "Selected clip"], ["layer", "Whole picture"]]} value={to} onChange={(v) => put({ fxTo: v })} /></div>; }
+/** Where a click on a transition puts it. */
+function Where() {
+  const p = useProject()!, cut = useApp((s) => s.cut), sel = useApp((s) => s.sel), f = findClip(p, cut?.clip), j = joins(p);
+  if (!cut || !f) return <p className="mute pad">{j.length ? "Click the block between two clips, then choose a transition." : sel.length ? "Added to the start of the selected clip." : "A transition goes where two clips touch."}</p>;
+  const a = cut.edge === "in" ? j.find((x) => x.c.id === cut.clip)?.a : undefined;
+  return <div className="target"><b title={cutName(cut, f.clip, a)}>{cutName(cut, f.clip, a)}</b><button className="link" onClick={() => put({ cut: null })}>Done</button></div>;
+}
 export function Panel() {
-  const tab = useApp((s) => s.tab), lib = useApp((s) => s.lib)!;
+  const tab = useApp((s) => s.tab), lib = useApp((s) => s.lib)!, fx = (filter: boolean) => lib.effects.filter((e) => (e.group === "filter") === filter && (lib.person_tools || !e.needs_matte));
   switch (tab) {
     case "media": return <MediaHome />; case "templates": return <Templates />;
-    case "effects": return <Library kind="effect" title="Effects" items={lib.person_tools ? lib.effects : lib.effects.filter((e) => !e.needs_matte)} />;
-    case "transitions": return <Library kind="transition" title="Transitions" items={lib.transitions} note="Click to add to the start of the selected clip, or drag onto a cut." />;
-    case "text": return <><Library kind="text" title="Text" items={lib.texts} wide /></>;
+    case "effects": return <Library kind="effect" title="Effects" items={fx(false)} top={<Target />} />;
+    case "filters": return <Library key="filters" kind="effect" title="Filters" items={fx(true)} top={<Target />} />;
+    case "transitions": return <Library kind="transition" title="Transitions" items={lib.transitions} top={<Where />} />;
+    case "text": return <TextPanel />; case "layers": return <Layers />;
     case "elements": return <Library kind="element" title="Elements" items={lib.elements} />;
-    case "audio": return <AudioPanel />; case "colour": return <ColourPanel />; case "motion": return <Motion />; case "ai": return <Mcp />; case "plugins": return <Plugins />; default: return <Settings />;
+    case "audio": return <AudioPanel />; case "colour": return <ColourPanel />; case "motion": return <Motion />; case "ai": return <Mcp />;
   }
 }

@@ -95,7 +95,7 @@ pub enum EditCommand {
     SetAudio { clip_id: Id, audio: AudioPatch },
     /// Move a video clip's sound onto its own audio track clip.
     DetachAudio { clip_id: Id },
-    /// Add a mask in project pixels relative to the centre.
+    /// Add a mask in project pixels relative to the centre. Polygon points are shares of its width and height (-0.5 to 0.5).
     AddMask { clip_id: Id, shape: MaskShape, #[serde(default)] x: f64, #[serde(default)] y: f64, width: f64, height: f64, #[serde(default)] feather: f64, #[serde(default)] inverted: bool, #[serde(default)] mode: MaskMode, #[serde(default)] points: Vec<[f64; 2]> },
     /// Change mask options; use set_property for its numbers.
     UpdateMask { clip_id: Id, mask_id: Id, #[serde(default)] inverted: Option<bool>, #[serde(default)] mode: Option<MaskMode>, #[serde(default)] corner_radius: Option<f64>, #[serde(default)] points: Option<Vec<[f64; 2]>> },

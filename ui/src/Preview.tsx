@@ -112,11 +112,14 @@ function Overlay({ k }: { k: number }) {
   }
   const mask = overlay?.mode === "mask" ? c?.masks.find((m) => m.id === overlay.id) : null;
   let maskEl = null;
-  if (mask && c && visual !== undefined) {
+  if (mask && c && visual) {
+    // A mask belongs to the clip, so its handles go through the clip's position, size and rotation.
+    const lt = local(c), tr = c.transform, a0 = (at(tr.rotation, lt) * Math.PI) / 180, sx = at(tr.scale, lt) * at(tr.scale_x, lt) || 0.01, sy = at(tr.scale, lt) * at(tr.scale_y, lt) || 0.01, X = at(tr.x, lt), Y = at(tr.y, lt), AX = at(tr.anchor_x, lt), AY = at(tr.anchor_y, lt);
+    const out = (x: number, y: number) => { const u = (x - AX) * sx, v = (y - AY) * sy; return [X + u * Math.cos(a0) - v * Math.sin(a0), Y + u * Math.sin(a0) + v * Math.cos(a0)]; }, into = (e: { clientX: number; clientY: number }) => { const [x, y] = pt(e), u = x - X, v = y - Y; return [(u * Math.cos(a0) + v * Math.sin(a0)) / sx + AX, (-u * Math.sin(a0) + v * Math.cos(a0)) / sy + AY]; };
     const l = local(c), g = { x: at(mask.x, l), y: at(mask.y, l), w: at(mask.width, l), h: at(mask.height, l), r: at(mask.rotation, l) };
     const put2 = (v: Record<string, number>) => live(`${mask.id}:${l}`, Object.entries(v).map(([n, x]) => ({ operation: "set_property", clip_id: c.id, property: `masks.${mask.id}.${n}`, value: Math.round(x), frame: (mask as any)[n].keyframes?.length ? l : undefined })), "Change mask");
-    maskEl = <div className={cx("frame mask", mask.shape)} style={{ left: (g.x + W / 2) * k, top: (g.y + H / 2) * k, width: g.w * k, height: g.h * k, transform: `translate(-50%,-50%) rotate(${g.r}deg)` }} onPointerDown={(e) => { const [a, b] = pt(e); drag(e, (q) => { const [x, y] = pt(q); put2({ x: g.x + x - a, y: g.y + y - b }); }, settle); }}>
-      <b className="c3" onPointerDown={(e) => drag(e, (q) => { const [x, y] = pt(q); put2({ width: Math.max(8, Math.abs(x - g.x) * 2), height: Math.max(8, Math.abs(y - g.y) * 2) }); }, settle)} /></div>;
+    maskEl = <div className={cx("frame mask", mask.shape)} style={{ left: (out(g.x, g.y)[0] + W / 2) * k, top: (out(g.x, g.y)[1] + H / 2) * k, width: g.w * sx * k, height: g.h * sy * k, transform: `translate(-50%,-50%) rotate(${g.r + at(tr.rotation, lt)}deg)` }} onPointerDown={(e) => { const [a, b] = into(e); drag(e, (q) => { const [x, y] = into(q); put2({ x: g.x + x - a, y: g.y + y - b }); }, settle); }}>
+      <b className="c3" onPointerDown={(e) => drag(e, (q) => { const [x, y] = into(q), t = (-g.r * Math.PI) / 180, u = x - g.x, v = y - g.y; put2({ width: Math.max(8, Math.abs(u * Math.cos(t) - v * Math.sin(t)) * 2), height: Math.max(8, Math.abs(u * Math.sin(t) + v * Math.cos(t)) * 2) }); }, settle)} /></div>;
   }
   let pathEl = null;
   const kx = c?.transform.x.keyframes ?? [], ky = c?.transform.y.keyframes ?? [];

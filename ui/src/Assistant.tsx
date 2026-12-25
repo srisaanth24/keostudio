@@ -1,13 +1,13 @@
 import { ArrowUp, Check, Info, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { call } from "./api";
-import { act, app, now, poll, put, refreshSettings, setting, useApp, useProject } from "./hooks";
+import { openSettings, act, app, now, poll, put, refreshSettings, setting, useApp, useProject } from "./hooks";
 import { money, timecode } from "./types";
 import { Btn, cx, Empty, Icon, Select, Tabs, Toggle } from "./ui";
 
 export const provider = () => { const a = app(); return a.providers.find((p) => p.id === a.settings.provider) ?? a.providers.find((p) => p.connected) ?? null; };
 /** Explains what will be sent before the first request to each provider. */
-export function withConsent(then: () => void, id?: string) { const p = id ? app().providers.find((x) => x.id === id) : provider(); if (!p?.connected) return put({ tab: "settings", settingsPage: "ai" }); if (p.consent) return then(); put({ modal: { kind: "consent", provider: p.id, then } }); }
+export function withConsent(then: () => void, id?: string) { const p = id ? app().providers.find((x) => x.id === id) : provider(); if (!p?.connected) return openSettings("connections"); if (p.consent) return then(); put({ modal: { kind: "consent", provider: p.id, then } }); }
 export function askAi(args: object, shown: string) {
   withConsent(async () => { const p = provider()!, chat = app().chat, earlier = chat.filter((m) => !m.error).slice(-6).map(({ role, text }) => ({ role, text })); put({ chat: [...chat, { role: "user", text: shown }], right: "ai", rightOpen: true }); try { await call("ai_ask", { provider: p.id, playhead: now(), frames: !!p.frames, earlier, ...args }); poll(); } catch (e) { put({ chat: [...app().chat, { role: "assistant", text: String(e), error: true }] }); } });
 }
@@ -16,7 +16,7 @@ export function Assistant() {
   const p = useProject()!, a = useApp(), [text, setText] = useState(""), list = useRef<HTMLDivElement>(null), pr = provider(), running = a.status?.tasks.find((t) => t.kind === "ai" && t.state === "running"), draft = a.st!.draft, mode = a.aiMode, scope = a.sel.length || a.range;
   useEffect(() => { list.current?.scrollTo(0, 1e9); }, [a.chat, draft, running?.note]);
   const send = (t = text) => { if (!t.trim() || running) return; setText(""); askAi({ mode: mode === "generate" ? "edit" : mode, prompt: mode === "generate" ? `Create a complete edit from the media in this project. ${t.trim()}` : t.trim(), clips: mode === "selection" ? a.sel : [], range: mode === "selection" ? a.range : undefined }, t.trim()); };
-  if (!pr?.connected) return <div className="ai"><Empty title="Connect an AI provider"><span>KEO AI plans edits with your own Anthropic or OpenAI API key. The editor, templates and smart tools all work without one.</span></Empty><Btn kind="main" onClick={() => put({ tab: "settings", settingsPage: "ai" })}>Open AI settings</Btn></div>;
+  if (!pr?.connected) return <div className="ai"><Empty title="Connect an AI provider"><span>KEO AI plans edits with your own Anthropic or OpenAI API key. The editor, templates and smart tools all work without one.</span></Empty><Btn kind="main" onClick={() => openSettings("connections")}>Open AI settings</Btn></div>;
   return <div className="ai"><Tabs tabs={[["edit", "Edit"], ["generate", "Generate"], ["selection", "Selection"], ["assist", "Assist"]]} value={mode} onChange={(v) => put({ aiMode: v })} />
     <div className="chat" ref={list} aria-live="polite">{!a.chat.length && !draft && <div className="ideas"><p>{mode === "assist" ? "Ask anything about your edit. Nothing on the timeline changes." : mode === "selection" ? "Changes only the clips or range you select." : mode === "generate" ? "Builds a full edit from your media." : "Describe a change and review it before it is kept."}</p>{IDEAS[mode].map((i) => <button key={i} onClick={() => setText(i)}>{i}</button>)}</div>}{a.chat.map((m, i) => <div key={i} className={cx("msg", m.role, m.error && "bad")}>{m.text}{m.meta && <small>{m.meta}</small>}</div>)}
       {running && <div className="msg assistant busy"><i className="load" /><span>{running.note || "Thinking"}</span><Btn kind="quiet" onClick={() => call("task_cancel", { id: running.id })}><Square size={10} fill="currentColor" />Stop</Btn></div>}

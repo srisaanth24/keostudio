@@ -1,7 +1,7 @@
 import { openRecord } from "../../Record";
 // Everything the Media screens can do. The player, inspector, menus and keyboard all call the same functions.
 import { call, FILES, MEDIA, openMedia, pickFiles, pickFolder, reveal } from "../../api";
-import { act, app, dragStart, edit, fail, now, play, poll, project, put, setSource, task, toast, usePlay, type MenuItem, type Placed } from "../../store";
+import { act, openSettings, app, dragStart, edit, fail, now, play, poll, project, put, setSource, task, toast, usePlay, type MenuItem, type Placed } from "../../store";
 import type { Media, Subclip, Viewed } from "../../types";
 import { menu } from "../../ui";
 import { touch } from "../../Preview";
@@ -95,7 +95,7 @@ export async function importMenu(e: { currentTarget: EventTarget; preventDefault
   const b = (e.currentTarget as HTMLElement).getBoundingClientRect(), at = { clientX: b.left, clientY: b.bottom + 3, preventDefault: () => e.preventDefault() };
   const drives = await call<any>("media_storage").then((r) => r.drives.filter((d: any) => d.kind !== "computer" && d.connected)).catch(() => []);
   menu(at, [{ label: "Files…", key: "⌘I", run: () => importFiles() }, { label: "Folder…", run: () => importFolder() }, { label: "Image sequence…", run: importSequence }, { label: "Folder of sounds…", run: () => importFolder(true) }, { label: "Media from another project…", run: async () => bringIn(await pickFiles("Choose a KEO project or archive", [{ name: "KEO project", extensions: ["keoz", "keo"] }])) }, { label: "From the KEO Library…", run: () => put({ modal: { kind: "keolib" } }) },
-    ...(drives.length ? [null, ...drives.map((d: any) => ({ label: `From ${d.name}…`, run: () => importFolder(false, d.path) }))] : []), null, { label: "Record voice…", key: "R", run: () => openRecord("voice") }, { label: "Record screen…", run: () => openRecord("screen") }, null, { label: "Import settings…", run: () => put({ tab: "settings", settingsPage: "media" }) }]);
+    ...(drives.length ? [null, ...drives.map((d: any) => ({ label: `From ${d.name}…`, run: () => importFolder(false, d.path) }))] : []), null, { label: "Record voice…", key: "R", run: () => openRecord("voice") }, { label: "Record screen…", run: () => openRecord("screen") }, null, { label: "Import settings…", run: () => openSettings("media") }]);
 }
 
 // Files

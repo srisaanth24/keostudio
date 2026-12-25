@@ -1,13 +1,14 @@
 import { create } from "zustand";
 import { blob, call } from "./api";
-import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, State, Status, Track, Viewed } from "./types";
+import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, State, Status, Track, Transition, Viewed } from "./types";
 import { loadIndex, mediaDone, MEDIA_TASKS, showNew } from "./modules/media/store";
 import { fps } from "./types";
 
-export type Tab = "media" | "templates" | "effects" | "transitions" | "text" | "elements" | "audio" | "colour" | "motion" | "ai" | "plugins" | "settings";
+export type Tab = "media" | "templates" | "effects" | "filters" | "transitions" | "text" | "elements" | "audio" | "colour" | "layers" | "motion" | "ai";
 export type Toast = { id: number; text: string; kind: "info" | "error" | "good"; action?: { label: string; run: () => void } };
 export type Overlay = null | { mode: "track"; how: "point" | "object" | "planar" | "face" } | { mode: "mask"; id: string } | { mode: "path" };
 export type DragItem = { kind: "media" | "sound" | "scene" | "effect" | "transition" | "text" | "element" | "look"; id: string; label: string; seconds?: number; /** Everything being dragged, when it is more than one file or part of one. */ items?: Placed[] };
+export type Cut = { clip: string; edge: "in" | "out" };
 export type Placed = { media: string; range?: [number, number] | null; subclip?: string };
 type App = {
   st: State | null; lib: Library | null; status: Status | null; providers: Provider[]; settings: any; ready: boolean;
@@ -15,16 +16,25 @@ type App = {
   modal: null | { kind: string; [k: string]: any }; menu: null | { x: number; y: number; items: MenuItem[] }; toasts: Toast[]; overlay: Overlay; drag: null | (DragItem & { x: number; y: number }); template: string | null; settingsPage: string; full: boolean; chat: { role: "user" | "assistant"; text: string; error?: boolean; meta?: string }[]; aiMode: string;
   /** What the right panel describes, and the file open in the player. */
   focus: "clip" | "media"; source: Viewed | null;
+  /** The cut being given a transition, and whether effects go on the clip or on a layer over everything. */
+  cut: Cut | null; fxTo: "clip" | "layer";
   set: (p: Partial<App>) => void;
 };
 export type MenuItem = null | { label: string; key?: string; run?: () => void; off?: boolean; on?: boolean; items?: MenuItem[] };
 export const useApp = create<App>((set) => ({
-  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "project", full: false, chat: [], aiMode: "edit", focus: "clip", source: null,
+  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "look", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip",
   set,
 }));
 export const app = () => useApp.getState();
 /** Selecting clips also turns the right panel to them. */
-export const put = (p: Partial<App>) => useApp.setState(p.sel?.length && !p.focus ? { ...p, focus: "clip" } : p);
+export const put = (p: Partial<App>) => {
+  const o = { ...p };
+  if (p.sel) { if (p.sel.length && !p.focus) o.focus = "clip"; if (!p.cut) o.cut = null; }
+  // A question asked from Settings goes back to Settings.
+  if (p.modal?.kind === "confirm" && app().modal?.kind === "settings") o.modal = { ...p.modal, back: app().modal };
+  useApp.setState(o);
+};
+export const openSettings = (page?: string) => put({ modal: { kind: "settings" }, ...(page ? { settingsPage: page } : {}) });
 /** Changes many times a second, so it has its own store. */
 export const usePlay = create<{ frame: number; /** The position in a file from Media, which leaves the timeline's own playhead where it is. */ at: number; playing: boolean; peaks: [number, number]; ms: number; serial: number }>(() => ({ frame: 0, at: 0, playing: false, peaks: [0, 0], ms: 0, serial: 0 }));
 export const now = () => usePlay.getState().frame;
@@ -73,19 +83,22 @@ export async function task(cmd: string, args: object = {}) { try { const v = awa
 export const running = (kind: string) => app().status?.tasks.some((t) => t.kind === kind && t.state === "running") ?? false;
 
 const seen = new Set<string>();
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (!document.hidden && !first) poll(); });
 let timer = 0;
 export async function poll() {
   clearTimeout(timer);
   try {
     const asked = performance.now(), s = await call<Status>("status");
-    put({ status: s, ...(asked > sourceAt ? { source: s.source } : {}) });
+    // The same answer as last time is not news, and nothing needs to redraw.
+    if (JSON.stringify(s) !== JSON.stringify(app().status)) put({ status: s });
+    if (asked > sourceAt && JSON.stringify(s.source) !== JSON.stringify(app().source)) put({ source: s.source });
     loadIndex(`${s.media_rev}:${s.revision}`);
     if (app().st?.open !== undefined && s.revision !== app().st!.revision) accept(await call<State>("state"));
     for (const t of s.tasks) if (t.state !== "running" && !seen.has(t.id)) { seen.add(t.id); if (first) continue; await finished(t); }
     for (const j of s.exports) { const k = j.id + j.state; if (["done", "failed"].includes(j.state) && !seen.has(k)) { seen.add(k); if (!first) j.state === "done" ? toast(`${j.name} is ready`, "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(j.options.path)) }) : toast(`Export failed: ${j.error}`, "error"); } }
     first = false;
     const busy = s.tasks.some((t) => t.state === "running") || s.exports.some((j) => ["rendering", "waiting"].includes(j.state)) || (s.imports.open > 0 && !s.imports.paused);
-    timer = window.setTimeout(poll, busy ? 350 : 1200);
+    timer = window.setTimeout(poll, busy ? 350 : document.hidden ? 5000 : 1200);
   } catch { timer = window.setTimeout(poll, 1500); }
 }
 let first = true;
@@ -129,6 +142,9 @@ let active = 0;
 export function image(cmd: string, args: object, version = ""): Promise<string> {
   const k = cmd + JSON.stringify(args) + version;
   let p = urls.get(k);
+  // Pictures not used for a long time are let go, so a long session does not keep growing.
+  if (p) { urls.delete(k); urls.set(k, p); }
+  while (urls.size > 900) { const [old, u] = urls.entries().next().value!; urls.delete(old); u.then(URL.revokeObjectURL, () => {}); }
   if (!p) {
     p = (async () => { if (active >= 3) await new Promise<void>((r) => waiting.push(r)); active++; try { return URL.createObjectURL(new Blob([await blob(cmd, args)])); } finally { active--; waiting.shift()?.(); } })();
     p.catch(() => setTimeout(() => urls.delete(k), 4000));
@@ -149,10 +165,33 @@ export async function place(i: DragItem, frame = now(), track?: string, clip?: s
   else if (i.kind === "sound" || i.kind === "scene") { const r = await act("add_" + i.kind, { id: i.id, start: frame, track }); if (r?.created) put({ sel: r.created.slice(-1) }); }
   else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id)!; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: f * 4, text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
   else if (i.kind === "element") { const e = l.elements.find((e) => e.id === i.id)!; const r = await edit([{ operation: "add_shape", start: frame, duration: f * 4, track_id: track, shape: { kind: e.id, width: e.width, height: e.height, fill: e.fill, stroke: e.stroke, stroke_width: e.stroke_width, glow: e.id.includes("glow") ? 1 : 0 } }], `Add ${e.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (i.kind === "effect" && !clip && (app().fxTo === "layer" || !target.length)) await overAll(i, frame, track);
+  else if (i.kind === "transition" && !clip && app().cut) await cutTo(app().cut!, i.id, i.label);
   else if (!target.length) toast(`Select a clip first, or drag ${i.label} onto one`);
   else if (i.kind === "effect") { if (await edit(target.map((c) => ({ operation: "add_effect", clip_id: c, effect: i.id })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
   else if (i.kind === "look") await edit(target.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: i.id, lut_intensity: 1 } })), `Apply ${i.label}`);
   else if (i.kind === "transition") { const t = { kind: i.id, duration: Math.round(f * 0.6) }; if (await edit(target.map((c) => ({ operation: "set_transition", clip_id: c, edge: "in", transition: t })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
+}
+/** Puts an effect over the whole picture for a few seconds, as an adjustment layer. */
+export async function overAll(i: DragItem, frame: number, track?: string) {
+  const p = project()!; if (!length(p)) return toast("Add a clip to the timeline first");
+  const key = "layer-" + Date.now(), a = await edit([{ operation: "add_adjustment", start: frame, duration: Math.round(rate() * 3), track_id: track }], `Add ${i.label}`, key), id = a?.created?.at(-1);
+  if (id && (await edit([{ operation: "add_effect", clip_id: id, effect: i.id }, { operation: "set_clip", clip_id: id, options: { name: i.label } }], `Add ${i.label}`, key))) put({ sel: [id], clipTab: "effects", right: "props" });
+}
+/** The place where one clip hands over to the next on the same track. */
+export const joins = (p: Project) => seqOf(p).tracks.filter((t) => t.kind === "video" && !t.locked).flatMap((t) => t.clips.slice(1).map((c, i) => ({ a: t.clips[i], c })).filter((x) => x.a.start + x.a.duration === x.c.start));
+/** Long enough to see, never longer than half of either clip. */
+const fits = (n: number, ...c: (Clip | undefined)[]) => Math.max(1, Math.min(n, ...c.filter((x) => !!x).map((x) => Math.floor(x!.duration / 2))));
+export async function cutTo(k: Cut, kind: string | null, label = "transition") {
+  const p = project(), c = findClip(p, k.clip); if (!p || !c) return put({ cut: null });
+  const was = k.edge === "in" ? c.clip.transition_in : c.clip.transition_out, a = k.edge === "in" ? joins(p).find((x) => x.c.id === k.clip)?.a : undefined;
+  const v = await edit([{ operation: "set_transition", clip_id: k.clip, edge: k.edge, transition: kind ? { ...(was ?? {}), kind, duration: was?.duration ?? fits(Math.round(rate() * 0.6), c.clip, a) } : null }], kind ? `Add ${label}` : "Remove transition");
+  if (v) put({ cut: k });
+}
+/** The same transition on every cut of the video tracks. */
+export function cutAll(t: Transition | null) {
+  const p = project(), l = p ? joins(p).filter((x) => !(x.a.source.type === "text" && x.c.source.type === "text")) : []; if (!l.length) return toast("There are no cuts yet. A cut is where two clips touch.");
+  return edit(l.map((x) => ({ operation: "set_transition", clip_id: x.c.id, edge: "in", transition: t && { ...t, duration: fits(t.duration, x.a, x.c) } })), t ? `Transition on ${l.length} cuts` : "Remove all transitions").then((v) => { if (v) toast(t ? `Added to ${l.length} ${l.length === 1 ? "cut" : "cuts"}` : "Transitions removed", "good"); });
 }
 /** Click adds, dragging places on the timeline. */
 export function dragStart(e: React.PointerEvent, item: DragItem) {

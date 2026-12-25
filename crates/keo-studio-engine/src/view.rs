@@ -64,6 +64,7 @@ impl View {
 }
 fn draw(v: &'static View) {
     let mut r: Option<Renderer> = None;
+    let mut cold = true;
     let (mut seen, mut last, mut scale, mut slow, mut fast) = (0u64, -1i64, 1.0f64, 0u32, 0u32);
     loop {
         let (p, frame, side, playing, proxies) = {
@@ -81,7 +82,16 @@ fn draw(v: &'static View) {
                     v.wake.wait_for(&mut w, Duration::from_millis(3));
                 } else {
                     if w.rev != seen { break; }
-                    if v.wake.wait_for(&mut w, Duration::from_secs(4)).timed_out() { if let Some(r) = &mut r { r.idle(); } }
+                    // Nothing has changed for a moment: get the project's shaders ready one at a time, then let go of the decoders.
+                    let wait = if cold { Duration::from_millis(120) } else { Duration::from_secs(4) };
+                    if v.wake.wait_for(&mut w, wait).timed_out() {
+                        let Some(r) = &mut r else { cold = false; continue };
+                        if !cold { r.idle(); continue; }
+                        let p = w.project.clone();
+                        drop(w);
+                        cold = p.is_some_and(|p| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.warm(&p, &p.active_sequence))).unwrap_or(false));
+                        w = v.want.lock();
+                    }
                 }
             }
             seen = w.rev;
@@ -89,7 +99,7 @@ fn draw(v: &'static View) {
             let f = w.play.as_ref().map(|p| p.position() as i64).unwrap_or(w.frame);
             (w.project.clone(), f, if w.full > 0 { w.full } else { w.quality }, playing, w.proxies || w.force_proxy)
         };
-        last = frame;
+        last = frame; cold = true;
         let Some(p) = p else {
             let mut o = v.out.lock(); o.serial += 1; o.w = 0; o.h = 0; o.data = Default::default(); v.ready.notify_all();
             if let Some(r) = &mut r { r.clear(); }

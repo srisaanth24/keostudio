@@ -38,7 +38,7 @@ fn read(d: &Path) -> Result<(Manifest, Vec<EffectDef>, Vec<TransitionDef>)> {
     for e in &m.effects {
         if !good_id(&e.id) || e.shaders.is_empty() || e.shaders.len() > 8 || e.params.len() > 32 { return invalid(format!("Effect {} is not valid", e.name)); }
         if e.params.iter().any(|p| !(p.min < p.max) || p.default < p.min || p.default > p.max) { return invalid(format!("Effect {} has a parameter with an unusable range", e.name)); }
-        fx.push(EffectDef { id: format!("{}:{}", m.id, e.id), name: e.name.clone(), category: e.category.clone(), description: e.description.clone(), params: e.params.clone(), passes: e.shaders.iter().map(|f| shader(f)).collect::<Result<_>>()?, needs_matte: false, plugin: Some(m.id.clone()) });
+        fx.push(EffectDef { id: format!("{}:{}", m.id, e.id), name: e.name.clone(), category: e.category.clone(), description: e.description.clone(), params: e.params.clone(), passes: e.shaders.iter().map(|f| shader(f)).collect::<Result<_>>()?, needs_matte: false, plugin: Some(m.id.clone()), group: "effect".into() });
     }
     let mut tr = vec![];
     for t in &m.transitions { if !good_id(&t.id) { return invalid(format!("Transition {} is not valid", t.name)); } tr.push(TransitionDef { id: format!("{}:{}", m.id, t.id), name: t.name.clone(), category: t.category.clone(), code: shader(&t.shader)?, directional: t.directional, plugin: Some(m.id.clone()) }); }

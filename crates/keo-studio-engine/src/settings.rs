@@ -7,7 +7,7 @@ fn defaults() -> Value {
     let mut d = first();
     d.as_object_mut().unwrap().extend(json!({
     // Workspace
-    "guides": "none", "safe_area": false, "motion_path": true, "power": "auto",
+    "accent": "#2f7cf6", "guides": "none", "safe_area": false, "motion_path": true, "power": "auto",
     // AI apps on this computer
     "mcp": false, "mcp_frames": false }).as_object().unwrap().clone());
     d

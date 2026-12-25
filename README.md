@@ -14,6 +14,14 @@ The apps are not signed by a paid developer account, so the first start needs a 
 
 Background removal and blur, motion tracking, face hiding, follow a person, auto captions, silence removal, auto colour and reframing run locally. Nothing is uploaded.
 
+## What is in the editor
+
+- Cut blocks between clips: click one to choose a transition, right-click to use it on every cut
+- Layers, split-screen layouts, blend modes and ten ready-made masks
+- Effects on one clip or on the whole picture, filters, transitions, and in, out and combo animations
+- Titles, automatic captions and a caption list, all under Text
+- A dark grey workspace; the accent colour in Settings changes only buttons and choices
+
 ## KEO MCP
 
 Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code on a Mac:

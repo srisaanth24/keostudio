@@ -376,7 +376,7 @@ pub struct Mask {
     #[serde(default)] pub inverted: bool,
     pub x: Param, pub y: Param, pub width: Param, pub height: Param, pub rotation: Param, pub feather: Param, pub opacity: Param,
     #[serde(default)] pub corner_radius: f64,
-    /// Polygon points relative to the mask centre (3 to 32).
+    /// Polygon points from the mask centre (3 to 32): shares of its width and height when all are within -1 to 1, otherwise pixels.
     #[serde(default)] pub points: Vec<[f64; 2]>,
 }
 

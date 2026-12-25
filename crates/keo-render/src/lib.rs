@@ -22,6 +22,7 @@ pub struct Renderer {
     curves: HashMap<u64, Img>,
     mattes: HashMap<(String, i64, [u64; 4]), (Img, u64)>,
     tick: u64,
+    warmed: std::collections::HashSet<u64>,
     /// Use lightweight proxy files where they exist.
     pub proxies: bool,
     /// Export mode: a clip that cannot be drawn is an error instead of a placeholder.
@@ -37,7 +38,7 @@ struct Picture { a: Img, b: Option<(Img, f32)>, w: f32, h: f32, straight: bool, 
 
 impl Renderer {
     pub fn new(cache_mb: usize) -> Result<Self> {
-        Ok(Self { g: gpu()?, media: FramePool::new(cache_mb, keo_core::machine::pick(3, 6, 8)), rasters: Default::default(), luts: Default::default(), curves: Default::default(), mattes: Default::default(), tick: 0, proxies: false, strict: false, best_matte: false, problems: vec![] })
+        Ok(Self { g: gpu()?, media: FramePool::new(cache_mb, keo_core::machine::pick(3, 6, 8)), rasters: Default::default(), luts: Default::default(), curves: Default::default(), mattes: Default::default(), tick: 0, warmed: Default::default(), proxies: false, strict: false, best_matte: false, problems: vec![] })
     }
     /// Release decoders and cached pictures.
     pub fn clear(&mut self) { self.media.clear(); self.rasters.clear(); self.mattes.clear(); self.luts.clear(); self.g.trim(); }
@@ -78,6 +79,20 @@ impl Renderer {
         Ok(px)
     }
     /// Open decoders for clips that start soon.
+    /// Get one more of the project's shaders ready, so that playback does not stop where an effect first appears. False when all are.
+    pub fn warm(&mut self, p: &Project, seq: &str) -> bool {
+        let Some(s) = p.sequence(seq) else { return false };
+        let g = self.g;
+        // A shader that does not compile is reported when its clip is drawn, not here.
+        let mut one = |body: &str, entry: &str| !g.has(body, entry, FMT) && self.warmed.insert(keo_core::hash64(body)) && { let _ = g.pipeline(body, entry, FMT); true };
+        for b in [passes::GRADE, passes::MASK, passes::APPLY_MASK, passes::BLEND, passes::ADJUST, passes::GAUSS_X, passes::GAUSS_Y] { if one(b, FX) { return true; } }
+        for c in s.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden).flat_map(|t| &t.clips) {
+            for e in c.effects.iter().filter(|e| e.enabled) { if let Some(d) = keo_effects::get(&e.kind) { for q in &d.passes { if one(q, FX) { return true; } } } }
+            for q in [&c.transition_in, &c.transition_out].into_iter().flatten() { if let Some(d) = keo_transitions::get(&q.kind) { if one(&d.code, "tr(v.uv, u.prog)") { return true; } } }
+            for (a, slot) in slots(c) { if let Some(d) = animation::get(slot, &a.kind).filter(|d| !d.code.is_empty()) { if one(&format!("{}{}", animation::HELPERS, d.code), animation::ENTRY) { return true; } } }
+        }
+        false
+    }
     pub fn look_ahead(&mut self, p: &Project, seq: &str, frame: i64, w: u32, h: u32) {
         let Some(s) = p.sequence(seq) else { return };
         let ahead = (p.settings.fps.fps() * 1.2) as i64;
@@ -337,7 +352,9 @@ impl Renderer {
         let mut m: Option<Img> = None;
         for q in &c.masks {
             let mut u = vec![q.shape as i32 as f32, q.mode as i32 as f32, q.inverted as i32 as f32, q.opacity.at(f).clamp(0.0, 1.0) as f32, (q.x.at(f) * k) as f32, (q.y.at(f) * k) as f32, (q.width.at(f) * k).max(0.5) as f32, (q.height.at(f) * k).max(0.5) as f32, q.rotation.at(f).to_radians() as f32, (q.feather.at(f) * k) as f32, (q.corner_radius * k) as f32, q.points.len() as f32, m.is_none() as i32 as f32, 0.0, 0.0, 0.0];
-            u.extend(q.points.iter().take(32).flat_map(|p| [(p[0] * k) as f32, (p[1] * k) as f32]));
+            // Points within one unit of the centre are shares of the mask's size, so width and height still change the shape.
+            let (pw, ph) = if q.points.iter().flatten().all(|v| v.abs() <= 1.0) { (q.width.at(f) * k, q.height.at(f) * k) } else { (k, k) };
+            u.extend(q.points.iter().take(32).flat_map(|p| [(p[0] * pw) as f32, (p[1] * ph) as f32]));
             m = Some(r.pass(passes::MASK, FX, Uniforms::new(&u), Inputs { src: m.as_ref(), ..Default::default() }, x.w, x.h, FMT)?);
         }
         Ok(m)

@@ -318,7 +318,10 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
         AddEffect { clip_id, effect, params } => {
             let e = EffectInstance::new(&effect, &params)?;
             out.message = format!("effect_id: {}", e.id);
-            clip_mut(p, &clip_id)?.effects.push(e);
+            let c = clip_mut(p, &clip_id)?;
+            let filter = |k: &str| keo_effects::get(k).is_some_and(|d| d.group == "filter");
+            // Choosing another filter swaps it instead of stacking looks on top of each other.
+            match c.effects.iter().position(|x| filter(&effect) && filter(&x.kind)) { Some(i) => c.effects[i] = e, None => c.effects.push(e) }
         }
         UpdateEffect { clip_id, effect_id, enabled, params, index } => {
             let c = clip_mut(p, &clip_id)?;

@@ -28,7 +28,7 @@ pub fn all() -> Value {
 /// The compact version for AI models.
 pub fn for_ai(kind: &str) -> Value {
     match kind {
-        "effects" => keo_effects::all().iter().map(|e| json!({"id": e.id, "name": e.name, "category": e.category, "about": e.description, "params": e.params.iter().map(|p| json!([p.id, p.min, p.max, p.default])).collect::<Vec<_>>()})).collect(),
+        "effects" => keo_effects::all().iter().map(|e| json!({"id": e.id, "name": e.name, "category": e.category, "group": e.group, "about": e.description, "params": e.params.iter().map(|p| json!([p.id, p.min, p.max, p.default])).collect::<Vec<_>>()})).collect(),
         "transitions" => keo_transitions::all().iter().map(|t| json!({"id": t.id, "name": t.name, "category": t.category, "directional": t.directional})).collect(),
         "animations" => keo_transitions::animation::all().iter().map(|a| json!({"id": a.id, "name": a.name, "category": a.category, "slots": if a.combo { json!(["combo"]) } else { json!(["in", "out"]) }, "seconds": a.seconds})).collect(),
         "elements" => vector::ELEMENTS.iter().map(|e| json!({"id": e.id, "category": e.category, "width": e.width, "height": e.height})).collect(),

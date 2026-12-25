@@ -5,18 +5,15 @@ The window's picture and icon places are written straight into the disk image, s
 and the result is the same on every Mac and on a build server."""
 import base64, os, plistlib, shutil, struct, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME, W, H = "KEO Studio", 660, 420
+NAME, W, H = "KEO Studio", 660, 440
 
 def run(*a): return subprocess.run(a, check=True, capture_output=True, text=True).stdout
 
 def background(out):
-    svg = os.path.join(HERE, "background.svg")
-    run(sys.executable, os.path.join(HERE, "make_background.py"), svg)
+    """One picture for ordinary and one for high-resolution screens. make_background.py draws it."""
     with tempfile.TemporaryDirectory() as d:
         two, one = os.path.join(d, "b@2x.png"), os.path.join(d, "b.png")
-        big = os.path.join(d, "b.svg")
-        open(big, "w").write(open(svg).read().replace(f'width="{W}" height="{H}" viewBox', f'width="{W * 2}" height="{H * 2}" viewBox', 1))
-        run("sips", "-s", "format", "png", big, "--out", two)
+        shutil.copy(os.path.join(HERE, "background.png"), two)
         run("sips", "--resampleWidth", str(W), two, "--out", one)
         run("sips", "-s", "dpiWidth", "144", "-s", "dpiHeight", "144", two); run("sips", "-s", "dpiWidth", "72", "-s", "dpiHeight", "72", one)
         run("tiffutil", "-cathidpicheck", one, two, "-out", out)
@@ -61,10 +58,10 @@ def layout(vol):
     pic = f"{vol}/.background/background.tiff"
     b = lambda x: plistlib.dumps(x, fmt=plistlib.FMT_BINARY)
     window = {"WindowBounds": f"{{{{240, 160}}, {{{W}, {H + 28}}}}}", "ShowSidebar": False, "ShowStatusBar": False, "ShowPathbar": False, "ShowTabView": False, "ShowToolbar": False, "ContainerShowSidebar": False, "PreviewPaneVisibility": False, "SidebarWidth": 0}
-    icons = {"viewOptionsVersion": 1, "backgroundType": 2, "backgroundColorRed": .05, "backgroundColorGreen": .03, "backgroundColorBlue": .1, "gridOffsetX": 0.0, "gridOffsetY": 0.0, "gridSpacing": 100.0, "arrangeBy": "none", "showIconPreview": False, "showItemInfo": False, "labelOnBottom": True, "textSize": 13.0, "iconSize": 112.0, "scrollPositionX": 0.0, "scrollPositionY": 0.0, "backgroundImageAlias": alias(pic)}
+    icons = {"viewOptionsVersion": 1, "backgroundType": 2, "backgroundColorRed": 0.0, "backgroundColorGreen": .4, "backgroundColorBlue": 1.0, "gridOffsetX": 0.0, "gridOffsetY": 0.0, "gridSpacing": 100.0, "arrangeBy": "none", "showIconPreview": False, "showItemInfo": False, "labelOnBottom": True, "textSize": 13.0, "iconSize": 112.0, "scrollPositionX": 0.0, "scrollPositionY": 0.0, "backgroundImageAlias": alias(pic)}
     spot = lambda x, y: struct.pack(">IIII", x, y, 0xFFFFFFFF, 0xFFFF0000)
     return ds_store([(".", b"bwsp", b"blob", b(window)), (".", b"icvp", b"blob", b(icons)), (".", b"icvl", b"type", b"icnv"), (".", b"pBBk", b"blob", bookmark(pic)), (".", b"vSrn", b"long", struct.pack(">I", 1)),
-        (f"{NAME}.app", b"Iloc", b"blob", spot(165, 205)), ("Applications", b"Iloc", b"blob", spot(495, 205)), (".background", b"Iloc", b"blob", spot(165, 900)), (".VolumeIcon.icns", b"Iloc", b"blob", spot(495, 900)), (".DS_Store", b"Iloc", b"blob", spot(330, 900)), (".fseventsd", b"Iloc", b"blob", spot(660, 900))])
+        (f"{NAME}.app", b"Iloc", b"blob", spot(190, 205)), ("Applications", b"Iloc", b"blob", spot(470, 205)), (".background", b"Iloc", b"blob", spot(165, 900)), (".VolumeIcon.icns", b"Iloc", b"blob", spot(495, 900)), (".DS_Store", b"Iloc", b"blob", spot(330, 900)), (".fseventsd", b"Iloc", b"blob", spot(660, 900))])
 
 def main(app, out):
     if os.path.exists(f"/Volumes/{NAME}"): raise SystemExit(f"Eject the disk called {NAME} first")

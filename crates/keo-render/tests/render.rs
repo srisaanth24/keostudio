@@ -47,7 +47,8 @@ fn every_effect_draws_something_different() {
             continue;
         }
         let o = shot(&mut r, &q, 20);
-        assert!(diff(&base, &o) > 0.15, "{} changes nothing", e.id);
+        // Effects that follow a beat rest between beats, so other moments count too.
+        let o = if diff(&base, &o) > 0.15 { o } else { [2, 5, 11, 31].iter().map(|f| (shot(&mut r, &q, *f), shot(&mut r, &p, *f))).find(|(a, b)| diff(a, b) > 0.15).unwrap_or_else(|| panic!("{} changes nothing", e.id)).0 };
         assert!(o.chunks(4).any(|c| c[0] as u32 + c[1] as u32 + c[2] as u32 > 60) || e.id == "remove_background", "{} is black", e.id);
         cells.push(o);
     }
@@ -94,6 +95,9 @@ fn placement_blending_masks_and_grade_are_exact() {
     let (q, _) = go(&p, json!({"operation":"add_mask","clip_id":b,"shape":"polygon","width":1,"height":1,"points":[[-400,300],[400,300],[0,-300]]}));
     let o = shot(&mut r, &q, 0);
     assert!(near(at(&o, 240, 150), [0, 0, 255], 1) && near(at(&o, 160, 80), [255, 0, 0], 1));
+    // The same triangle given as shares of the mask's size, which then follows its width.
+    let (q, _) = go(&p, json!({"operation":"add_mask","clip_id":b,"shape":"polygon","width":800,"height":600,"points":[[-0.5,0.5],[0.5,0.5],[0,-0.5]]}));
+    assert!(shot(&mut r, &q, 0) == o);
     let (q, _) = go(&p, json!({"operation":"remove_clips","clip_ids":[a]}));
     let (q, _) = go(&q, json!({"operation":"set_grade","clip_id":b,"grade":{"saturation":-100}}));
     let c = at(&shot(&mut r, &q, 0), 50, 50);
@@ -203,6 +207,11 @@ fn animations_follow_small_clips_and_mix() {
     let (q, _) = go(&q, json!({"operation":"set_keyframes","clip_id":a,"property":"transform.x","keyframes":[{"frame":0,"value":-600},{"frame":59,"value":600}]}));
     let n = [0, 30, 59].map(|f| lit(&shot(&mut r, &q, f)));
     assert!(n[0] < n[1] / 2 && n[2] < n[1] / 2 && n[1] > 0, "{n:?}");
+    // Shaders made ready ahead of time end, and are not made twice.
+    let (q2, _) = go(&q, json!({"operation":"add_effect","clip_id":a,"effect":"earthquake"}));
+    let mut n = 0; while r.warm(&q2, &q2.active_sequence) { n += 1; assert!(n < 60); }
+    assert!(!r.warm(&q2, &q2.active_sequence));
+    let t = std::time::Instant::now(); shot(&mut r, &q2, 30); eprintln!("{n} shaders ready, then the frame took {:?}", t.elapsed());
     // A straight cut through a combo cannot be seen.
     let (p, c) = go(&project(), json!({"operation":"add_solid","start":0,"duration":60,"color":"#00ff00"}));
     let (p, _) = go(&p, json!({"operation":"set_property","clip_id":c,"property":"transform.scale","value":0.4}));

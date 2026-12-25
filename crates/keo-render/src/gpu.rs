@@ -115,6 +115,8 @@ impl Gpu {
     /// Act as if the driver had restarted, to test recovery. `hard` also breaks the device, which only works while nothing else is drawing.
     #[doc(hidden)]
     pub fn lose(&self, hard: bool) { if hard { self.device.destroy(); } else { self.lost.store(true, Relaxed); } }
+    /// Whether this shader is already compiled.
+    pub fn has(&self, body: &str, entry: &str, fmt: wgpu::TextureFormat) -> bool { self.pipes.lock().contains_key(&(keo_core::hash64(body) ^ keo_core::hash64(entry), fmt)) }
     /// Compile `prelude + body`. Shader mistakes come back as readable errors, which matters for plugins.
     pub fn pipeline(&self, body: &str, entry: &str, fmt: wgpu::TextureFormat) -> Result<Arc<wgpu::RenderPipeline>> {
         let key = (keo_core::hash64(body) ^ keo_core::hash64(entry), fmt);

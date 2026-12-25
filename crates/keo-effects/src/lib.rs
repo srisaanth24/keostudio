@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 mod library;
+mod more;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +43,8 @@ pub struct EffectDef {
     pub needs_matte: bool,
     /// `None` for built-in effects, the plugin id otherwise.
     pub plugin: Option<String>,
+    /// "effect", or "filter" for a one-click colour filter. A clip has at most one filter.
+    pub group: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -59,7 +62,7 @@ fn yes() -> bool { true }
 
 fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<EffectDef>>>> = OnceLock::new();
-    R.get_or_init(|| RwLock::new(library::all().into_iter().map(Arc::new).collect()))
+    R.get_or_init(|| RwLock::new(library::all().into_iter().chain(more::effects()).chain(more::filters()).map(Arc::new).collect()))
 }
 pub fn all() -> Vec<Arc<EffectDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<EffectDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

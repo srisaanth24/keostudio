@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Eye, EyeOff, Focus, Trash2 } from "lucide-react";
-import { act, app, edit, live, mediaOf, now, put, refreshSettings, settle, task, useApp, useClip, useProject } from "./hooks";
+import { openSettings, act, app, cutAll, edit, findClip, joins, live, type Cut, mediaOf, now, put, refreshSettings, settle, task, useApp, useClip, useProject } from "./hooks";
 import { background, canCrop, crop } from "./actions";
 import { AnimationSection } from "./panels/Animations";
 import { Keyframes } from "./panels/Keyframes";
@@ -16,7 +16,7 @@ export const toEase = (v: string): Easing => CURVE[v] ?? (v as Easing);
 export const fromEase = (e: Easing | undefined): string => (typeof e === "object" ? Object.keys(CURVE).find((k) => JSON.stringify((CURVE[k] as any).bezier) === JSON.stringify(e.bezier.map((x) => Math.round(x * 100) / 100))) ?? "custom" : e ?? "linear");
 export const easeList = (e?: Easing): [string, string][] => (fromEase(e) === "custom" ? [...EASE, ["custom", "Custom curve"]] : EASE);
 const ANIM = ["none", "fade", "slide_up", "slide_down", "slide_left", "slide_right", "pop", "typewriter", "word_by_word", "letter_fade", "blur_in", "tracking", "karaoke", "wave"].map((a) => [a, nice(a)] as [string, string]);
-const BLEND = ["normal", "add", "screen", "multiply", "overlay", "soft_light", "darken", "lighten", "difference"].map((a) => [a, nice(a)] as [string, string]);
+export const BLEND = ["normal", "add", "screen", "multiply", "overlay", "soft_light", "darken", "lighten", "difference"].map((a) => [a, nice(a)] as [string, string]);
 const opt = (c: Clip, o: object, l: string) => edit([{ operation: "set_clip", clip_id: c.id, options: o }], l);
 
 function Video({ c }: { c: Clip }) {
@@ -46,21 +46,36 @@ export function Speed({ c }: { c: Clip }) {
     <Row label="Ramp"><Select label="Speed ramp" value="" options={[["", "Choose a ramp"], ...ramps.map((r) => [r[0], r[0]] as [string, string])]} onChange={(v) => { const r = ramps.find((r) => r[0] === v); if (r) edit([{ operation: "apply_speed_ramp", clip_id: c.id, points: r[1].map(([position, speed]) => ({ position, speed })), ripple: !!app().settings.ripple_trim }], v); }} /></Row>
     <Row label="Reverse"><Toggle label="Reverse" on={c.reverse} onChange={(v) => opt(c, { reverse: v }, "Reverse")} /></Row><Row label="Smooth slow motion" hint="Blend neighbouring frames when the footage is slowed down"><Toggle label="Smooth slow motion" on={c.frame_blend} onChange={(v) => opt(c, { frame_blend: v }, "Smooth slow motion")} /></Row><Row label="Keep pitch"><Toggle label="Keep pitch" on={c.preserve_pitch} onChange={(v) => opt(c, { preserve_pitch: v }, "Keep pitch")} /></Row></Section>;
 }
-function Masks({ c }: { c: Clip }) {
+const ring = (n: number, f: (a: number, i: number) => [number, number]) => Array.from({ length: n }, (_, i) => f((i / n) * 2 * Math.PI, i).map((v) => Math.round(v * 1000) / 1000) as [number, number]);
+/** Shape, size as a share of the frame's height (0 fills the width), and how it differs from the plain shape. */
+const MASKS: [string, string, { shape: string; w: number; h: number; y?: number; r?: number; points?: [number, number][]; draw: string }][] = [
+  ["split", "Split line", { shape: "rectangle", w: 0, h: 1, y: 0.5, draw: "M0 9H18V18H0Z" }], ["band", "Band", { shape: "rectangle", w: 0, h: 0.4, draw: "M0 5H18V13H0Z" }], ["rectangle", "Rectangle", { shape: "rectangle", w: 0.8, h: 0.6, draw: "M2 4H16V14H2Z" }],
+  ["rounded", "Rounded", { shape: "rectangle", w: 0.8, h: 0.6, r: 0.12, draw: "M6 4H12A4 4 0 0 1 16 8V10A4 4 0 0 1 12 14H6A4 4 0 0 1 2 10V8A4 4 0 0 1 6 4Z" }], ["circle", "Circle", { shape: "ellipse", w: 0.6, h: 0.6, draw: "M9 2A7 7 0 1 1 9 16A7 7 0 1 1 9 2Z" }],
+  ...([["triangle", "Triangle", [[0, -0.5], [0.5, 0.5], [-0.5, 0.5]]], ["diamond", "Diamond", [[0, -0.5], [0.5, 0], [0, 0.5], [-0.5, 0]]], ["hexagon", "Hexagon", ring(6, (a) => [Math.sin(a) / 2, -Math.cos(a) / 2])], ["star", "Star", ring(10, (a, i) => { const r = i % 2 ? 0.2 : 0.5; return [Math.sin(a) * r, -Math.cos(a) * r]; })],
+    ["heart", "Heart", ring(32, (a) => [(16 * Math.sin(a) ** 3) / 33, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 2.5) / 30])]] as [string, string, [number, number][]][]).map(([k, n, points]) => [k, n, { shape: "polygon", w: 0.65, h: 0.65, points, draw: "M" + points.map(([x, y]) => `${9 + x * 15} ${9 + y * 15}`).join("L") + "Z" }] as any)];
+export function Masks({ c, open }: { c: Clip; open?: boolean }) {
   const p = useProject()!, o = useApp((s) => s.overlay), H = p.settings.height, W = p.settings.width;
-  const add = (shape: string, extra: object = {}) => edit([{ operation: "add_mask", clip_id: c.id, shape, width: Math.round(H * 0.6), height: Math.round(H * 0.6), feather: 20, ...extra }], "Add mask").then((v) => { const m = v && app().st && c && app().st!.project.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips)).find((x) => x.id === c.id)?.masks.at(-1); if (m) put({ overlay: { mode: "mask", id: m.id } }); });
-  return <Section title="Masks" open={c.masks.length > 0}><div className="chips"><Btn kind="quiet" onClick={() => add("rectangle")}>Rectangle</Btn><Btn kind="quiet" onClick={() => add("ellipse")}>Ellipse</Btn><Btn kind="quiet" onClick={() => add("polygon", { points: [[0, -0.5], [0.5, 0.5], [-0.5, 0.5]] })}>Triangle</Btn></div>
+  const add = (k: (typeof MASKS)[number]) => edit([{ operation: "add_mask", clip_id: c.id, shape: k[2].shape, width: k[2].w ? Math.round(H * k[2].w) : W * 2, height: Math.round(H * k[2].h), y: Math.round(H * (k[2].y ?? 0)), feather: 12, points: k[2].points ?? [] }], `Add ${k[1].toLowerCase()} mask`).then(async (v) => { const m = v && app().st && c && app().st!.project.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips)).find((x) => x.id === c.id)?.masks.at(-1); if (!m) return; if (k[2].r) await edit([{ operation: "update_mask", clip_id: c.id, mask_id: m.id, corner_radius: Math.round(H * k[2].r) }], "Round the corners"); put({ overlay: { mode: "mask", id: m.id } }); });
+  return <Section title="Masks" open={open || c.masks.length > 0}><div className="plans">{MASKS.map((k) => <button key={k[0]} title={k[1]} aria-label={`Add ${k[1].toLowerCase()} mask`} disabled={c.masks.length >= 8} onClick={() => add(k)}><svg viewBox="0 0 18 18"><path d={k[2].draw} /></svg></button>)}</div>
     {c.masks.map((m, i) => { const on = o?.mode === "mask" && o.id === m.id; const pr = (k: "x" | "y" | "width" | "height" | "rotation" | "feather" | "opacity", l: string, a: number, b: number, s = 1, u = "", h = 0) => <Prop key={k} clip={c} path={`masks.${m.id}.${k}`} param={m[k]} label={l} min={a} max={b} scale={s} unit={u} home={h} />; return <div className="card" key={m.id}><header><b>{nice(m.shape)} {i + 1}</b><Icon label="Move in preview" on={on} onClick={() => put({ overlay: on ? null : { mode: "mask", id: m.id } })}><Focus size={13} /></Icon><Icon label="Delete mask" onClick={() => { put({ overlay: null }); edit([{ operation: "remove_mask", clip_id: c.id, mask_id: m.id }], "Delete mask"); }}><Trash2 size={12} /></Icon></header>
       <Row label="Mode"><Select label="Mask mode" value={m.mode} options={[["add", "Add"], ["subtract", "Subtract"], ["intersect", "Intersect"]]} onChange={(v) => edit([{ operation: "update_mask", clip_id: c.id, mask_id: m.id, mode: v }], "Mask mode")} /></Row><Row label="Invert"><Toggle label="Invert mask" on={m.inverted} onChange={(v) => edit([{ operation: "update_mask", clip_id: c.id, mask_id: m.id, inverted: v }], "Invert mask")} /></Row>
-      {pr("x", "X", -W, W)}{pr("y", "Y", -H, H)}{pr("width", "Width", 4, W * 2)}{pr("height", "Height", 4, H * 2)}{pr("rotation", "Rotation", -180, 180, 1, "°")}{pr("feather", "Feather", 0, 400)}{pr("opacity", "Strength", 0, 100, 100, "%", 100)}</div>; })}</Section>;
+      {m.shape === "rectangle" && <Row label="Corners"><Slider label="Mask corners" value={m.corner_radius} min={0} max={Math.round(H / 2)} onChange={(v, d) => live(m.id + "corner", [{ operation: "update_mask", clip_id: c.id, mask_id: m.id, corner_radius: v }], "Round the corners").then(() => d && settle())} /></Row>}{pr("x", "X", -W, W)}{pr("y", "Y", -H, H)}{pr("width", "Width", 4, W * 2)}{pr("height", "Height", 4, H * 2)}{pr("rotation", "Rotation", -180, 180, 1, "°")}{pr("feather", "Feather", 0, 400)}{pr("opacity", "Strength", 0, 100, 100, "%", 100)}</div>; })}</Section>;
 }
-function Trans({ c, edge }: { c: Clip; edge: "in" | "out" }) {
+export function Trans({ c, edge }: { c: Clip; edge: "in" | "out" }) {
   const lib = useApp((s) => s.lib)!, r = fps(useProject()!.settings.fps), t = edge === "in" ? c.transition_in : c.transition_out, d = t && lib.transitions.find((x) => x.id === t.kind);
   if (!t) return null;
   const set = (v: Partial<Transition>) => live(`${c.id}tr${edge}`, [{ operation: "set_transition", clip_id: c.id, edge, transition: { ...t, ...v } }], "Change transition");
   return <div className="card"><header><b>{edge === "in" ? "Start" : "End"}: {d?.name ?? t.kind}</b><Icon label="Remove transition" onClick={() => edit([{ operation: "set_transition", clip_id: c.id, edge, transition: null }], "Remove transition")}><Trash2 size={12} /></Icon></header>
     <Row label="Type"><Select label="Transition type" value={t.kind} options={lib.transitions.map((x) => [x.id, x.name])} onChange={(v) => set({ kind: v }).then(settle)} /></Row><Row label="Length"><Slider label="Length" value={t.duration / r} min={0.1} max={4} digits={2} unit="s" home={0.6} onChange={(v, done) => set({ duration: Math.max(1, Math.round(v * r)) }).then(() => done && settle())} /></Row>
     {d?.directional && <Row label="Direction"><Select label="Direction" value={t.direction} options={["left", "right", "up", "down"].map((x) => [x, nice(x)])} onChange={(v) => set({ direction: v as any }).then(settle)} /></Row>}<Row label="Intensity"><Slider label="Intensity" value={t.intensity * 100} min={0} max={200} unit="%" home={100} onChange={(v, done) => set({ intensity: v / 100 }).then(() => done && settle())} /></Row><Row label="Easing"><Select label="Easing" value={fromEase(t.easing)} options={easeList(t.easing)} onChange={(v) => v !== "custom" && set({ easing: toEase(v) }).then(settle)} /></Row></div>;
+}
+export const cutName = (k: Cut, c: Clip, a?: Clip) => (k.edge === "out" ? `End of ${c.name}` : a ? `${a.name} → ${c.name}` : `Start of ${c.name}`);
+/** The chosen cut: its transition, and the same one for every other cut. */
+function CutInspector({ cut }: { cut: Cut }) {
+  const p = useProject()!, f = findClip(p, cut.clip), j = joins(p), a = cut.edge === "in" ? j.find((x) => x.c.id === cut.clip)?.a : undefined; if (!f) return null;
+  const t = cut.edge === "in" ? f.clip.transition_in : f.clip.transition_out, used = j.filter((x) => x.c.transition_in).length;
+  return <div className="insp"><div className="who"><b className="grow">{cutName(cut, f.clip, a)}</b><button className="link" onClick={() => put({ cut: null })}>Done</button></div><Section title="Transition">{t ? <Trans c={f.clip} edge={cut.edge} /> : <Empty title="No transition here">Choose one on the left, or drag one onto the cut.</Empty>}
+    <div className="chips">{!t && <Btn kind="main" onClick={() => put({ tab: "transitions", leftOpen: true })}>Browse transitions</Btn>}{t && a && j.length > 1 && <Btn onClick={() => cutAll(t)}>Use on all {j.length} cuts</Btn>}{used > 1 && <Btn kind="quiet" onClick={() => cutAll(null)}>Remove all {used}</Btn>}</div></Section></div>;
 }
 function Effects({ c }: { c: Clip }) {
   const lib = useApp((s) => s.lib)!;
@@ -95,11 +110,12 @@ export function AudioTab({ c }: { c: Clip }) {
 }
 export function Inspector() {
   const media = useApp((s) => s.focus === "media" && s.media.length > 0);
-  return media ? <MediaInspector /> : <ClipInspector />;
+  const cut = useApp((s) => s.cut);
+  return cut ? <CutInspector cut={cut} /> : media ? <MediaInspector /> : <ClipInspector />;
 }
 function ClipInspector() {
   const f = useClip(), p = useProject()!, n = useApp((s) => s.sel.length), tab = useApp((s) => s.clipTab), draft = useApp((s) => s.st?.draft), lib = useApp((s) => s.lib)!;
-  if (!f) return <div className="insp"><Empty title="Nothing selected">Click a clip in the timeline or preview to edit it.</Empty><Section title="Project"><dl className="facts"><dt>Name</dt><dd>{p.name}</dd><dt>Frame</dt><dd>{p.settings.width}×{p.settings.height}</dd><dt>Frame rate</dt><dd>{fps(p.settings.fps).toFixed(2)} fps</dd><dt>Media</dt><dd>{p.media.length} files</dd>{p.template && <><dt>Template</dt><dd>{p.template.name}</dd></>}</dl><Btn onClick={() => put({ tab: "settings", settingsPage: "project" })}>Project settings</Btn></Section></div>;
+  if (!f) return <div className="insp"><Empty title="Nothing selected">Click a clip in the timeline or preview to edit it.</Empty><Section title="Project"><dl className="facts"><dt>Name</dt><dd>{p.name}</dd><dt>Frame</dt><dd>{p.settings.width}×{p.settings.height}</dd><dt>Frame rate</dt><dd>{fps(p.settings.fps).toFixed(2)} fps</dd><dt>Media</dt><dd>{p.media.length} files</dd>{p.template && <><dt>Template</dt><dd>{p.template.name}</dd></>}</dl><Btn onClick={() => openSettings("project")}>Project settings</Btn></Section></div>;
   const { clip: c, track } = f, m = mediaOf(p, c), visual = track.kind === "video", sound = track.kind === "audio" || !!m?.has_audio || c.source.type === "sequence";
   const moves = c.source.type === "media" ? m?.kind === "video" || m?.kind === "audio" : c.source.type === "sequence", dressed = visual && (c.effects.length > 0 || !!c.transition_in || !!c.transition_out);
   const tabs = [...(["text", "shape"].includes(c.source.type) ? [["text", c.source.type === "text" ? "Text" : "Element"]] : []), ...(visual ? [["video", "Video"]] : []), ...(dressed ? [["effects", "Effects"]] : []), ...(sound ? [["audio", "Audio"]] : []), ...(moves ? [["speed", "Speed"]] : []), ...(visual && c.source.type !== "adjustment" ? [["animation", "Animation"]] : []), ["keyframes", "Keyframes"], ...(visual ? [["colour", "Adjust"]] : []), ...(c.source.type === "media" ? [["ai", "AI"]] : [])] as [string, string][], t = tabs.some((x) => x[0] === tab) ? tab : tabs[0][0];
