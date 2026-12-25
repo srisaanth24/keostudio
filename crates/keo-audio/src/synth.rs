@@ -1,0 +1,150 @@
+//! KEO's own sound library, synthesised on this computer: royalty-free music beds and sound effects.
+use crate::{mixer::wav_header, RATE};
+use keo_core::{data_dir, KeoError, Result};
+use serde::Serialize;
+use std::f64::consts::TAU;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Sound { pub id: &'static str, pub name: &'static str, pub category: &'static str, pub seconds: f64, pub bpm: f64 }
+const fn s(id: &'static str, name: &'static str, category: &'static str, seconds: f64, bpm: f64) -> Sound { Sound { id, name, category, seconds, bpm } }
+pub const SOUNDS: &[Sound] = &[
+    s("music_cinematic", "Cinematic Rise", "music", 64.0, 90.0), s("music_piano", "Emotional Piano", "music", 64.0, 72.0), s("music_epic", "Epic Trailer", "music", 64.0, 120.0), s("music_ambient", "Ambient Atmosphere", "music", 64.0, 60.0),
+    s("music_upbeat", "Upbeat Day", "music", 60.0, 120.0), s("music_lofi", "Lo-fi Evening", "music", 64.0, 80.0), s("music_synthwave", "Night Drive", "music", 64.0, 105.0), s("music_tension", "Tension Build", "music", 48.0, 100.0), s("music_trap", "Hard Cut", "music", 56.0, 140.0), s("music_corporate", "Clear Path", "music", 60.0, 112.0),
+    s("whoosh", "Whoosh", "sfx", 0.8, 0.0), s("whoosh_deep", "Deep Whoosh", "sfx", 1.3, 0.0), s("impact", "Impact", "sfx", 2.2, 0.0), s("boom", "Sub Boom", "sfx", 3.0, 0.0), s("riser", "Riser", "sfx", 3.0, 0.0), s("reverse_hit", "Reverse Swell", "sfx", 1.6, 0.0),
+    s("click", "Click", "sfx", 0.08, 0.0), s("pop", "Pop", "sfx", 0.18, 0.0), s("shutter", "Camera Shutter", "sfx", 0.3, 0.0), s("glitch", "Glitch", "sfx", 0.7, 0.0), s("ding", "Bell Ding", "sfx", 2.0, 0.0), s("typing", "Typing", "sfx", 2.0, 0.0),
+    s("wind", "Wind", "ambient", 30.0, 0.0), s("rain", "Rain", "ambient", 30.0, 0.0), s("ocean", "Ocean Waves", "ambient", 30.0, 0.0), s("room", "Room Tone", "ambient", 30.0, 0.0), s("vinyl", "Vinyl Crackle", "ambient", 30.0, 0.0),
+];
+
+/// Path of the rendered WAV, creating it the first time.
+pub fn file(id: &str) -> Result<PathBuf> {
+    let d = SOUNDS.iter().find(|x| x.id == id).ok_or_else(|| KeoError::NotFound(format!("sound {id}")))?;
+    let dir = data_dir().join("sounds");
+    std::fs::create_dir_all(&dir)?;
+    let out = dir.join(format!("{}.wav", d.name));
+    if out.exists() { return Ok(out); }
+    let mut b = vec![[0f32; 2]; (d.seconds * RATE as f64) as usize];
+    if d.category == "music" { music(d, &mut b) } else { effect(d.id, &mut b) }
+    let peak = b.iter().flatten().fold(1e-6f32, |m, x| m.max(x.abs()));
+    let level = match d.category { "music" => 0.72, "ambient" => 0.35, _ => 0.85 };
+    let mut raw = wav_header(b.len() as u32);
+    for f in &b { for x in f { raw.extend(((x / peak * level * 32767.0) as i16).to_le_bytes()); } }
+    let tmp = out.with_extension(keo_core::new_id("tmp"));
+    std::fs::write(&tmp, raw)?;
+    std::fs::rename(tmp, &out)?;
+    Ok(out)
+}
+
+struct Rng(u32);
+impl Rng { fn next(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 17; self.0 ^= self.0 << 5; self.0 as f64 / u32::MAX as f64 * 2.0 - 1.0 } }
+/// State-variable filter; returns (low, band).
+#[derive(Default)]
+struct Svf { l: f64, b: f64 }
+impl Svf { fn run(&mut self, x: f64, hz: f64, q: f64) -> (f64, f64) { let f = 2.0 * (std::f64::consts::PI * hz.clamp(20.0, 9000.0) / RATE as f64).sin(); self.l += f * self.b; let h = x - self.l - q * self.b; self.b += f * h; (self.l, self.b) } }
+
+fn effect(id: &str, b: &mut [[f32; 2]]) {
+    let n = b.len() as f64;
+    let (mut r, mut f, mut g) = (Rng(0x9e3779b9), Svf::default(), Svf::default());
+    let mut ph = 0.0;
+    let mut hold = (0usize, 0.0, 1.0);
+    for i in 0..b.len() {
+        let t = i as f64 / RATE as f64;
+        let x = i as f64 / n;
+        let w = r.next();
+        let (mut l, mut rr);
+        match id {
+            "whoosh" | "whoosh_deep" => { let deep = id == "whoosh_deep"; let e = (x * std::f64::consts::PI).sin().powf(2.2); let hz = if deep { 120.0 + 900.0 * e } else { 350.0 + 3800.0 * e }; let y = f.run(w, hz, 0.5).1 * e; let pan = x * 0.8 - 0.4; l = y * (1.0 - pan); rr = y * (1.0 + pan); }
+            "impact" => { ph += TAU * (38.0 + 90.0 * (-t * 14.0).exp()) / RATE as f64; let y = ph.sin() * (-t * 2.6).exp() + f.run(w, 1800.0 * (-t * 6.0).exp() + 90.0, 0.9).0 * (-t * 5.0).exp() * 0.9; l = y.tanh(); rr = l; }
+            "boom" => { ph += TAU * (30.0 + 40.0 * (-t * 5.0).exp()) / RATE as f64; l = (ph.sin() * 1.5).tanh() * (-t * 1.4).exp(); rr = l; }
+            "riser" => { let e = x.powf(1.8); ph += TAU * (110.0 * 2f64.powf(x * 3.0)) / RATE as f64; let y = f.run(w, 200.0 + 6000.0 * e, 0.35).1 * e + (ph.sin() + (ph * 1.007).sin()) * 0.2 * e; let trem = 0.7 + 0.3 * (TAU * t * (4.0 + 12.0 * x)).sin(); l = y * trem; rr = y * (1.4 - trem * 0.6); if x > 0.985 { let k = (1.0 - x) / 0.015; l *= k; rr *= k; } }
+            "reverse_hit" => { let e = x.powf(3.5); l = f.run(w, 300.0 + 3500.0 * x, 0.6).0 * e; rr = g.run(r.next(), 300.0 + 3500.0 * x, 0.6).0 * e; if x > 0.99 { let k = (1.0 - x) * 100.0; l *= k; rr *= k; } }
+            "click" => { l = (w * 0.4 + (TAU * 2400.0 * t).sin()) * (-t * 160.0).exp(); rr = l; }
+            "pop" => { ph += TAU * (300.0 + 700.0 * (t * 9.0).min(1.0)) / RATE as f64; l = ph.sin() * (-t * 32.0).exp() * (t * 900.0).min(1.0); rr = l; }
+            "shutter" => { let a = |at: f64| if t >= at { (-(t - at) * 90.0).exp() } else { 0.0 }; l = f.run(w, 3200.0, 0.7).1 * (a(0.0) + a(0.055) * 0.7 + a(0.13) * 1.1); rr = l; }
+            "glitch" => { if hold.0 == 0 { hold = ((300.0 + 2600.0 * r.next().abs()) as usize, r.next(), 60.0 + 2400.0 * r.next().abs()); } hold.0 -= 1; let y = if hold.1 > 0.15 { (TAU * hold.2 * t).sin().signum() * 0.5 } else if hold.1 > -0.35 { w } else { 0.0 }; l = y; rr = if hold.1 > 0.5 { -y } else { y * 0.7 }; }
+            "ding" => { l = [1.0, 2.76, 5.4, 8.93].iter().enumerate().map(|(k, m)| (TAU * 880.0 * m * t).sin() * (-t * (2.0 + 2.5 * k as f64)).exp() / (k + 1) as f64).sum(); rr = l; }
+            "typing" => { let slot = 0.115; let k = (t / slot) as u32; let o = (k.wrapping_mul(2654435761) >> 16) as f64 / 65536.0; let u = t % slot - o * 0.05; l = if u > 0.0 { f.run(w, 2200.0 + 1500.0 * o, 0.5).1 * (-u * 170.0).exp() * (0.6 + 0.4 * o) } else { 0.0 }; rr = l * (0.7 + 0.5 * o); }
+            "wind" => { let m = 0.5 + 0.3 * (TAU * t * 0.11).sin() + 0.2 * (TAU * t * 0.27 + 1.0).sin(); l = f.run(w, 220.0 + 700.0 * m, 0.25).1 * (0.3 + m); rr = g.run(r.next(), 250.0 + 650.0 * m, 0.25).1 * (0.3 + m); }
+            "rain" => { l = f.run(w, 5200.0, 1.1).1 * 0.5; rr = g.run(r.next(), 5600.0, 1.1).1 * 0.5; if r.next() > 0.9993 { hold.1 = r.next(); } hold.1 *= 0.992; l += hold.1 * w * 0.8; rr += hold.1 * w * 0.5; }
+            "ocean" => { let m = (TAU * t / 9.5).sin() * 0.5 + 0.5; let e = 0.15 + m * m; l = f.run(w, 250.0 + 1600.0 * m, 0.8).0 * e; rr = g.run(r.next(), 250.0 + 1500.0 * ((TAU * t / 9.5 - 0.4).sin() * 0.5 + 0.5), 0.8).0 * e; }
+            "vinyl" => { if r.next() > 0.9996 { hold.1 = r.next() * 2.0; } hold.1 *= 0.86; l = hold.1 + f.run(w, 900.0, 0.9).1 * 0.05; rr = l * 0.9; }
+            _ => { l = f.run(w, 180.0, 0.9).0 * 0.4; rr = g.run(r.next(), 180.0, 0.9).0 * 0.4; }
+        }
+        // Loops fade at the ends so they never click.
+        let edge = (t * 400.0).min((n / RATE as f64 - t) * 60.0).clamp(0.0, 1.0);
+        b[i] = [(l * edge) as f32, (rr * edge) as f32];
+    }
+}
+
+fn hz(m: f64) -> f64 { 440.0 * 2f64.powf((m - 69.0) / 12.0) }
+struct Song<'a> { b: &'a mut [[f32; 2]], wet: Vec<[f32; 2]>, r: Rng }
+impl Song<'_> {
+    fn add(&mut self, at: f64, len: f64, vol: f64, pan: f64, send: f64, mut f: impl FnMut(f64, &mut Rng) -> f64) {
+        let a = (at * RATE as f64) as usize;
+        for i in 0..(len * RATE as f64) as usize {
+            if a + i >= self.b.len() { break; }
+            let y = f(i as f64 / RATE as f64, &mut self.r) * vol;
+            let o = [(y * (1.0 - pan)) as f32, (y * (1.0 + pan)) as f32];
+            for c in 0..2 { self.b[a + i][c] += o[c]; self.wet[a + i][c] += o[c] * send as f32; }
+        }
+    }
+    fn kick(&mut self, t: f64, v: f64) { let mut p = 0.0; self.add(t, 0.42, v, 0.0, 0.02, move |t, _| { p += TAU * (46.0 + 130.0 * (-t * 32.0).exp()) / RATE as f64; p.sin() * (-t * 8.5).exp() }); }
+    fn snare(&mut self, t: f64, v: f64) { let mut f = Svf::default(); self.add(t, 0.26, v, 0.0, 0.25, move |t, r| f.run(r.next(), 2600.0, 0.9).1 * (-t * 17.0).exp() + (TAU * 185.0 * t).sin() * (-t * 26.0).exp() * 0.6); }
+    fn hat(&mut self, t: f64, v: f64, open: bool) { let mut l = 0.0; self.add(t, if open { 0.3 } else { 0.06 }, v, 0.15, 0.05, move |t, r| { let x = r.next(); let y = x - l; l = x; y * (-t * if open { 13.0 } else { 70.0 }).exp() }); }
+    fn piano(&mut self, t: f64, m: f64, len: f64, v: f64) { let f = hz(m); self.add(t, len + 1.2, v, (m - 64.0) / 90.0, 0.35, move |t, _| { let e = (t * 500.0).min(1.0) * (-t * (0.9 + f / 900.0)).exp() * if t > len { (-(t - len) * 6.0).exp() } else { 1.0 }; e * ((TAU * f * t).sin() + 0.45 * (TAU * f * 2.001 * t).sin() * (-t * 2.0).exp() + 0.18 * (TAU * f * 3.003 * t).sin() * (-t * 4.0).exp()) }); }
+    fn pad(&mut self, t: f64, m: f64, len: f64, v: f64, bright: f64) { let f = hz(m); let mut s = Svf::default(); self.add(t, len + 0.8, v, ((m as i64 % 5) as f64 - 2.0) * 0.12, 0.45, move |t, _| { let e = (t / (len * 0.3).min(1.2)).min(1.0) * if t > len { 1.0 - (t - len) / 0.8 } else { 1.0 }; let w = |d: f64| { let p = (f * d * t).fract(); 2.0 * p - 1.0 }; s.run((w(1.0) + w(1.0042) + w(0.9961)) / 3.0, bright * (0.7 + 0.3 * (TAU * 0.13 * t).sin()), 1.2).0 * e }); }
+    fn pluck(&mut self, t: f64, m: f64, v: f64, pan: f64) { let f = hz(m); let mut s = Svf::default(); self.add(t, 0.5, v, pan, 0.3, move |t, _| s.run(2.0 * (f * t).fract() - 1.0, 300.0 + 4200.0 * (-t * 13.0).exp(), 0.7).0 * (-t * 7.0).exp()); }
+    fn bass(&mut self, t: f64, m: f64, len: f64, v: f64) { let f = hz(m); let mut s = Svf::default(); self.add(t, len, v, 0.0, 0.0, move |t, _| { let e = (t * 200.0).min(1.0) * ((len - t) * 60.0).clamp(0.0, 1.0); (s.run(2.0 * (f * t).fract() - 1.0, 260.0 + 500.0 * (-t * 6.0).exp(), 0.9).0 + (TAU * f * t).sin() * 0.7) * e }); }
+    fn hit(&mut self, t: f64, v: f64) { let (mut p, mut s) = (0.0, Svf::default()); self.add(t, 1.8, v, 0.0, 0.5, move |t, r| { p += TAU * (42.0 + 70.0 * (-t * 16.0).exp()) / RATE as f64; ((p.sin() * 1.4).tanh() + s.run(r.next(), 700.0, 1.0).0 * (-t * 7.0).exp()) * (-t * 2.8).exp() }); }
+}
+fn music(d: &Sound, b: &mut [[f32; 2]]) {
+    let beat = 60.0 / d.bpm;
+    let bars = (d.seconds / (beat * 4.0)).round() as usize;
+    // Chords as (root, minor).
+    let prog: &[(i32, bool)] = match d.id { "music_piano" => &[(57, true), (53, false), (60, false), (55, false)], "music_epic" | "music_tension" => &[(50, true), (46, false), (53, false), (48, false)], "music_ambient" => &[(53, false), (57, true), (48, false), (55, false)], "music_upbeat" | "music_corporate" => &[(48, false), (55, false), (57, true), (53, false)], "music_lofi" => &[(50, true), (55, false), (48, false), (57, true)], "music_synthwave" => &[(57, true), (53, false), (48, false), (55, false)], "music_trap" => &[(49, true), (49, true), (45, false), (47, false)], _ => &[(52, true), (48, false), (55, false), (50, false)] };
+    let len = b.len();
+    let mut s = Song { b, wet: vec![[0.0; 2]; len], r: Rng(0x1234567 ^ d.id.len() as u32) };
+    for bar in 0..bars {
+        let t = bar as f64 * beat * 4.0;
+        let x = bar as f64 / bars as f64;
+        let (root, minor) = prog[bar % 4];
+        let third = root + if minor { 3 } else { 4 };
+        let tri = [root as f64, third as f64, root as f64 + 7.0];
+        let build = (x * 1.25).min(1.0);
+        let ending = bar + 1 == bars;
+        let bt = |k: f64| t + k * beat;
+        match d.id {
+            "music_piano" => { for (k, i) in [0usize, 1, 2, 1, 2, 1, 2, 1].iter().enumerate() { if !(ending && k > 0) { s.piano(bt(k as f64 * 0.5), tri[*i] + if k > 3 { 12.0 } else { 0.0 }, beat, 0.16); } } s.piano(t, root as f64 - 12.0, beat * 4.0, 0.2); if bar >= 4 { let mel = [12.0, 14.0, 7.0, 12.0][bar % 4]; s.piano(bt(1.0), root as f64 + mel + 12.0, beat * 1.5, 0.17); for n in tri { s.pad(t, n, beat * 4.0, 0.035 + 0.05 * x, 900.0); } } }
+            "music_ambient" => { for n in tri { s.pad(t, n, beat * 4.0, 0.1, 650.0 + 300.0 * x); s.pad(t, n + 12.0, beat * 4.0, 0.045, 1400.0); } let k = (bar * 7 + 3) % 3; s.piano(bt(1.0 + (bar % 3) as f64), tri[k] + 24.0, beat * 2.0, 0.07); }
+            "music_epic" | "music_cinematic" | "music_tension" => {
+                for n in tri { s.pad(t, n, beat * 4.0, 0.06 + 0.07 * build, 500.0 + 2200.0 * build); }
+                s.bass(t, root as f64 - 24.0, beat * 3.9, 0.12 + 0.12 * build);
+                let from = if d.id == "music_cinematic" { bars / 3 } else { bars / 5 };
+                if bar >= from && !ending { for k in 0..8 { let v = 0.1 + 0.11 * build; s.pluck(bt(k as f64 * 0.5), tri[[0, 2, 1, 2][k % 4]] + if k % 2 == 1 { 12.0 } else { 0.0 }, v, if k % 2 == 0 { -0.25 } else { 0.25 }); } }
+                if bar >= bars / 2 || ending { s.hit(t, 0.4 + 0.25 * build); if !ending { s.kick(bt(1.5), 0.3); s.hit(bt(2.0), 0.3); if d.id != "music_cinematic" { for k in 0..4 { s.snare(bt(3.0 + k as f64 * 0.25), 0.08 + 0.05 * k as f64); } } } }
+                if d.id == "music_tension" && !ending { for k in 0..16 { s.hat(bt(k as f64 * 0.25), 0.03 + 0.06 * build, false); } }
+            }
+            "music_lofi" => { for (i, n) in tri.iter().chain(&[root as f64 + if minor { 10.0 } else { 11.0 }]).enumerate() { s.piano(t + 0.012 * i as f64, *n, beat * 2.0, 0.11); s.piano(bt(2.5) + 0.012 * i as f64, *n, beat, 0.08); } s.bass(t, root as f64 - 12.0, beat * 1.4, 0.2); s.bass(bt(2.5), root as f64 - 12.0, beat, 0.17); if bar >= 2 && !ending { s.kick(t, 0.5); s.kick(bt(2.5), 0.42); s.snare(bt(1.0), 0.2); s.snare(bt(3.0), 0.2); for k in 0..8 { s.hat(bt(k as f64 * 0.5 + if k % 2 == 1 { 0.08 } else { 0.0 }), 0.05, false); } } }
+            "music_trap" => { s.pad(t, tri[0], beat * 4.0, 0.06, 700.0); s.pad(t, tri[1], beat * 4.0, 0.05, 700.0); for k in [0.0, 0.75, 1.5, 2.25, 3.0, 3.5] { s.pluck(bt(k), tri[(k * 4.0) as usize % 3] + 24.0, 0.09, 0.2); } if bar >= 2 && !ending { s.kick(t, 0.6); s.kick(bt(1.75), 0.5); s.bass(t, root as f64 - 12.0, beat * 1.6, 0.34); s.bass(bt(1.75), root as f64 - 12.0, beat, 0.3); s.snare(bt(2.0), 0.36); for k in 0..16 { s.hat(bt(k as f64 * 0.25), 0.07, false); } if bar % 2 == 1 { for k in 0..6 { s.hat(bt(3.0 + k as f64 / 6.0), 0.08, false); } } } }
+            _ => { // upbeat, corporate, synthwave
+                let wave = d.id == "music_synthwave";
+                for n in tri { s.pad(t, n, beat * 4.0, 0.06, if wave { 1500.0 } else { 1100.0 }); }
+                for k in 0..8 { let n = if wave { root as f64 - 12.0 + if k % 2 == 1 { 12.0 } else { 0.0 } } else { root as f64 - 12.0 }; if (wave || k % 2 == 0) && !ending { s.bass(bt(k as f64 * 0.5), n, beat * 0.45, 0.22); } }
+                for k in 0..8 { if !ending { s.pluck(bt(k as f64 * 0.5), tri[[0, 1, 2, 1, 2, 0, 1, 2][k]] + if wave { 24.0 } else { 12.0 }, 0.12, if k % 2 == 0 { -0.3 } else { 0.3 }); } }
+                if bar >= 2 && !ending { for k in 0..4 { if d.id != "music_corporate" || k % 2 == 0 { s.kick(bt(k as f64), 0.5); } } s.snare(bt(1.0), 0.26); s.snare(bt(3.0), 0.26); for k in 0..8 { s.hat(bt(k as f64 * 0.5), 0.06, k % 4 == 3); } }
+            }
+        }
+    }
+    // Small stereo reverb: four damped combs per side.
+    let wet = std::mem::take(&mut s.wet);
+    for ch in 0..2 {
+        for (k, d0) in [1423usize, 1777, 2131, 2557].iter().enumerate() {
+            let d1 = d0 * 2 + ch * 41 + k;
+            let mut line = vec![0f32; d1];
+            let mut lp = 0f32;
+            for i in 0..len { let y = line[i % d1]; lp += (y - lp) * 0.45; line[i % d1] = wet[i][ch] + lp * 0.8; s.b[i][ch] += y * 0.22; }
+        }
+    }
+    let tail = (1.5 * RATE as f64) as usize;
+    for i in 0..tail.min(len) { let k = i as f32 / tail as f32; for c in 0..2 { s.b[len - 1 - i][c] *= k; } }
+}

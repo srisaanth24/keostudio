@@ -1,0 +1,303 @@
+{
+ "format": 1,
+ "id": "social-promo",
+ "name": "Big News",
+ "description": "Square-ready promo with colour blocks, stickers and a clear offer.",
+ "category": "Social Media Promotions",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1080,
+ "height": 1350,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 18,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "hook",
+   "name": "Hook",
+   "share": 1,
+   "shot": [
+    1.2,
+    2
+   ],
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.18,
+   "transitions": [
+    {
+     "kind": "push",
+     "seconds": 0.3,
+     "direction": "up",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "show",
+   "name": "Show",
+   "share": 2.4,
+   "shot": [
+    0.9,
+    1.6
+   ],
+   "transitions": [
+    {
+     "kind": "push",
+     "seconds": 0.28,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "circle_reveal",
+     "seconds": 0.35,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "push",
+     "seconds": 0.28,
+     "direction": "right",
+     "intensity": 1.0
+    }
+   ],
+   "cameras": [
+    "zoom_in",
+    "zoom_out"
+   ],
+   "camera_amount": 0.12
+  },
+  {
+   "id": "offer",
+   "name": "Offer",
+   "share": 1.4,
+   "shot": [
+    2.5,
+    4
+   ],
+   "pick": "bright",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "wipe",
+     "seconds": 0.4,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Say the news in the first second, show it three different ways, then make the offer impossible to miss.",
+ "look": {
+  "grade": {
+   "vibrance": 24,
+   "contrast": 8,
+   "exposure": 0.06
+  },
+  "effects": [],
+  "fade_in": 0,
+  "fade_out": 0.3
+ },
+ "titles": [
+  {
+   "slot": "hook",
+   "section": "hook",
+   "offset": 0.1,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -330,
+   "text": {
+    "font": "Futura",
+    "size": 128,
+    "weight": 700,
+    "background": "#5b3df5",
+    "background_opacity": 1,
+    "background_radius": 22,
+    "animation_in": "pop",
+    "animation_frames": 9
+   }
+  },
+  {
+   "slot": "detail",
+   "section": "show",
+   "offset": 0.2,
+   "seconds": 3,
+   "x": 0.0,
+   "y": 420,
+   "text": {
+    "font": "Futura",
+    "size": 72,
+    "weight": 600,
+    "background": "#ffffff",
+    "background_opacity": 1,
+    "color": "#111111",
+    "background_radius": 18,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 10
+   }
+  },
+  {
+   "slot": "offer",
+   "section": "offer",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -60,
+   "text": {
+    "font": "Futura",
+    "size": 140,
+    "weight": 700,
+    "stroke_width": 8,
+    "stroke_color": "#111111",
+    "color": "#ffd60a",
+    "animation_in": "pop",
+    "animation_out": "fade",
+    "animation_frames": 10
+   }
+  },
+  {
+   "slot": "cta",
+   "section": "offer",
+   "offset": 0.8,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 420,
+   "text": {
+    "font": "Futura",
+    "size": 64,
+    "weight": 600,
+    "background": "#ff2136",
+    "background_opacity": 1,
+    "background_radius": 40,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 12
+   }
+  }
+ ],
+ "elements": [
+  {
+   "section": "hook",
+   "offset": 0.4,
+   "seconds": 0.0,
+   "x": 360,
+   "y": -520,
+   "shape": {
+    "kind": "burst",
+    "width": 230,
+    "height": 230,
+    "fill": "#ff2136"
+   }
+  },
+  {
+   "section": "offer",
+   "offset": 0.5,
+   "seconds": 0.0,
+   "x": -380,
+   "y": -280,
+   "shape": {
+    "kind": "sparkle",
+    "width": 150,
+    "height": 170,
+    "fill": "#ffd60a",
+    "stroke": "#111111",
+    "stroke_width": 8
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_upbeat",
+  "music_db": -3,
+  "fade_out": 0.8,
+  "sfx": [
+   {
+    "sound": "pop",
+    "at": "title",
+    "every": 1,
+    "offset": 0.0,
+    "db": -7
+   },
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 1,
+    "offset": -0.12,
+    "db": -12
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "hook",
+   "label": "Hook",
+   "default": "Big news!"
+  },
+  {
+   "id": "detail",
+   "label": "Detail",
+   "default": "New this week"
+  },
+  {
+   "id": "offer",
+   "label": "Offer",
+   "default": "20% off"
+  },
+  {
+   "id": "cta",
+   "label": "Button",
+   "default": "Shop now"
+  }
+ ]
+}

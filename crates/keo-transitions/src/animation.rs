@@ -1,0 +1,245 @@
+//! Clip animations: how a clip arrives (In), leaves (Out) or keeps moving (Combo).
+//! Each one is a movement, a WGSL function `an(uv, q)` run on the placed clip, or both.
+use keo_core::{invalid, Result};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::f64::consts::TAU;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Slot { In, Out, Combo }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Animation {
+    /// Animation id from the animation library.
+    pub kind: String,
+    /// Frames. For "combo" this is the length of one cycle, which repeats for the whole clip.
+    pub duration: i64,
+    /// Strength, 0..2.
+    #[serde(default = "one")]
+    pub intensity: f64,
+    /// Frames of a combo cycle already played before the clip starts, so a cut does not restart it.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub offset: i64,
+}
+fn one() -> f64 { 1.0 }
+fn zero(v: &i64) -> bool { *v == 0 }
+impl Animation {
+    pub fn new(kind: &str, duration: i64) -> Self { Self { kind: kind.into(), duration, intensity: 1.0, offset: 0 } }
+    pub fn validate(&self, slot: Slot) -> Result<()> {
+        if get(slot, &self.kind).is_none() {
+            return invalid(format!("Unknown animation \"{}\". Available: {}", self.kind, all().iter().filter(|a| a.fits(slot)).map(|a| a.id).collect::<Vec<_>>().join(", ")));
+        }
+        if self.duration < 1 { return invalid("An animation must last at least 1 frame"); }
+        if !(0.0..=2.0).contains(&self.intensity) { return invalid("Animation intensity must be between 0 and 2"); }
+        Ok(())
+    }
+}
+
+/// How far a clip is from where it normally sits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion {
+    /// Distance off the screen: 1 is just out of sight.
+    pub away: [f64; 2],
+    /// Movement as a share of the picture's shorter side.
+    pub shift: [f64; 2],
+    pub scale: [f64; 2],
+    /// Degrees.
+    pub rotation: f64,
+    pub opacity: f64,
+    /// Pixels at 1080p.
+    pub blur: f64,
+}
+pub const REST: Motion = Motion { away: [0.0; 2], shift: [0.0; 2], scale: [1.0; 2], rotation: 0.0, opacity: 1.0, blur: 0.0 };
+impl Motion {
+    pub fn and(self, o: Self) -> Self {
+        let add = |a: [f64; 2], b: [f64; 2]| [a[0] + b[0], a[1] + b[1]];
+        Self { away: add(self.away, o.away), shift: add(self.shift, o.shift), scale: [self.scale[0] * o.scale[0], self.scale[1] * o.scale[1]], rotation: self.rotation + o.rotation, opacity: self.opacity * o.opacity, blur: self.blur.max(o.blur) }
+    }
+}
+/// For In and Out: `x` runs from 1 (hidden) to 0 (in place), `h` is the same after easing and `s` is 1 on the way in, -1 on the way out.
+/// For Combo: `x` is the position in the cycle, 0..1. `k` is the intensity.
+#[derive(Clone, Copy)]
+pub struct Step { pub x: f64, pub h: f64, pub s: f64, pub k: f64 }
+type Move = fn(Step) -> Motion;
+
+#[derive(Clone, Copy, Serialize)]
+pub struct AnimationDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub category: &'static str,
+    /// True for animations that repeat through the clip, false for In and Out.
+    pub combo: bool,
+    /// Length used when it is first added.
+    pub seconds: f64,
+    /// Whether intensity changes the result.
+    pub adjustable: bool,
+    #[serde(skip)] pub motion: Move,
+    #[serde(skip)] pub code: &'static str,
+    /// Shutter blur while it moves, 0..1.
+    #[serde(skip)] pub shutter: f64,
+}
+impl AnimationDef { pub fn fits(&self, s: Slot) -> bool { self.combo == (s == Slot::Combo) } }
+
+/// Everything the renderer needs for one animation at one moment.
+#[derive(Clone, Copy)]
+pub struct Active { pub def: &'static AnimationDef, pub step: Step }
+/// The animation at a clip-relative frame, or nothing when the clip is at rest.
+pub fn active(a: &Animation, slot: Slot, local: f64, length: i64) -> Option<Active> {
+    let def = get(slot, &a.kind)?;
+    let d = a.duration.max(1) as f64;
+    let k = a.intensity.clamp(0.0, 2.0);
+    let step = match slot {
+        Slot::Combo => { let x = ((local + a.offset as f64) / d).rem_euclid(1.0); Step { x, h: 0.0, s: 1.0, k } }
+        _ => {
+            let x = if slot == Slot::In { 1.0 - (local + 1.0) / (d + 1.0) } else { 1.0 - (length as f64 - local) / (d + 1.0) }.min(1.0);
+            if x <= 1e-9 { return None; }
+            Step { x, h: x * x * x, s: if slot == Slot::In { 1.0 } else { -1.0 }, k }
+        }
+    };
+    Some(Active { def, step })
+}
+
+fn back(x: f64, k: f64) -> f64 { let (s, u) = (1.9 * k, -x); 1.0 + (s + 1.0) * u * u * u + s * u * u }
+fn bounce(x: f64) -> f64 {
+    let p = 1.0 - x;
+    let (n, d) = (7.5625, 2.75);
+    1.0 - if p < 1.0 / d { n * p * p } else if p < 2.0 / d { let q = p - 1.5 / d; n * q * q + 0.75 } else if p < 2.5 / d { let q = p - 2.25 / d; n * q * q + 0.9375 } else { let q = p - 2.625 / d; n * q * q + 0.984375 }
+}
+/// Decaying swing: 1 at the hidden end, 0 at rest.
+fn spring(x: f64) -> f64 { let p = 1.0 - x; x * (-5.0 * p).exp() * (p * 17.0).cos() }
+fn quick(x: f64, by: f64) -> f64 { ((1.0 - x) * by).clamp(0.0, 1.0) }
+fn thump(x: f64) -> f64 { let b = |t: f64| if t < 0.0 { 0.0 } else { (t * 26.0).min(1.0) * (-t * 11.0).exp() * 1.4 }; b(x) + 0.6 * b(x - 0.24) }
+/// Unsteady hand movement that repeats every cycle.
+fn hand(x: f64, a: f64, b: f64) -> f64 { let w = x * TAU; 0.5 * (w * a).sin() + 0.3 * (w * b + 1.3).sin() + 0.2 * (w * (a + b) + 4.1).sin() }
+fn still(_: Step) -> Motion { REST }
+
+/// Helpers for `an`: P(0..3) centre and size of the clip on screen, P(4) 1 in / -1 out, P(5) uneased position, `u.k` intensity.
+/// `q` is 0 hidden to 1 in place, or the position in the cycle for combos.
+pub const HELPERS: &str = r#"
+fn mid() -> vec2f { return vec2f(P(0), P(1)); }
+fn size() -> vec2f { return vec2f(P(2), P(3)); }
+fn own(uv: vec2f) -> vec2f { return (uv - mid()) / size() + 0.5; }
+fn edge(t: f32, q: f32, soft: f32) -> f32 { let e = select(1.0 - q, q, P(4) > 0.0) * (1.0 + soft); let k = smoothstep(e - soft, e, t); return select(k, 1.0 - k, P(4) > 0.0); }
+fn turn(uv: vec2f, pivot: vec2f, ax: f32, ay: f32) -> vec4f {
+  let d = (uv - pivot) * u.res; let f = 1.7 * min(u.res.x, u.res.y); var o = vec2f(0.0);
+  if (abs(ax) > abs(ay)) { let c = cos(ax) * f - d.y * sin(ax); if (c * cos(ax) <= 0.0) { return vec4f(0.0); } let y = d.y * f / c; let z = f + y * sin(ax); if (z <= 0.0) { return vec4f(0.0); } o = vec2f(d.x * z / f, y); }
+  else { let c = cos(ay) * f - d.x * sin(ay); if (c * cos(ay) <= 0.0) { return vec4f(0.0); } let x = d.x * f / c; let z = f + x * sin(ay); if (z <= 0.0) { return vec4f(0.0); } o = vec2f(x, d.y * z / f); }
+  return A(o / u.res + pivot);
+}
+fn split(uv: vec2f, d: vec2f) -> vec4f { let r = A(uv + d); let g = A(uv); let b = A(uv - d); return vec4f(r.r, g.g, b.b, max(g.a, max(r.a, b.a))); }
+fn torn(uv: vec2f, t: f32, v: f32) -> vec4f { let row = floor(uv.y * (8.0 + 20.0 * hash(vec2f(t, 2.0)))); let s = (hash(vec2f(row, t)) - 0.5) * 0.34 * v; return split(vec2f(uv.x + s, uv.y), vec2f(0.022 * v, 0.0)); }
+fn grain(uv: vec2f, z: f32) -> f32 { let p = uv * u.res / (unit() * z); return noise(p) * 0.6 + noise(p * 2.7 + 9.0) * 0.4; }
+"#;
+pub const ENTRY: &str = "an(v.uv, u.prog)";
+
+macro_rules! m { ($($k:ident : $v:expr),* $(,)?) => { Motion { $($k: $v,)* ..REST } }; }
+const fn d(id: &'static str, name: &'static str, category: &'static str, seconds: f64, adjustable: bool, motion: Move, code: &'static str) -> AnimationDef { AnimationDef { id, name, category, combo: false, seconds, adjustable, motion, code, shutter: 0.0 } }
+const fn c(id: &'static str, name: &'static str, category: &'static str, seconds: f64, motion: Move, code: &'static str) -> AnimationDef { AnimationDef { id, name, category, combo: true, seconds, adjustable: true, motion, code, shutter: 0.0 } }
+const fn blurred(mut a: AnimationDef, shutter: f64) -> AnimationDef { a.shutter = shutter; a }
+
+static LIBRARY: &[AnimationDef] = &[
+    d("fade", "Fade", "Basic", 0.6, false, |t| m!(opacity: 1.0 - t.x), ""),
+    d("slide_left", "Slide left", "Basic", 0.6, false, |t| m!(away: [t.h * t.s, 0.0]), ""),
+    d("slide_right", "Slide right", "Basic", 0.6, false, |t| m!(away: [-t.h * t.s, 0.0]), ""),
+    d("slide_up", "Slide up", "Basic", 0.6, false, |t| m!(away: [0.0, t.h * t.s]), ""),
+    d("slide_down", "Slide down", "Basic", 0.6, false, |t| m!(away: [0.0, -t.h * t.s]), ""),
+    d("rise", "Rise and fade", "Basic", 0.7, true, |t| m!(shift: [0.0, 0.16 * t.k * t.h * t.s], opacity: quick(t.x, 1.4)), ""),
+    d("zoom_in", "Zoom in", "Zoom", 0.6, true, |t| { let z = if t.s > 0.0 { 1.0 - 0.5 * t.k.min(1.9) * t.h } else { 1.0 + 0.9 * t.k * t.h }; m!(scale: [z, z], opacity: quick(t.x, 1.8)) }, ""),
+    d("zoom_out", "Zoom out", "Zoom", 0.6, true, |t| { let z = if t.s > 0.0 { 1.0 + 0.9 * t.k * t.h } else { 1.0 - 0.5 * t.k.min(1.9) * t.h }; m!(scale: [z, z], opacity: quick(t.x, 1.8)) }, ""),
+    d("grow", "Grow", "Zoom", 0.5, false, |t| m!(scale: [1.0 - t.h, 1.0 - t.h]), ""),
+    d("slam", "Slam", "Zoom", 0.45, true, |t| { let z = 1.0 + 2.2 * t.k * t.h; m!(scale: [z, z], blur: 26.0 * t.h, opacity: quick(t.x, 2.6)) }, ""),
+    d("rush", "Rush", "Zoom", 0.5, true, |t| m!(opacity: quick(t.x, 2.4)), "fn an(uv: vec2f, q: f32) -> vec4f { var c = vec4f(0.0); let j = hash(uv * u.res) - 0.5; for (var i = 0; i < 28; i++) { let z = 1.0 - (1.0 - q) * 0.75 * min(u.k, 1.6) * (f32(i) + j) / 28.0; c += A(mid() + (uv - mid()) * z); } return c / 28.0; }"),
+    d("pop", "Pop", "Bounce", 0.5, true, |t| { let z = back(t.x, t.k).max(0.0); m!(scale: [z, z]) }, ""),
+    d("spring", "Spring", "Bounce", 0.9, true, |t| { let z = 1.0 - 0.75 * t.k.min(1.3) * spring(t.x); m!(scale: [z, z], opacity: quick(t.x, 6.0)) }, ""),
+    d("jelly", "Jelly", "Bounce", 0.9, true, |t| { let v = 0.55 * t.k.min(1.7) * spring(t.x); m!(scale: [1.0 + v, 1.0 - v], opacity: quick(t.x, 7.0)) }, ""),
+    d("bounce_down", "Bounce down", "Bounce", 0.9, false, |t| m!(away: [0.0, -bounce(t.x) * t.s]), ""),
+    d("bounce_up", "Bounce up", "Bounce", 0.9, false, |t| m!(away: [0.0, bounce(t.x) * t.s]), ""),
+    d("spin_left", "Spin left", "Spin", 0.7, true, |t| m!(rotation: 200.0 * t.k * t.h * t.s, scale: [1.0 - t.h, 1.0 - t.h]), ""),
+    d("spin_right", "Spin right", "Spin", 0.7, true, |t| m!(rotation: -200.0 * t.k * t.h * t.s, scale: [1.0 - t.h, 1.0 - t.h]), ""),
+    d("roll", "Roll", "Spin", 0.8, true, |t| m!(away: [-t.h * t.s, 0.0], rotation: -220.0 * t.k * t.h * t.s), ""),
+    d("sway", "Sway", "Spin", 1.0, true, |t| m!(rotation: 26.0 * t.k * spring(t.x) * t.s, opacity: quick(t.x, 5.0)), ""),
+    d("blur", "Blur", "Blur", 0.6, true, |t| m!(blur: 64.0 * t.k * t.x, opacity: quick(t.x, 1.8)), ""),
+    blurred(d("whip_left", "Whip left", "Blur", 0.4, false, |t| m!(away: [t.h * t.s, 0.0]), ""), 1.0),
+    blurred(d("whip_right", "Whip right", "Blur", 0.4, false, |t| m!(away: [-t.h * t.s, 0.0]), ""), 1.0),
+    d("shake", "Shake", "Vibration", 0.6, true, |t| m!(shift: [0.09 * t.k * t.x * hand(t.x, 5.0, 8.0), 0.09 * t.k * t.x * hand(t.x, 7.0, 6.0)], scale: [1.0 + 0.14 * t.k * t.x, 1.0 + 0.14 * t.k * t.x], opacity: quick(t.x, 5.0)), ""),
+    d("rattle", "Rattle", "Vibration", 0.6, true, |t| m!(rotation: 9.0 * t.k * t.x * (t.x * 34.0).sin(), opacity: quick(t.x, 5.0)), ""),
+    d("flash", "Flash", "Light", 0.5, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let c = A(uv) * smoothstep(0.02, 0.4, q); let f = pow(1.0 - q, 1.6) * u.k; return vec4f(min(c.rgb + f * c.a, vec3f(c.a)), c.a); }"),
+    d("light_sweep", "Light sweep", "Light", 0.8, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = own(uv); let x = t.x + (t.y - 0.5) * 0.3; let e = q * 1.5 - 0.25; let k = select(smoothstep(1.0 - e - 0.12, 1.0 - e + 0.12, x), 1.0 - smoothstep(e - 0.12, e + 0.12, x), P(4) > 0.0); let c = A(uv) * k; let g = exp(-pow((x - select(1.0 - e, e, P(4) > 0.0)) * 7.0, 2.0)) * u.k; return vec4f(min(c.rgb + vec3f(1.0, 0.9, 0.7) * g * c.a, vec3f(c.a)), c.a); }"),
+    d("burn", "Burn", "Light", 0.9, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let n = grain(uv, 150.0); let e = 1.0 - q; let k = smoothstep(e * 1.2 - 0.13, e * 1.2 - 0.09, n); let c = A(uv) * k; let g = exp(-pow((n - e * 1.2 + 0.08) * 11.0, 2.0)) * u.k * smoothstep(0.0, 0.12, e); return vec4f(min(c.rgb + vec3f(1.6, 0.65, 0.15) * g * c.a, vec3f(c.a)), c.a); }"),
+    d("glitch", "Glitch", "Glitch", 0.5, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = floor(P(5) * 12.0); let row = floor(own(uv).y * 14.0); return torn(uv, t, P(5) * u.k) * step(hash(vec2f(row, t + 3.0)), q * 1.5); }"),
+    d("rgb_split", "Colour split", "Glitch", 0.5, true, |t| m!(opacity: quick(t.x, 2.2)), "fn an(uv: vec2f, q: f32) -> vec4f { return split(uv, vec2f(0.16 * (1.0 - q) * u.k, 0.0)); }"),
+    d("pixelate", "Pixels", "Glitch", 0.6, true, |t| m!(opacity: quick(t.x, 3.0)), "fn an(uv: vec2f, q: f32) -> vec4f { let s = 1.0 + floor(P(5) * 90.0 * u.k); if (s < 2.0) { return A(uv); } let z = vec2f(s) * unit() / u.res; return A((floor((uv - mid()) / z) + 0.5) * z + mid()); }"),
+    d("screen_on", "Old screen", "Glitch", 0.6, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let p = 1.0 - P(5); let v = max(smoothstep(0.3, 1.0, p), 0.006); let w = smoothstep(0.0, 0.4, p); let t = own(uv); if (abs(t.x - 0.5) > w * 0.5) { return vec4f(0.0); } let c = A(vec2f(uv.x, mid().y + (uv.y - mid().y) / v)); return vec4f(min(c.rgb + (1.0 - p) * u.k * c.a, vec3f(c.a)), c.a); }"),
+    d("wipe_left", "Wipe left", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return A(uv) * edge(1.0 - own(uv).x, q, 0.03); }"),
+    d("wipe_right", "Wipe right", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return A(uv) * edge(own(uv).x, q, 0.03); }"),
+    d("wipe_up", "Wipe up", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return A(uv) * edge(1.0 - own(uv).y, q, 0.03); }"),
+    d("wipe_down", "Wipe down", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return A(uv) * edge(own(uv).y, q, 0.03); }"),
+    d("circle", "Circle", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let r = length((uv - mid()) * u.res); let m = length(size() * u.res) * 0.51 * q; let s = 5.0 * unit(); return A(uv) * (1.0 - smoothstep(m - s, m + 0.01, r)) * step(0.001, q); }"),
+    d("doors", "Doors", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = abs(own(uv).x - 0.5) * 2.0; return A(uv) * (1.0 - smoothstep(q * 1.02 - 0.02, q * 1.02, t)); }"),
+    d("blinds", "Blinds", "Reveal", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return A(uv) * edge(fract(own(uv).y * 9.0), q, 0.05); }"),
+    d("clock", "Clock", "Reveal", 0.8, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let d = (uv - mid()) * u.res; let a = fract(atan2(d.x, -d.y) / 6.28318531 + 1.0); return A(uv) * edge(a, q, 0.006); }"),
+    d("tiles", "Tiles", "Reveal", 0.9, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let n = vec2f(10.0, 6.0); let t = own(uv) * n; let z = floor(t); let w = clamp(q * 2.0 - (z.x + z.y) / 14.0, 0.0, 1.0); let f = abs(fract(t) - 0.5) * 2.0; return A(uv) * step(max(f.x, f.y), w) * step(0.001, w); }"),
+    d("ink", "Ink", "Reveal", 1.0, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let r = length(own(uv) - 0.5) * 1.1; let n = grain(uv, 110.0) * 0.45 + r * 0.7; let e = q * 1.35; return A(uv) * (1.0 - smoothstep(e - 0.08, e, n)); }"),
+    d("dust", "Dust", "Reveal", 0.9, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let h = 1.0 - q; let z = floor(uv * u.res / (unit() * 5.0)); let n = hash(z); let o = vec2f(hash(z + 7.0) - 0.2, hash(z + 13.0) - 0.75) * h * 0.22 * u.k * P(4); return A(uv + o) * step(n, q * 1.05); }"),
+    d("swirl", "Swirl", "3D", 0.8, true, |t| m!(opacity: quick(t.x, 2.0)), "fn an(uv: vec2f, q: f32) -> vec4f { let asp = vec2f(u.res.x / u.res.y, 1.0); let d = (uv - mid()) * asp; let a = (1.0 - q) * 7.0 * u.k * max(0.0, 1.0 - length(d)) * P(4); return A(vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) / asp + mid()); }"),
+    d("flip_across", "Flip across", "3D", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid(), 0.0, (1.0 - q) * 1.6 * P(4)); }"),
+    d("flip_over", "Flip over", "3D", 0.7, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid(), (1.0 - q) * 1.6 * P(4), 0.0); }"),
+    d("swing_door", "Swing door", "3D", 0.8, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid() - vec2f(size().x * 0.5, 0.0), 0.0, (1.0 - q) * 1.6); }"),
+    d("stand_up", "Stand up", "3D", 0.8, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid() + vec2f(0.0, size().y * 0.5), -(1.0 - q) * 1.6, 0.0); }"),
+
+    c("pulse", "Heartbeat", "Beat", 1.0, |t| { let z = 1.0 + 0.12 * t.k * thump(t.x); m!(scale: [z, z]) }, ""),
+    c("punch", "Punch", "Beat", 0.5, |t| { let z = 1.0 + 0.24 * t.k * (-7.0 * t.x).exp(); m!(scale: [z, z]) }, ""),
+    c("hop", "Hop", "Beat", 0.8, |t| { let v = (t.x * TAU / 2.0).sin().abs(); m!(shift: [0.0, 0.05 * t.k * (1.0 - 2.0 * v)], scale: [1.0 + 0.11 * t.k; 2]) }, ""),
+    c("rock", "Rock", "Beat", 1.0, |t| { let e = if t.x < 0.5 { 1.0 } else { -1.0 } * (-5.0 * ((t.x * 2.0) % 1.0)).exp(); m!(rotation: 5.0 * t.k * e, scale: [1.0 + 0.16 * t.k * e.abs(); 2]) }, ""),
+    c("breathe", "Breathe", "Gentle", 3.0, |t| { let z = 1.0 + 0.05 * t.k * (1.0 - (t.x * TAU).cos()); m!(scale: [z, z]) }, ""),
+    c("zoom_loop", "Zoom in and out", "Gentle", 4.0, |t| { let z = 1.0 + 0.17 * t.k * (1.0 - (t.x * TAU).cos()); m!(scale: [z, z]) }, ""),
+    c("float", "Float", "Gentle", 3.0, |t| m!(shift: [0.0, 0.03 * t.k * (t.x * TAU).sin()], scale: [1.0 + 0.065 * t.k; 2]), ""),
+    c("drift", "Drift", "Gentle", 5.0, |t| m!(shift: [0.035 * t.k * (t.x * TAU).cos(), 0.03 * t.k * (t.x * TAU).sin()], scale: [1.0 + 0.08 * t.k; 2]), ""),
+    c("sway_loop", "Sway", "Gentle", 3.0, |t| m!(rotation: 3.5 * t.k * (t.x * TAU).sin(), scale: [1.0 + 0.14 * t.k; 2]), ""),
+    c("shake_loop", "Shake", "Shake", 1.0, |t| m!(shift: [0.03 * t.k * hand(t.x, 7.0, 11.0), 0.03 * t.k * hand(t.x, 9.0, 8.0)], scale: [1.0 + 0.07 * t.k; 2]), ""),
+    c("wobble", "Wobble", "Shake", 0.9, |t| { let v = 0.055 * t.k * (t.x * TAU).sin(); m!(scale: [1.0 + 0.055 * t.k + v, 1.0 + 0.055 * t.k - v]) }, ""),
+    c("spin_loop", "Spin", "3D", 3.0, |t| m!(rotation: 360.0 * t.x, scale: [1.0 - 0.25 * t.k.min(2.0); 2]), ""),
+    c("tilt", "Tilt side to side", "3D", 3.0, still, "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid(), 0.0, sin(q * 6.28318531) * 0.42 * u.k); }"),
+    c("nod", "Tilt up and down", "3D", 3.0, still, "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid(), sin(q * 6.28318531) * 0.42 * u.k, 0.0); }"),
+    c("glitch_loop", "Glitch bursts", "Glitch", 2.0, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = floor(q * 24.0); let v = step(0.62, hash(vec2f(floor(q * 8.0), 5.0))) * u.k * 0.55; if (v <= 0.0) { return A(uv); } return torn(uv, t, v); }"),
+    c("split_loop", "Colour pulse", "Glitch", 1.0, still, "fn an(uv: vec2f, q: f32) -> vec4f { return split(uv, vec2f(0.03 * u.k * exp(-5.0 * q), 0.0)); }"),
+    c("wave", "Wave", "Glitch", 2.0, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = uv + vec2f(sin(uv.y * 14.0 + q * 6.28318531), cos(uv.x * 11.0 + q * 6.28318531)) * 0.012 * u.k; return A(mid() + (t - mid()) * (1.0 - 0.03 * u.k)); }"),
+    c("glow", "Glow", "Glitch", 2.0, still, "fn an(uv: vec2f, q: f32) -> vec4f { let c = A(uv); let g = 0.5 - 0.5 * cos(q * 6.28318531); return vec4f(min(c.rgb * (1.0 + 0.45 * u.k * g), vec3f(c.a)), c.a); }"),
+];
+pub fn all() -> &'static [AnimationDef] { LIBRARY }
+pub fn get(slot: Slot, id: &str) -> Option<&'static AnimationDef> { LIBRARY.iter().find(|a| a.id == id && a.fits(slot)) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ids_are_unique_and_every_entry_ends_at_rest() {
+        let mut ids: Vec<_> = LIBRARY.iter().map(|a| a.id).collect();
+        ids.sort(); ids.dedup();
+        assert_eq!(ids.len(), LIBRARY.len());
+        for a in LIBRARY.iter().filter(|a| !a.combo) {
+            for s in [1.0, -1.0] {
+                let m = (a.motion)(Step { x: 0.0, h: 0.0, s, k: 1.0 });
+                let f = [m.away[0], m.away[1], m.shift[0], m.shift[1], m.scale[0] - 1.0, m.scale[1] - 1.0, m.rotation, m.opacity - 1.0, m.blur];
+                assert!(f.iter().all(|v| v.abs() < 1e-6), "{} does not settle: {f:?}", a.id);
+            }
+            assert!(a.adjustable || a.code.is_empty() || !a.code.contains("u.k"), "{} hides its intensity", a.id);
+        }
+        for a in LIBRARY.iter().filter(|a| a.combo) {
+            for x in 0..50 { let m = (a.motion)(Step { x: x as f64 / 50.0, h: 0.0, s: 1.0, k: 2.0 }); assert!(m.scale[0] > 0.0 && m.scale[1] > 0.0 && m.away == [0.0; 2]); }
+        }
+    }
+    #[test]
+    fn timing_and_checks() {
+        let a = Animation::new("fade", 10);
+        assert!(active(&a, Slot::In, 10.0, 60).is_none() && active(&a, Slot::Out, 49.0, 60).is_none());
+        assert!((active(&a, Slot::In, 0.0, 60).unwrap().step.x - active(&a, Slot::Out, 59.0, 60).unwrap().step.x).abs() < 1e-9);
+        assert!(a.validate(Slot::Combo).is_err() && a.validate(Slot::Out).is_ok());
+        assert!(Animation::new("pulse", 10).validate(Slot::In).is_err());
+        assert!(Animation::new("fade", 0).validate(Slot::In).is_err());
+        assert!(Animation { intensity: 3.0, ..Animation::new("pop", 10) }.validate(Slot::In).is_err());
+        let c = Animation { offset: 5, ..Animation::new("pulse", 20) };
+        assert!((active(&c, Slot::Combo, 25.0, 90).unwrap().step.x - 0.5).abs() < 1e-9);
+    }
+}

@@ -1,0 +1,215 @@
+use super::*;
+use keo_core::Rational;
+use serde_json::json;
+
+fn project() -> Project {
+    let mut p = Project::new("t", ProjectSettings { fps: Rational::new(24, 1), ..Default::default() });
+    for (id, kind, d) in [("m1", MediaKind::Video, 20.0), ("m2", MediaKind::Video, 10.0), ("a1", MediaKind::Audio, 60.0), ("i1", MediaKind::Image, 0.0)] {
+        p.media.push(serde_json::from_value(json!({"id": id, "name": id, "path": "/x", "kind": kind, "duration": d, "fps": 24.0, "has_audio": kind == MediaKind::Video})).unwrap());
+    }
+    p
+}
+fn cmd(v: serde_json::Value) -> EditCommand { serde_json::from_value(v).unwrap() }
+fn go(p: &Project, v: serde_json::Value) -> (Project, Outcome) { apply(p, &[cmd(v)]).unwrap() }
+fn with_clips() -> (Project, String, String) {
+    let p = project();
+    let (p, a) = go(&p, json!({"operation":"add_clip","media_id":"m1","start":0,"duration":100}));
+    let v1 = p.seq().tracks[0].id.clone();
+    let (p, b) = go(&p, json!({"operation":"add_clip","media_id":"m2","start":100,"duration":50,"track_id":v1}));
+    (p, a.created[0].clone(), b.created[0].clone())
+}
+
+#[test]
+fn add_overwrite_and_insert() {
+    let (p, a, b) = with_clips();
+    let v1 = p.seq().tracks[0].id.clone();
+    let (q, n) = go(&p, json!({"operation":"add_clip","media_id":"i1","start":40,"duration":20,"track_id":v1}));
+    let t = &q.seq().tracks[0];
+    assert_eq!(t.clips.iter().map(|c| (c.start, c.duration)).collect::<Vec<_>>(), [(0, 40), (40, 20), (60, 40), (100, 50)]);
+    assert_eq!(t.clips[2].source_in, 60);
+    assert_eq!(t.clips[1].id, n.created[0]);
+    let (q, _) = go(&p, json!({"operation":"add_clip","media_id":"i1","start":100,"duration":20,"track_id":v1,"mode":"insert"}));
+    assert_eq!(q.seq().clip(&b).unwrap().start, 120);
+    assert_eq!(q.seq().clip(&a).unwrap().duration, 100);
+}
+#[test]
+fn split_then_values_match() {
+    let (p, a, _) = with_clips();
+    let (p, _) = go(&p, json!({"operation":"set_keyframes","clip_id":a,"property":"transform.scale","keyframes":[{"frame":0,"value":1.0},{"frame":99,"value":2.0}]}));
+    let before = p.seq().clip(&a).unwrap().clone();
+    let (q, o) = go(&p, json!({"operation":"split_clip","clip_id":a,"frame":37}));
+    let (l, r) = (q.seq().clip(&a).unwrap(), q.seq().clip(&o.created[0]).unwrap());
+    assert_eq!((l.end(), r.start, r.source_in), (37, 37, 37));
+    for f in 0..100 {
+        let v = if f < 37 { l.transform.scale.at(f as f64) } else { r.transform.scale.at((f - 37) as f64) };
+        assert!((v - before.transform.scale.at(f as f64)).abs() < 1e-6);
+        let s = if f < 37 { time::source_pos(l, f as f64) } else { time::source_pos(r, (f - 37) as f64) };
+        assert!((s - time::source_pos(&before, f as f64)).abs() < 1e-6);
+    }
+}
+#[test]
+fn trims_respect_source_limits() {
+    let (p, a, b) = with_clips();
+    let (q, _) = go(&p, json!({"operation":"trim_clip","clip_id":b,"end":9999}));
+    assert_eq!(q.seq().clip(&b).unwrap().duration, 240);
+    let (q, _) = go(&p, json!({"operation":"trim_clip","clip_id":a,"start":10}));
+    let (q, _) = go(&q, json!({"operation":"trim_clip","clip_id":a,"start":0}));
+    assert_eq!((q.seq().clip(&a).unwrap().start, q.seq().clip(&a).unwrap().source_in), (0, 0));
+    let (q, _) = go(&p, json!({"operation":"trim_clip","clip_id":a,"end":60,"ripple":true}));
+    assert_eq!(q.seq().clip(&b).unwrap().start, 60);
+    let (q, _) = go(&p, json!({"operation":"trim_clip","clip_id":a,"start":30,"ripple":true}));
+    assert_eq!((q.seq().clip(&a).unwrap().start, q.seq().clip(&a).unwrap().source_in, q.seq().clip(&b).unwrap().start), (0, 30, 70));
+}
+#[test]
+fn speed_keeps_footage() {
+    let (p, a, b) = with_clips();
+    let (q, _) = go(&p, json!({"operation":"set_speed","clip_id":a,"speed":0.5}));
+    let c = q.seq().clip(&a).unwrap();
+    assert_eq!((c.duration, time::source_span(c), q.seq().clip(&b).unwrap().start), (200, 100, 200));
+    let (q, _) = go(&p, json!({"operation":"apply_speed_ramp","clip_id":a,"ripple":true,"points":[{"position":0,"speed":2},{"position":0.5,"speed":0.4},{"position":1,"speed":2}]}));
+    let c = q.seq().clip(&a).unwrap();
+    assert!((time::source_span(c) - 100).abs() <= 1, "{}", time::source_span(c));
+    assert_eq!(q.seq().clip(&b).unwrap().start, c.end());
+}
+#[test]
+fn reverse_split_is_continuous() {
+    let (p, a, _) = with_clips();
+    let (p, _) = go(&p, json!({"operation":"set_clip","clip_id":a,"options":{"reverse":true}}));
+    let before = p.seq().clip(&a).unwrap().clone();
+    let (q, o) = go(&p, json!({"operation":"split_clip","clip_id":a,"frame":30}));
+    let (l, r) = (q.seq().clip(&a).unwrap(), q.seq().clip(&o.created[0]).unwrap());
+    assert_eq!(time::source_pos(l, 0.0), time::source_pos(&before, 0.0));
+    assert_eq!(time::source_pos(r, 0.0), time::source_pos(&before, 30.0));
+    assert_eq!(time::source_pos(r, 69.0), time::source_pos(&before, 99.0));
+}
+#[test]
+fn batches_are_atomic_and_locked_tracks_hold() {
+    let (p, a, _) = with_clips();
+    assert!(apply(&p, &[cmd(json!({"operation":"remove_clips","clip_ids":[a]})), cmd(json!({"operation":"remove_clips","clip_ids":["nope"]}))]).is_err());
+    let v1 = p.seq().tracks[0].id.clone();
+    let (q, _) = go(&p, json!({"operation":"set_track","track_id":v1,"options":{"locked":true}}));
+    assert!(apply(&q, &[cmd(json!({"operation":"split_clip","clip_id":a,"frame":10}))]).is_err());
+}
+#[test]
+fn scope_protects_everything_else() {
+    let (p, a, b) = with_clips();
+    let mut s = Scope { clips: vec![a.clone()], range: Some((0, 100)) };
+    assert!(apply_scoped(&p, &cmd(json!({"operation":"add_effect","clip_id":b,"effect":"glow"})), &mut s).is_err());
+    assert!(apply_scoped(&p, &cmd(json!({"operation":"remove_clips","clip_ids":[a],"ripple":true})), &mut s).is_err());
+    assert!(apply_scoped(&p, &cmd(json!({"operation":"add_text","start":120,"duration":10,"text":{"content":"x"}})), &mut s).is_err());
+    let (q, o) = apply_scoped(&p, &cmd(json!({"operation":"split_clip","clip_id":a,"frame":50})), &mut s).unwrap();
+    assert!(apply_scoped(&q, &cmd(json!({"operation":"add_effect","clip_id":o.created[0],"effect":"glow"})), &mut s).is_ok());
+}
+#[test]
+fn nest_detach_fps_paste() {
+    let (p, a, b) = with_clips();
+    let (q, o) = go(&p, json!({"operation":"nest_clips","clip_ids":[a, b],"name":"Scene"}));
+    let c = q.seq().clip(&o.created[0]).unwrap();
+    assert_eq!((c.start, c.duration, q.sequences.len()), (0, 150, 2));
+    let (q, o) = go(&p, json!({"operation":"detach_audio","clip_id":a}));
+    assert!(q.seq().clip(&a).unwrap().audio.muted && q.seq().clip(&o.created[0]).is_some());
+    let (q, _) = go(&p, json!({"operation":"set_project","fps":{"num":48,"den":1}}));
+    assert_eq!((q.seq().clip(&b).unwrap().start, q.seq().duration()), (200, 300));
+    let clip = p.seq().clip(&a).unwrap();
+    let (q, o) = go(&p, json!({"operation":"paste_clips","start":300,"clips":[{"track_id":p.seq().tracks[0].id,"clip":clip}]}));
+    assert_eq!(q.seq().clip(&o.created[0]).unwrap().start, 300);
+}
+#[test]
+fn text_goes_above_and_transitions_validate() {
+    let (p, a, _) = with_clips();
+    let (q, o) = go(&p, json!({"operation":"add_text","start":10,"duration":30,"text":{"content":"Hi"}}));
+    assert!(q.seq().find(&o.created[0]).unwrap().0 > 0);
+    assert!(apply(&p, &[cmd(json!({"operation":"set_transition","clip_id":a,"edge":"in","transition":{"kind":"bogus","duration":10}}))]).is_err());
+    let (q, _) = go(&p, json!({"operation":"set_transition","clip_id":a,"edge":"in","transition":{"kind":"whip_pan","duration":999}}));
+    assert_eq!(q.seq().clip(&a).unwrap().transition_in.as_ref().unwrap().duration, 100);
+    let round: Project = serde_json::from_str(&serde_json::to_string(&q).unwrap()).unwrap();
+    assert_eq!(round, q);
+}
+/// Random edit storms must never break the structural rules.
+#[test]
+fn fuzz_keeps_invariants() {
+    let (mut p, ..) = with_clips();
+    let mut s = 12345u64;
+    let mut r = move |n: u64| { s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (s >> 33) % n };
+    let mut ok = 0;
+    for _ in 0..1500 {
+        let ids: Vec<(String, i64, i64)> = p.seq().tracks.iter().flat_map(|t| t.clips.iter().map(|c| (c.id.clone(), c.start, c.end()))).collect();
+        let pick = if ids.is_empty() { ("none".into(), 0, 1) } else { ids[r(ids.len() as u64) as usize].clone() };
+        let v = match r(10) {
+            0 | 1 => json!({"operation":"add_clip","media_id":(["m1","m2","a1","i1"][r(4) as usize]),"start":r(600),"duration":(1 + r(90)),"source_in":r(100),"mode":(if r(2) == 0 {"insert"} else {"overwrite"})}),
+            2 => json!({"operation":"split_clip","clip_id":pick.0,"frame":pick.1 + r((pick.2 - pick.1) as u64) as i64}),
+            3 => json!({"operation":"trim_clip","clip_id":pick.0,"start":(pick.1 + r(40) as i64 - 20).max(0),"ripple":r(2) == 0}),
+            4 => json!({"operation":"trim_clip","clip_id":pick.0,"end":pick.2 + r(60) as i64 - 30,"ripple":r(2) == 0}),
+            5 => json!({"operation":"move_clip","clip_id":pick.0,"start":r(700),"mode":(if r(2) == 0 {"insert"} else {"overwrite"})}),
+            6 => json!({"operation":"set_speed","clip_id":pick.0,"speed":0.25 + r(12) as f64 * 0.25,"ripple":r(2) == 0}),
+            7 => json!({"operation":"remove_clips","clip_ids":[pick.0],"ripple":r(2) == 0}),
+            8 => json!({"operation":"set_clip","clip_id":pick.0,"options":{"reverse":r(2) == 0}}),
+            _ => json!({"operation":"duplicate_clips","clip_ids":[pick.0]}),
+        };
+        if let Ok((q, _)) = apply(&p, &[cmd(v)]) { p = q; ok += 1; }
+        for t in &p.seq().tracks { for c in &t.clips {
+            assert!(c.source_in >= 0);
+            if let Some(m) = p.source_len(c) { assert!(c.source_in < m + 2, "{} {}", c.source_in, m); }
+        } }
+    }
+    assert!(ok > 800);
+}
+
+#[test]
+fn animations_survive_edits_sensibly() {
+    let mut p = Project::new("t", ProjectSettings::default());
+    let mut run = |v: serde_json::Value| -> Result<Vec<Id>> { let (q, o) = apply(&p, &[cmd(v)])?; p = q; Ok(o.created) };
+    let a = run(json!({"operation":"add_solid","start":0,"duration":100,"color":"#ff0000"})).unwrap()[0].clone();
+    assert!(run(json!({"operation":"set_animation","clip_id":a,"slot":"in","animation":{"kind":"nope","duration":10}})).is_err());
+    assert!(run(json!({"operation":"set_animation","clip_id":a,"slot":"in","animation":{"kind":"pulse","duration":10}})).is_err());
+    let adj = run(json!({"operation":"add_adjustment","start":0,"duration":50})).unwrap()[0].clone();
+    assert!(run(json!({"operation":"set_animation","clip_id":adj,"slot":"in","animation":{"kind":"pop","duration":10}})).is_err());
+    for (s, k, d) in [("in", "pop", 70), ("out", "fade", 70), ("combo", "pulse", 30)] { run(json!({"operation":"set_animation","clip_id":a,"slot":s,"animation":{"kind":k,"duration":d}})).unwrap(); }
+    let b = run(json!({"operation":"split_clip","clip_id":a,"frame":40})).unwrap()[0].clone();
+    let (x, y) = (p.seq().clip(&a).unwrap().clone(), p.seq().clip(&b).unwrap().clone());
+    // In and Out never overlap; a cut leaves In on the first half and Out on the second.
+    assert_eq!((x.animation_in.unwrap().duration, x.animation_out), (40, None));
+    assert_eq!((y.animation_in, y.animation_out.unwrap().duration, y.animation_combo.unwrap().offset), (None, 30, 10));
+    let (q, _) = apply(&p, &[cmd(json!({"operation":"trim_clip","clip_id":b,"start":50}))]).unwrap();
+    let z = q.seq().clip(&b).unwrap();
+    assert_eq!((z.animation_out.as_ref().unwrap().duration, z.animation_combo.as_ref().unwrap().offset), (30, 20));
+    // Projects saved by older versions open unchanged, and new ones survive saving.
+    let s = serde_json::to_value(&p).unwrap();
+    assert_eq!(serde_json::from_value::<Project>(s.clone()).unwrap(), p);
+    let mut old = s;
+    for t in old["sequences"][0]["tracks"].as_array_mut().unwrap() { for c in t["clips"].as_array_mut().unwrap() { for k in ["animation_in", "animation_out", "animation_combo"] { c.as_object_mut().unwrap().remove(k); } } }
+    assert!(serde_json::from_value::<Project>(old).unwrap().seq().clip(&a).unwrap().animation_in.is_none());
+}
+
+#[test]
+fn groups_and_links_stay_together() {
+    let (p, a, b) = with_clips();
+    let find = |p: &Project, id: &str| p.seq().tracks.iter().flat_map(|t| &t.clips).find(|c| c.id == id).unwrap().clone();
+    let (g, _) = go(&p, json!({"operation":"group_clips","clip_ids":[a, b]}));
+    assert!(find(&g, &a).group.is_some() && find(&g, &a).group == find(&g, &b).group);
+    // Copies form a group of their own.
+    let (d, n) = go(&g, json!({"operation":"duplicate_clips","clip_ids":[a, b]}));
+    let copy = find(&d, &n.created[0]).group;
+    assert!(copy.is_some() && copy != find(&d, &a).group);
+    // A group with one clip left is no group.
+    let (r, _) = go(&g, json!({"operation":"remove_clips","clip_ids":[b]}));
+    assert!(find(&r, &a).group.is_none());
+    let (u, _) = go(&g, json!({"operation":"ungroup_clips","clip_ids":[a]}));
+    assert!(find(&u, &a).group.is_none() && find(&u, &b).group.is_none());
+    assert!(apply(&p, &[cmd(json!({"operation":"group_clips","clip_ids":[a]}))]).is_err());
+    // Detached sound is linked to its picture, and cutting both gives two pairs.
+    let (s, n) = go(&p, json!({"operation":"detach_audio","clip_id":a}));
+    let sound = n.created[0].clone();
+    assert!(find(&s, &a).link.is_some() && find(&s, &a).link == find(&s, &sound).link);
+    let (c, _) = apply(&s, &[cmd(json!({"operation":"split_clip","clip_id":a,"frame":40})), cmd(json!({"operation":"split_clip","clip_id":sound,"frame":40}))]).unwrap();
+    let mut sets = std::collections::HashMap::<String, usize>::new();
+    for k in c.seq().tracks.iter().flat_map(|t| &t.clips) { if let Some(l) = &k.link { *sets.entry(l.clone()).or_default() += 1; } }
+    assert_eq!(sets.values().copied().collect::<Vec<_>>(), [2, 2]);
+}
+#[test]
+fn crops_leave_a_picture() {
+    let (p, a, _) = with_clips();
+    let set = |c: serde_json::Value| apply(&p, &[cmd(json!({"operation":"set_clip","clip_id":a,"options":{"crop":c}}))]);
+    assert_eq!(set(json!([0.1, 0.2, 0.3, 0.0])).unwrap().0.seq().tracks[0].clips[0].crop, [0.1, 0.2, 0.3, 0.0]);
+    assert!(set(json!([0.6, 0.0, 0.4, 0.0])).is_err() && set(json!([-0.1, 0.0, 0.0, 0.0])).is_err());
+}

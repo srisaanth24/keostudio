@@ -1,0 +1,261 @@
+{
+ "format": 1,
+ "id": "anime-edit",
+ "name": "Crimson Blade",
+ "description": "Hard beat cuts, impact flashes, speed lines of motion and bold vertical energy.",
+ "category": "Anime Edits",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1080,
+ "height": 1920,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 20,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "calm",
+   "name": "Calm",
+   "share": 1,
+   "shot": [
+    1.6,
+    2.6
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 0.4,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "strike",
+   "name": "Strike",
+   "share": 3,
+   "shot": [
+    0.35,
+    0.9
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "flash",
+     "seconds": 0.15,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "camera_shake",
+     "seconds": 0.2,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "spin",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "zoom_in",
+     "seconds": 0.2,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "cameras": [
+    "push_rotate",
+    "zoom_in"
+   ],
+   "camera_amount": 0.24,
+   "motion_blur": 0.6,
+   "effects": [
+    {
+     "effect": "chromatic_aberration",
+     "params": {
+      "amount": 10
+     },
+     "every": 2
+    }
+   ]
+  },
+  {
+   "id": "focus",
+   "name": "Focus",
+   "share": 1,
+   "shot": [
+    1.6,
+    2.6
+   ],
+   "pick": "faces",
+   "speed": 0.5,
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.14,
+   "transitions": [
+    {
+     "kind": "film_burn",
+     "seconds": 0.4,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Match cuts to hits in the music. Use calm first so the strikes land harder. Frame faces and weapons; finish on the eyes.",
+ "look": {
+  "grade": {
+   "contrast": 20,
+   "vibrance": 26,
+   "shadows": -10,
+   "lut": "builtin:teal_orange",
+   "lut_intensity": 0.4
+  },
+  "effects": [
+   {
+    "effect": "glow",
+    "params": {
+     "intensity": 0.7,
+     "threshold": 0.55
+    },
+    "every": 0
+   },
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.4
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.4,
+  "fade_out": 0.5
+ },
+ "titles": [
+  {
+   "slot": "name",
+   "section": "calm",
+   "offset": 0.5,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Impact",
+    "size": 190,
+    "weight": 700,
+    "uppercase": true,
+    "color": "#ff3b30",
+    "glow": 0.5,
+    "animation_in": "letter_fade",
+    "animation_out": "fade",
+    "animation_frames": 16
+   }
+  },
+  {
+   "slot": "line",
+   "section": "focus",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 520,
+   "text": {
+    "font": "Didot",
+    "size": 74,
+    "weight": 400,
+    "italic": true,
+    "animation_in": "typewriter",
+    "animation_out": "fade",
+    "animation_frames": 26,
+    "shadow": 0.8
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_epic",
+  "music_db": -2,
+  "fade_out": 1,
+  "sfx": [
+   {
+    "sound": "impact",
+    "at": "strike",
+    "every": 1,
+    "offset": 0.0,
+    "db": -4
+   },
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 2,
+    "offset": -0.12,
+    "db": -9
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "name",
+   "label": "Character or title",
+   "default": "Crimson"
+  },
+  {
+   "id": "line",
+   "label": "Quote",
+   "default": "One strike is enough"
+  }
+ ]
+}

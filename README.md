@@ -1,0 +1,69 @@
+# KEO Studio
+
+*Create beyond the timeline.* A desktop video editor with a Rust engine, a Tauri 2 window and a React interface.
+Editing, templates and the AI tools work offline on your own computer. An AI app such as Claude can edit the open project through KEO MCP.
+
+![Installer](packaging/mac/background.svg)
+
+## Install
+
+Download an installer from the Releases page. The Mac version is for Apple silicon, macOS 12 or later. The Windows version is for 64-bit Windows 10 and 11.
+The apps are not signed by a paid developer account, so the first start needs a confirmation: on a Mac, open System Settings > Privacy & Security and choose Open Anyway; on Windows, choose More info > Run anyway.
+
+## AI on your computer
+
+Background removal and blur, motion tracking, face hiding, follow a person, auto captions, silence removal, auto colour and reframing run locally. Nothing is uploaded.
+
+## KEO MCP
+
+Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code on a Mac:
+
+```bash
+claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
+```
+
+It talks only to the app on the same computer, is off until you turn it on, and every change can be undone.
+
+## Small laptops
+
+KEO Studio looks at memory, processor and graphics and picks a level: Light, Balanced or Full. You can change it in Settings.
+Light uses smaller previews, less memory, small copies of large videos, and fewer decoders. Exports keep full quality.
+Without a working graphics driver it draws with the processor instead.
+
+## Run
+
+Needs Rust, Node 22 or newer, and the files listed in [vendor](vendor/README.md). `scripts/release.sh mac` and `scripts/release.sh windows` make the installers.
+
+```bash
+npm --prefix ui install
+npx --prefix ui tauri build --bundles app      # target/release/bundle/macos/KEO Studio.app
+cargo test --workspace --exclude keo-studio    # engine tests
+```
+
+For interface work in a browser, start `cargo run -p keo-studio-engine --example keo-devserver`, then `npm --prefix ui run dev`.
+That server is a development tool on 127.0.0.1 and is not part of the app. Set `KEO_DATA_DIR` to keep test data apart.
+
+## Layout
+
+| Crate | Work |
+|---|---|
+| `keo-core` | Ids, rational frame rates, errors, folders |
+| `keo-timeline`, `keo-keyframes` | Timeline model and every edit command |
+| `keo-effects`, `keo-transitions` | Effect, transition and clip animation catalogues with their shaders |
+| `keo-render` | wgpu compositor, text, colour, scopes |
+| `keo-media`, `keo-audio`, `keo-motion-tracking` | Decoding, analysis, sound, tracking |
+| `keo-export` | Render queue and encoders |
+| `keo-project` | Project files, autosave, recovery, versions, archives, history |
+| `keo-templates`, `keo-plugin` | [Template format](docs/template-format.md), [plugins](docs/plugins.md) |
+| `keo-local-ai` | On-device models: people, faces, speech |
+| `keo-provider`, `keo-ai` | Provider connections; planning and checked edit commands |
+| `keo-studio-engine` | One open project; `dispatch` and `blob` are the whole interface used by the window |
+| `src-tauri` | The window: passes requests to the engine |
+
+## Promises the code keeps
+
+- Source media is never changed. Edits are commands on a project file.
+- An AI model can only return edit commands. They are checked, applied to a draft, and kept only if you accept.
+- API keys live in the system keychain. They are never sent to the interface or written to logs and projects.
+- Nothing is sent to a provider until you allow it, and the request screen lists what will be sent.
+- Media is decoded and encoded by FFmpeg (LGPL build), which runs as a separate program.

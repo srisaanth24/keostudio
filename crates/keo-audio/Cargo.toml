@@ -1,0 +1,21 @@
+[package]
+name = "keo-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+realfft = "3.5"
+serde.workspace = true
+parking_lot.workspace = true
+cpal.workspace = true
+nnnoiseless.workspace = true
+memmap2.workspace = true
+keo-core.workspace = true
+keo-keyframes.workspace = true
+keo-timeline.workspace = true
+keo-media.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

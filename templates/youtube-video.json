@@ -1,0 +1,207 @@
+{
+ "format": 1,
+ "id": "youtube-video",
+ "name": "Creator Cut",
+ "description": "Talking-head edit with silence removed, punch-ins, a hook title and a subscribe prompt.",
+ "category": "YouTube Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 480,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 10
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "hook",
+   "name": "Hook",
+   "share": 0.6,
+   "shot": [
+    2,
+    6
+   ]
+  },
+  {
+   "id": "main",
+   "name": "Main",
+   "share": 7,
+   "shot": [
+    2,
+    8
+   ]
+  },
+  {
+   "id": "outro",
+   "name": "Outro",
+   "share": 0.8,
+   "shot": [
+    3,
+    8
+   ]
+  }
+ ],
+ "ai_instructions": "Keep the speaker's words in order. Remove dead air and false starts, open with the strongest sentence, and use punch-ins to hide cuts.",
+ "placement": {
+  "mode": "full",
+  "order": "story",
+  "fit": "cover",
+  "sync_to_beat": false,
+  "keep_audio": true,
+  "remove_silence": true,
+  "punch_in": 0.12
+ },
+ "look": {
+  "grade": {
+   "contrast": 8,
+   "vibrance": 10,
+   "shadows": 8
+  },
+  "effects": [],
+  "fade_in": 0,
+  "fade_out": 0.6
+ },
+ "titles": [
+  {
+   "slot": "title",
+   "section": "hook",
+   "offset": 0.4,
+   "seconds": 3.6,
+   "x": 0.0,
+   "y": 300,
+   "text": {
+    "font": "Avenir Next",
+    "size": 92,
+    "weight": 800,
+    "background": "#111111",
+    "background_opacity": 0.85,
+    "background_radius": 18,
+    "animation_in": "pop",
+    "animation_out": "fade",
+    "animation_frames": 12
+   }
+  },
+  {
+   "slot": "ending",
+   "section": "outro",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -300,
+   "text": {
+    "font": "Avenir Next",
+    "size": 78,
+    "weight": 800,
+    "animation_in": "slide_down",
+    "animation_out": "fade",
+    "animation_frames": 14,
+    "shadow": 0.7
+   }
+  }
+ ],
+ "elements": [
+  {
+   "section": "outro",
+   "offset": 0.8,
+   "seconds": 0.0,
+   "x": 0.0,
+   "y": 330,
+   "shape": {
+    "kind": "sticker_subscribe",
+    "width": 520,
+    "height": 140,
+    "fill": "#ff2136"
+   }
+  }
+ ],
+ "captions": {
+  "text": {
+   "font": "Avenir Next",
+   "size": 62,
+   "weight": 800,
+   "stroke_width": 5,
+   "stroke_color": "#000000",
+   "wrap_width": 1300,
+   "animation_in": "karaoke",
+   "highlight_color": "#ffd60a"
+  },
+  "y": 390,
+  "words": 7
+ },
+ "audio": {
+  "music": "music_lofi",
+  "music_db": -14,
+  "fade_in": 1,
+  "fade_out": 3,
+  "voice": true,
+  "noise_reduction": 0.4,
+  "sfx": [
+   {
+    "sound": "pop",
+    "at": "title",
+    "every": 1,
+    "offset": 0.0,
+    "db": -8
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "title",
+   "label": "Hook title",
+   "default": "You need to see this"
+  },
+  {
+   "id": "ending",
+   "label": "Outro line",
+   "default": "Thanks for watching"
+  }
+ ]
+}

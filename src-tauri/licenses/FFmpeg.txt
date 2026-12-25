@@ -1,0 +1,7 @@
+KEO Studio decodes and encodes media with FFmpeg, which runs as a separate program from this folder's sibling "ffmpeg".
+
+FFmpeg is licensed under the GNU Lesser General Public License version 2.1 or later: https://ffmpeg.org/legal.html
+Source code: https://ffmpeg.org/download.html
+You may replace the ffmpeg and ffprobe programs with your own builds.
+
+This build includes SVT-AV1 (BSD-3-Clause-Clear) and dav1d (BSD-2-Clause).

@@ -1,0 +1,407 @@
+//! Smart tools that run on this computer without any AI service. Each one is a list of ordinary edits.
+use crate::{library::source, tasks::Ctx, view::still};
+use keo_audio::{analyze, pcm};
+use keo_core::{cache_dir, invalid, KeoError, Rational, Result};
+use keo_keyframes::{Easing, Keyframe};
+use keo_media::analysis::{analyze as measure, Analysis};
+use keo_motion_tracking::{vision, Mode, Region};
+use keo_project::store;
+use keo_timeline::*;
+use serde_json::{json, Value};
+
+pub fn clip<'a>(p: &'a Project, id: &str) -> Result<&'a Clip> { p.seq().clip(id).ok_or_else(|| KeoError::NotFound("That clip is no longer on the timeline".into())) }
+pub fn media_of<'a>(p: &'a Project, c: &Clip) -> Result<&'a MediaAsset> {
+    let m = c.media_id().and_then(|m| p.media(m)).ok_or_else(|| KeoError::Invalid(format!("\"{}\" is not a video, photo or sound clip", c.name)))?;
+    if m.offline { return invalid(format!("{} is missing. Relink it in the Media tab first.", m.name)); }
+    Ok(m)
+}
+/// Version of the shot measurements, stored with the results.
+pub const SHOTS: &str = "keo-shots-2";
+/// Shots, movement and faces. Measured once per file and remembered.
+pub fn analysis(m: &MediaAsset, c: &Ctx, from: f64, span: f64) -> Result<Analysis> {
+    let s = source(m);
+    if let Some(a) = store().fact(&s.key(), "scenes", SHOTS) { return Ok(a); }
+    let mut a = c.heavy(|| measure(&s, &|v| c.progress(from + v * span * 0.9)))?;
+    if vision::available() && m.is_visual() {
+        let n = a.shots.len();
+        for s in a.shots.iter_mut().step_by((n / 40).max(1)) {
+            c.check()?;
+            if let Some((rgba, w, h)) = grab(m, (s.start + s.end) / 2.0) { s.faces = vision::faces(&rgba, w, h).map(|v| v.len() as u32).unwrap_or(0); }
+        }
+    }
+    store().set_fact(&s.key(), "scenes", SHOTS, &a)?;
+    crate::media::changed();
+    Ok(a)
+}
+fn grab(m: &MediaAsset, secs: f64) -> Option<(Vec<u8>, u32, u32)> {
+    let p = keo_media::thumbs::thumb(&source(m), secs).ok()?;
+    let i = image::open(p).ok()?.to_rgba8();
+    let (w, h) = i.dimensions();
+    Some((i.into_raw(), w, h))
+}
+fn sound_of(m: &MediaAsset) -> Result<std::sync::Arc<pcm::Pcm>> {
+    if !m.has_audio && m.kind != MediaKind::Audio { return invalid(format!("{} has no sound", m.name)); }
+    pcm::store().wait(&pcm::Variant::plain(&m.path))
+}
+/// Spoken or otherwise audible parts in seconds.
+pub fn active(m: &MediaAsset, threshold: f64, pause: f64, pad: f64) -> Result<Vec<(f64, f64)>> { Ok(analyze::active_ranges(&*sound_of(m)?, threshold, pause, pad)) }
+pub fn beats(m: &MediaAsset) -> Result<analyze::Beats> {
+    let f = cache_dir("analysis").join(format!("{}_beats.json", keo_media::probe::fingerprint(&m.path)));
+    if let Some(v) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<(f64, Vec<f64>, Vec<f64>)>(&b).ok()) { return Ok(analyze::Beats { bpm: v.0, beats: v.1, strength: v.2 }); }
+    let b = analyze::beats(&*sound_of(m)?);
+    let _ = std::fs::write(&f, serde_json::to_vec(&(b.bpm, &b.beats, &b.strength))?);
+    Ok(b)
+}
+/// Seconds in the source shown at each clip frame.
+fn seconds(p: &Project, c: &Clip) -> Vec<f64> { (0..c.duration).map(|t| p.settings.fps.secs(time::source_pos(c, t as f64))).collect() }
+/// Silent stretches of a clip in timeline frames.
+pub fn silence(p: &Project, id: &str, threshold: f64, pause: f64, pad: f64) -> Result<Vec<(i64, i64)>> {
+    let c = clip(p, id)?;
+    let a = active(media_of(p, c)?, threshold, pause, pad)?;
+    let mut out: Vec<(i64, i64)> = vec![];
+    for (t, s) in seconds(p, c).iter().enumerate() {
+        if a.iter().any(|r| *s >= r.0 && *s < r.1) { continue; }
+        let f = c.start + t as i64;
+        match out.last_mut() { Some(l) if l.1 == f => l.1 = f + 1, _ => out.push((f, f + 1)) }
+    }
+    out.retain(|r| r.1 - r.0 >= 2);
+    Ok(out)
+}
+fn run(p: &mut Project, c: Vec<EditCommand>) -> Result<Vec<String>> { let (q, o) = ops::apply(p, &c)?; *p = q; Ok(o.created) }
+
+pub fn remove_silence(p: &Project, ids: &[String], threshold: f64, pause: f64, pad: f64) -> Result<(Project, String)> {
+    let mut q = p.clone();
+    let (mut n, mut frames) = (0, 0);
+    let mut ids = ids.to_vec();
+    ids.sort_by_key(|i| std::cmp::Reverse(p.seq().clip(i).map(|c| c.start).unwrap_or(0)));
+    for id in ids {
+        for (a, b) in silence(p, &id, threshold, pause, pad)?.into_iter().rev() {
+            let c = clip(&q, &id)?.clone();
+            if a <= c.start && b >= c.end() { continue; }
+            if b < c.end() { run(&mut q, vec![EditCommand::SplitClip { clip_id: id.clone(), frame: b }])?; }
+            let dead = if a > c.start { run(&mut q, vec![EditCommand::SplitClip { clip_id: id.clone(), frame: a }])?.remove(0) } else { id.clone() };
+            run(&mut q, vec![EditCommand::RemoveClips { clip_ids: vec![dead], ripple: true }])?;
+            n += 1; frames += b - a;
+        }
+    }
+    if n == 0 { return invalid("No silent parts longer than the chosen pause were found"); }
+    Ok((q, format!("Removed {n} silent {} ({:.1} s)", if n == 1 { "part" } else { "parts" }, p.settings.fps.secs(frames as f64))))
+}
+pub fn split_scenes(p: &Project, id: &str, a: &Analysis) -> Result<(Project, String)> {
+    let c = clip(p, id)?;
+    let secs = seconds(p, c);
+    let mut cuts: Vec<i64> = a.shots.iter().skip(1).filter_map(|s| secs.windows(2).position(|w| (w[0] < s.start) != (w[1] < s.start)).map(|t| c.start + t as i64 + 1)).filter(|f| *f > c.start + 2 && *f < c.end() - 2).collect();
+    cuts.sort(); cuts.dedup();
+    if cuts.is_empty() { return invalid("This clip looks like one continuous shot"); }
+    let mut q = p.clone();
+    for f in cuts.iter().rev() { run(&mut q, vec![EditCommand::SplitClip { clip_id: id.into(), frame: *f }])?; }
+    Ok((q, format!("Split into {} shots", cuts.len() + 1)))
+}
+/// Beat positions of a sound clip on the timeline.
+pub fn beat_frames(p: &Project, id: &str) -> Result<(f64, Vec<i64>)> {
+    let c = clip(p, id)?;
+    let b = beats(media_of(p, c)?)?;
+    let secs = seconds(p, c);
+    let mut i = 0;
+    let mut out = vec![];
+    for (t, s) in secs.iter().enumerate() { while i < b.beats.len() && b.beats[i] <= *s { if t > 0 || (b.beats[i] - s).abs() < 0.05 { out.push(c.start + t as i64); } i += 1; } }
+    out.dedup();
+    Ok((b.bpm, out))
+}
+pub fn sync_to_beats(p: &Project, ids: &[String], music: &str, every: usize) -> Result<(Project, String)> {
+    let (bpm, all) = beat_frames(p, music)?;
+    let grid: Vec<i64> = all.iter().copied().step_by(every.max(1)).collect();
+    if grid.len() < 2 { return invalid("No steady beat was found in that music"); }
+    let mut q = p.clone();
+    let mut v: Vec<(String, i64)> = ids.iter().filter(|i| *i != music).filter_map(|i| p.seq().clip(i).map(|c| (i.clone(), c.start))).collect();
+    v.sort_by_key(|x| x.1);
+    let mut n = 0;
+    for (id, _) in &v {
+        let c = clip(&q, id)?.clone();
+        // Try the nearest beats first; footage may be too short for the later one.
+        let mut near: Vec<i64> = grid.iter().copied().filter(|b| *b >= c.start + 6).collect();
+        near.sort_by_key(|b| (b - c.end()).abs());
+        for b in near.into_iter().take(3) {
+            if b == c.end() { n += 1; break; }
+            if run(&mut q, vec![EditCommand::TrimClip { clip_id: id.clone(), start: None, end: Some(b), ripple: true }]).is_ok() && clip(&q, id)?.end() == b { n += 1; break; }
+        }
+    }
+    if n == 0 { return invalid("Select the video clips you want cut to the music"); }
+    Ok((q, format!("{n} of {} cuts now land on the beat ({bpm:.0} BPM)", v.len())))
+}
+struct Stats { mean: [f64; 3], low: f64, high: f64, luma: f64 }
+fn stats(p: &Project, c: &Clip) -> Result<Stats> {
+    let mut q = p.clone();
+    let mut c = c.clone();
+    let mid = c.start + c.duration / 2;
+    c.transition_in = None; c.transition_out = None;
+    c.animation_in = None; c.animation_out = None; c.animation_combo = None;
+    let mut t = Track::new(TrackKind::Video, "V");
+    t.clips = vec![c];
+    q.seq_mut().tracks = vec![t];
+    let d = still(&q, mid, 192, (192 * p.settings.height / p.settings.width.max(1)).max(2) & !1)?;
+    let (mut m, mut l) = ([0.0; 3], vec![]);
+    for x in d.chunks_exact(4) { for i in 0..3 { m[i] += x[i] as f64 / 255.0; } l.push((0.2126 * x[0] as f64 + 0.7152 * x[1] as f64 + 0.0722 * x[2] as f64) / 255.0); }
+    let n = l.len().max(1) as f64;
+    l.sort_by(f64::total_cmp);
+    let at = |k: f64| l.get((n * k) as usize).copied().unwrap_or(0.0);
+    Ok(Stats { mean: m.map(|v| v / n), low: at(0.02), high: at(0.98), luma: at(0.5) })
+}
+/// Balance exposure, contrast and white from the picture itself.
+pub fn auto_color(p: &Project, ids: &[String]) -> Result<(Project, String)> {
+    let mut q = p.clone();
+    let mut n = 0;
+    for id in ids {
+        let c = clip(p, id)?;
+        if !matches!(c.source, ClipSource::Media { .. }) || !p.media(c.media_id().unwrap_or("")).is_some_and(|m| m.is_visual()) { continue; }
+        let mut d = c.clone();
+        d.grade = Grade::default();
+        let s = stats(p, &d)?;
+        let g = (s.mean[0] + s.mean[1] + s.mean[2]) / 3.0;
+        let ev = ((0.43 / s.luma.max(0.02)).log2() * 0.45).clamp(-0.9, 0.9);
+        let r2 = |v: f64| (v * 100.0).round() / 100.0;
+        run(&mut q, vec![EditCommand::SetGrade { clip_id: id.clone(), grade: GradePatch {
+            exposure: Some(r2(ev)), contrast: Some(((0.86 - (s.high - s.low)) * 45.0).clamp(0.0, 26.0).round()),
+            temperature: Some((((s.mean[2] - s.mean[0]) / g.max(0.05)) * 28.0).clamp(-22.0, 22.0).round()), tint: Some((((s.mean[1] - g) / g.max(0.05)) * 40.0).clamp(-16.0, 16.0).round()),
+            highlights: Some(if s.high > 0.95 { -18.0 } else { 0.0 }), shadows: Some(if s.low < 0.03 { 12.0 } else { 0.0 }), vibrance: Some(8.0), ..Default::default() } }])?;
+        n += 1;
+    }
+    if n == 0 { return invalid("Select a video or photo clip first"); }
+    Ok((q, format!("Balanced colour on {n} {}", if n == 1 { "clip" } else { "clips" })))
+}
+/// Keep faces in frame after changing the project's shape.
+pub fn reframe(p: &Project, ids: &[String]) -> Result<(Project, String)> {
+    let mut q = p.clone();
+    let (mut n, mut none) = (0, 0);
+    for id in ids {
+        let c = clip(p, id)?;
+        let Ok(m) = media_of(p, c) else { continue };
+        if !m.is_visual() { continue; }
+        let secs = seconds(p, c);
+        let mut at = vec![];
+        for k in [0.15, 0.5, 0.85] { if let Some((d, w, h)) = grab(m, secs[(secs.len() as f64 * k) as usize]) { at.extend(vision::faces(&d, w, h)?.into_iter().max_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h))).map(|f| (f.x, f.y))); } }
+        if at.is_empty() { none += 1; continue; }
+        let k = at.len() as f64;
+        let (fx, fy) = (at.iter().map(|a| a.0).sum::<f64>() / k, at.iter().map(|a| a.1).sum::<f64>() / k);
+        let (cw, ch) = (p.settings.width as f64, p.settings.height as f64);
+        let (kw, kh) = keo_render::kept(&c.crop);
+        let (fx, fy) = (((fx - c.crop[0]) / kw).clamp(0.0, 1.0), ((fy - c.crop[1]) / kh).clamp(0.0, 1.0));
+        let (w, h) = keo_render::fitted(Fit::Cover, m.width as f64 * kw, m.height as f64 * kh, cw, ch);
+        let s = c.transform.scale.at(0.0);
+        let lim = |full: f64, view: f64| ((full * s - view) / 2.0).max(0.0);
+        let x = ((0.5 - fx) * w * s).clamp(-lim(w, cw), lim(w, cw));
+        let y = ((0.42 - fy) * h * s).clamp(-lim(h, ch), lim(h, ch));
+        run(&mut q, vec![EditCommand::SetClip { clip_id: id.clone(), options: ClipPatch { fit: Some(Fit::Cover), ..Default::default() } }, EditCommand::SetProperty { clip_id: id.clone(), property: "transform.x".into(), value: x.round(), frame: None }, EditCommand::SetProperty { clip_id: id.clone(), property: "transform.y".into(), value: y.round(), frame: None }])?;
+        n += 1;
+    }
+    if n == 0 { return invalid(if none > 0 { "No faces were found in the selected clips" } else { "Select a video or photo clip first" }); }
+    Ok((q, format!("Reframed {n} {} around faces{}", if n == 1 { "clip" } else { "clips" }, if none > 0 { format!("; {none} without a face left as they were") } else { String::new() })))
+}
+
+/// Where a source point lands in the frame, in project pixels from the centre.
+fn place(p: &Project, m: &MediaAsset, c: &Clip, t: f64, x: f64, y: f64) -> (f64, f64) {
+    let (kw, kh) = keo_render::kept(&c.crop);
+    let (w, h) = keo_render::fitted(c.fit, m.width as f64 * kw, m.height as f64 * kh, p.settings.width as f64, p.settings.height as f64);
+    let (x, y) = ((x - c.crop[0]) / kw, (y - c.crop[1]) / kh);
+    let k = &c.transform;
+    let s = k.scale.at(t);
+    let (qx, qy) = (((x - 0.5) * w * if k.flip_h { -1.0 } else { 1.0 } - k.anchor_x.at(t)) * s * k.scale_x.at(t), ((y - 0.5) * h * if k.flip_v { -1.0 } else { 1.0 } - k.anchor_y.at(t)) * s * k.scale_y.at(t));
+    let r = k.rotation.at(t).to_radians();
+    (qx * r.cos() - qy * r.sin() + k.x.at(t), qx * r.sin() + qy * r.cos() + k.y.at(t))
+}
+/// The most prominent person around a frame of a clip: a face when one is large enough to follow, otherwise the whole person.
+pub fn subject(p: &Project, id: &str, at: i64, prefer: Option<Mode>) -> Result<(Mode, Region, i64)> {
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?;
+    if !m.is_visual() { return invalid("Select a video clip first"); }
+    let secs = seconds(p, cl);
+    let here = (at - cl.start).clamp(0, cl.duration - 1);
+    // Look here first, then further along the clip.
+    for t in [here, here + cl.duration / 6, here + cl.duration / 3, cl.duration / 2, 0].into_iter().filter(|t| *t < cl.duration) {
+        let Some((d, w, h)) = grab(m, secs[t as usize]) else { continue };
+        let big = |v: Vec<vision::Face>| v.into_iter().max_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)));
+        let (face, person) = (if prefer != Some(Mode::Person) { big(vision::faces(&d, w, h)?) } else { None }, if prefer != Some(Mode::Face) { big(vision::people(&d, w, h)?) } else { None });
+        let r = |f: vision::Face| Region { x: f.x, y: f.y, w: f.w, h: f.h };
+        match (face, person) {
+            (Some(f), q) if f.h > 0.12 || q.is_none() => return Ok((Mode::Face, r(f), cl.start + t)),
+            (_, Some(q)) => return Ok((Mode::Person, r(q), cl.start + t)),
+            _ => {}
+        }
+    }
+    invalid("No person was found in this clip. Choose Object, then draw a box around what to follow.")
+}
+/// Where something is in the source picture (0..1) for every frame of the clip from `at` to its end.
+fn trace(p: &Project, id: &str, mode: Mode, region: Region, at: i64, c: &Ctx) -> Result<(i64, Vec<TrackSample>)> {
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?;
+    if m.is_still() || !m.is_visual() { return invalid("Motion tracking needs a video clip"); }
+    let src = source(m);
+    let idx: Vec<i64> = seconds(p, cl).iter().map(|s| ((s * m.fps) as i64).clamp(0, src.last_frame())).collect();
+    let t0 = (at - cl.start).clamp(0, cl.duration - 1) as usize;
+    let last = idx.iter().max().copied().unwrap_or(0);
+    let start = idx[t0];
+    let s = c.heavy(|| keo_motion_tracking::track(&src, start, last - start + 1, region, mode, &|v| c.progress(v)))?;
+    Ok((t0 as i64, idx.iter().skip(t0).filter(|i| **i >= start).map(|i| s[((i - start) as usize).min(s.len() - 1)]).collect()))
+}
+/// Follow something in a clip. `at` is the frame where the region was drawn; tracking runs from there to the clip's end.
+pub fn track(p: &Project, id: &str, mode: Mode, region: Region, at: i64, c: &Ctx) -> Result<TrackingData> {
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?;
+    let (t0, s) = trace(p, id, mode, region, at, c)?;
+    let samples: Vec<TrackSample> = s.into_iter().enumerate().map(|(i, q)| { let (x, y) = place(p, m, cl, (t0 + i as i64) as f64, q.x, q.y); TrackSample { x, y, ..q } }).collect();
+    let name = match mode { Mode::Point => "Point", Mode::Object => "Object", Mode::Planar => "Surface", Mode::Face => "Face", Mode::Person => "Person" };
+    Ok(TrackingData { id: keo_core::new_id("trk"), name: format!("{name} {}", cl.tracking.len() + 1), mode: name.to_lowercase(), first_frame: t0, samples })
+}
+/// Move the frame so the main person stays in view for the whole clip, like a camera operator would.
+pub fn follow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> {
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?;
+    let (mode, region, at) = subject(p, id, cl.start, None)?;
+    let (t0, s) = trace(p, id, mode, region, at, c)?;
+    if s.is_empty() { return invalid("Nothing could be followed in this clip"); }
+    let (cw, ch) = (p.settings.width as f64, p.settings.height as f64);
+    let (kw, kh) = keo_render::kept(&cl.crop);
+    let (w, h) = keo_render::fitted(Fit::Cover, m.width as f64 * kw, m.height as f64 * kh, cw, ch);
+    let mut z = cl.transform.scale.at(0.0).max(1.0);
+    // Without room to move there is nothing to follow with, so zoom in a little.
+    if (w * z - cw).max(h * z - ch) < cw.min(ch) * 0.12 { z *= 1.25; }
+    let lim = |full: f64, view: f64| ((full * z - view) / 2.0).max(0.0);
+    // An average over about a second keeps the move calm.
+    let r = (p.settings.fps.fps() * 0.5).round().max(1.0) as usize;
+    let calm = |f: &dyn Fn(&TrackSample) -> f64| -> Vec<(i64, f64)> { (0..s.len()).map(|i| { let v = &s[i.saturating_sub(r)..(i + r + 1).min(s.len())]; (t0 + i as i64, v.iter().map(f).sum::<f64>() / v.len() as f64) }).collect() };
+    let x = calm(&|q| ((0.5 - (q.x - cl.crop[0]) / kw) * w * z).clamp(-lim(w, cw), lim(w, cw)));
+    let y = calm(&|q| ((0.45 - (q.y - cl.crop[1]) / kh) * h * z).clamp(-lim(h, ch), lim(h, ch)));
+    let tol = cw.min(ch) * 0.004;
+    let set = |property: &str, value: f64| EditCommand::SetProperty { clip_id: id.into(), property: property.into(), value, frame: None };
+    let keys = |property: &str, v: &[(i64, f64)]| EditCommand::SetKeyframes { clip_id: id.into(), property: property.into(), keyframes: simplify(v, tol) };
+    let mut q = p.clone();
+    run(&mut q, vec![EditCommand::SetClip { clip_id: id.into(), options: ClipPatch { fit: Some(Fit::Cover), ..Default::default() } }, EditCommand::SetKeyframes { clip_id: id.into(), property: "transform.scale".into(), keyframes: vec![] }, set("transform.scale", z), keys("transform.x", &x), keys("transform.y", &y)])?;
+    Ok((q, format!("The frame now follows the {}", if mode == Mode::Face { "main face" } else { "main person" })))
+}
+/// Find the main face, follow it and cover it.
+pub fn hide_face(p: &Project, id: &str, effect: &str, c: &Ctx) -> Result<(Project, String)> {
+    let (_, region, at) = subject(p, id, clip(p, id)?.start, Some(Mode::Face))?;
+    let d = track(p, id, Mode::Face, region, at, c)?;
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?;
+    // Faces are measured from brow to chin; cover the whole head.
+    let t = (at - cl.start) as f64;
+    let (a, b) = (place(p, m, cl, t, region.x - region.w * 0.8, region.y - region.h * 0.8), place(p, m, cl, t, region.x + region.w * 0.8, region.y + region.h * 0.8));
+    let (tid, mut v) = (d.id.clone(), cl.tracking.clone());
+    v.push(d);
+    let (q, _) = ops::apply(p, &[EditCommand::SetTracking { clip_id: id.into(), tracking: v }])?;
+    let (q, _) = hide_tracked(&q, id, &tid, effect, (a.0 - b.0).abs().max(24.0), (a.1 - b.1).abs().max(24.0))?;
+    Ok((q, "The main face is covered and followed. Play the clip through to check it.".into()))
+}
+/// Fewest keyframes that stay within `tol` of every value.
+fn simplify(v: &[(i64, f64)], tol: f64) -> Vec<Keyframe> {
+    fn go(v: &[(i64, f64)], a: usize, b: usize, tol: f64, keep: &mut Vec<bool>) {
+        if b <= a + 1 { return; }
+        let (p, q) = (v[a], v[b]);
+        let (i, d) = (a + 1..b).map(|i| { let k = (v[i].0 - p.0) as f64 / (q.0 - p.0) as f64; (i, (v[i].1 - (p.1 + (q.1 - p.1) * k)).abs()) }).max_by(|x, y| x.1.total_cmp(&y.1)).unwrap();
+        if d > tol { keep[i] = true; go(v, a, i, tol, keep); go(v, i, b, tol, keep); }
+    }
+    if v.is_empty() { return vec![]; }
+    let mut keep = vec![false; v.len()];
+    keep[0] = true; keep[v.len() - 1] = true;
+    go(v, 0, v.len() - 1, tol, &mut keep);
+    v.iter().zip(keep).filter(|x| x.1).map(|(x, _)| Keyframe { frame: x.0, value: (x.1 * 1000.0).round() / 1000.0, easing: Easing::Linear }).collect()
+}
+/// Make a clip, or one of its masks, follow tracked motion.
+pub fn attach(p: &Project, from: &str, tracking: &str, to: &str, mask: Option<&str>, scale: bool, rotation: bool) -> Result<Vec<EditCommand>> {
+    let a = clip(p, from)?;
+    let d = a.tracking.iter().find(|t| t.id == tracking || tracking.is_empty()).ok_or_else(|| KeoError::NotFound("Track something in this clip first".into()))?;
+    let b = clip(p, to)?;
+    let first = a.start + d.first_frame;
+    let span: Vec<(i64, TrackSample)> = d.samples.iter().enumerate().map(|(i, s)| (first + i as i64 - b.start, *s)).filter(|(f, _)| *f >= 0 && *f < b.duration).collect();
+    let Some((f0, s0)) = span.first().copied() else { return invalid("These clips do not overlap in time") };
+    let mut out = vec![];
+    let mut key = |property: String, base: f64, f: &dyn Fn(&TrackSample) -> f64, tol: f64| {
+        let v: Vec<(i64, f64)> = span.iter().map(|(t, s)| (*t, base + f(s))).collect();
+        out.push(EditCommand::SetKeyframes { clip_id: to.into(), property, keyframes: simplify(&v, tol) });
+    };
+    if let Some(m) = mask {
+        let k = b.masks.iter().find(|k| k.id == m).ok_or_else(|| KeoError::NotFound("mask".into()))?;
+        // A mask sits on the thing it follows.
+        key(format!("masks.{m}.x"), 0.0, &|s| s.x, 0.8);
+        key(format!("masks.{m}.y"), 0.0, &|s| s.y, 0.8);
+        if scale { for (n, v) in [("width", k.width.at(f0 as f64)), ("height", k.height.at(f0 as f64))] { key(format!("masks.{m}.{n}"), 0.0, &|s| v * s.scale / s0.scale, 1.0); } }
+        if rotation { key(format!("masks.{m}.rotation"), k.rotation.at(f0 as f64), &|s| s.rotation - s0.rotation, 0.3); }
+    } else {
+        let t = &b.transform;
+        key("transform.x".into(), t.x.at(f0 as f64), &|s| s.x - s0.x, 0.6);
+        key("transform.y".into(), t.y.at(f0 as f64), &|s| s.y - s0.y, 0.6);
+        if scale { let v = t.scale.at(f0 as f64); key("transform.scale".into(), 0.0, &|s| v * s.scale / s0.scale, 0.003); }
+        if rotation { key("transform.rotation".into(), t.rotation.at(f0 as f64), &|s| s.rotation - s0.rotation, 0.2); }
+    }
+    Ok(out)
+}
+/// Blur or pixelate whatever was tracked, with an adjustment layer above the clip.
+pub fn hide_tracked(p: &Project, from: &str, tracking: &str, effect: &str, w: f64, h: f64) -> Result<(Project, String)> {
+    let a = clip(p, from)?;
+    let (s, d) = (a.start, a.duration);
+    let mut q = p.clone();
+    let t = run(&mut q, vec![EditCommand::AddTrack { kind: TrackKind::Video, name: Some("Privacy".into()), index: None }])?.remove(0);
+    let id = run(&mut q, vec![EditCommand::AddAdjustment { start: s, duration: d, track_id: Some(t) }])?.last().cloned().unwrap_or_default();
+    run(&mut q, vec![EditCommand::AddEffect { clip_id: id.clone(), effect: effect.into(), params: Default::default() }, EditCommand::AddMask { clip_id: id.clone(), shape: MaskShape::Ellipse, x: 0.0, y: 0.0, width: w, height: h, feather: 24.0, inverted: false, mode: Default::default(), points: vec![] }])?;
+    let m = clip(&q, &id)?.masks[0].id.clone();
+    let c = attach(&q, from, tracking, &id, Some(&m), true, false)?;
+    run(&mut q, c)?;
+    Ok((q, "Hid the tracked area".into()))
+}
+
+/// Group words into short lines that respect pauses and sentence ends. Returns (start, end, text) in seconds.
+pub fn lines(words: &[(String, f64, f64)], per: usize) -> Vec<(f64, f64, String)> {
+    let mut out: Vec<(f64, f64, String)> = vec![];
+    let mut n = 0;
+    let mut end = true;
+    for (w, a, b) in words {
+        let gap = out.last().map(|l| a - l.1).unwrap_or(9.0);
+        if end || n >= per.max(1) || gap > 0.7 { out.push((*a, *b, w.clone())); n = 1; } else { let l = out.last_mut().unwrap(); l.1 = *b; l.2 += " "; l.2 += w; n += 1; }
+        end = w.ends_with(['.', '?', '!']) || (n >= 3 && w.ends_with(','));
+    }
+    // Stay up long enough to read, without touching the next line.
+    for i in 0..out.len() { let next = out.get(i + 1).map(|l| l.0).unwrap_or(f64::MAX); out[i].1 = (out[i].1 + 0.25).max(out[i].0 + 0.7).min(next); }
+    out
+}
+pub fn add_captions(p: &Project, l: &[(f64, f64, String)], offset: i64, style: &TextProps, y: f64) -> Result<(Project, String)> {
+    if l.is_empty() { return invalid("No speech was found"); }
+    let mut q = p.clone();
+    let t = run(&mut q, vec![EditCommand::AddTrack { kind: TrackKind::Video, name: Some("Captions".into()), index: None }])?.remove(0);
+    let f = p.settings.fps;
+    let k = p.settings.width.min(p.settings.height) as f64 / 1080.0;
+    let mut end = 0;
+    let c = l.iter().filter_map(|(a, b, s)| {
+        let start = (offset + f.frame(*a)).max(end);
+        let d = offset + f.frame(*b) - start;
+        if d < 2 { return None; }
+        end = start + d;
+        Some(EditCommand::AddText { start, duration: d, track_id: Some(t.clone()), text: TextProps { content: s.clone(), ..style.clone() }, x: 0.0, y: y * k })
+    }).collect();
+    let n = run(&mut q, c)?.len();
+    Ok((q, format!("Added {n} captions")))
+}
+fn stamp(s: &str) -> Option<f64> { let mut v = 0.0; for x in s.trim().replace(',', ".").split(':') { v = v * 60.0 + x.parse::<f64>().ok()?; } Some(v) }
+/// Reads SRT and WebVTT.
+pub fn read_srt(s: &str) -> Vec<(f64, f64, String)> {
+    let s = s.replace("\r\n", "\n").replace('\r', "\n");
+    s.trim_start_matches('\u{feff}').split("\n\n").filter_map(|b| {
+        let mut l = b.lines().skip_while(|l| !l.contains("-->"));
+        let (a, b) = l.next()?.split_once("-->")?;
+        let text = l.map(|l| { let mut o = String::new(); let mut tag = false; for c in l.chars() { match c { '<' => tag = true, '>' if tag => tag = false, c if !tag => o.push(c), _ => {} } } o }).collect::<Vec<_>>().join("\n");
+        let (a, b) = (stamp(a)?, stamp(b.split_whitespace().next()?)?);
+        (b > a && !text.trim().is_empty()).then(|| (a, b, text.trim().to_string()))
+    }).collect()
+}
+pub fn write_srt(p: &Project, track: &str) -> Result<String> {
+    let t = p.seq().track(track).ok_or_else(|| KeoError::NotFound("track".into()))?;
+    let s = |f: i64, r: Rational| { let ms = (r.secs(f as f64) * 1000.0).round() as i64; format!("{:02}:{:02}:{:02},{:03}", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000) };
+    let v: Vec<String> = t.clips.iter().filter_map(|c| if let ClipSource::Text { text } = &c.source { Some((c, text)) } else { None }).enumerate().map(|(i, (c, x))| format!("{}\n{} --> {}\n{}\n", i + 1, s(c.start, p.settings.fps), s(c.end(), p.settings.fps), x.content)).collect();
+    if v.is_empty() { return invalid("This track has no text to save as subtitles"); }
+    Ok(v.join("\n"))
+}
+pub fn analysis_json(a: &Analysis, speech: &[(f64, f64)]) -> Value {
+    let r = |v: f64| (v * 100.0).round() / 100.0;
+    let step = (a.shots.len() / 80).max(1);
+    json!({"shots": a.shots.iter().step_by(step).map(|s| json!({"start": r(s.start), "end": r(s.end), "motion": r(s.motion), "brightness": r(s.brightness), "saturation": r(s.saturation), "sharpness": r(s.sharpness), "faces": s.faces, "most_movement_at": r(s.peak)})).collect::<Vec<_>>(), "shot_count": a.shots.len(), "sound_or_speech": speech.iter().take(80).map(|x| [r(x.0), r(x.1)]).collect::<Vec<_>>()})
+}

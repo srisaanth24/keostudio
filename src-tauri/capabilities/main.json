@@ -1,0 +1,2 @@
+{ "$schema": "../gen/schemas/desktop-schema.json", "identifier": "main", "description": "What the editor window may do", "windows": ["main"],
+  "permissions": ["core:event:default", "core:webview:allow-set-webview-zoom", "core:window:allow-scale-factor", "core:window:allow-set-title", "dialog:allow-open", "dialog:allow-save", "allow-call", "allow-blob", "allow-reveal", "allow-open-media", "allow-link", "allow-quit", "allow-pending", "allow-minimize", "allow-privacy"] }

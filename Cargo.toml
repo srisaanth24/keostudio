@@ -1,0 +1,63 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "src-tauri"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+thiserror = "2"
+schemars = "1"
+parking_lot = "0.12"
+base64 = "0.22"
+wgpu = "27"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+resvg = "0.45"
+rusqlite = { version = "0.37", features = ["bundled"] }
+keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
+cpal = "0.16"
+nnnoiseless = { version = "0.5", default-features = false }
+memmap2 = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls"] }
+anthropic = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+getrandom = "0.3"
+sha2 = "0.11"
+libc = "0.2"
+keo-core = { path = "crates/keo-core" }
+keo-keyframes = { path = "crates/keo-keyframes" }
+keo-effects = { path = "crates/keo-effects" }
+keo-transitions = { path = "crates/keo-transitions" }
+keo-timeline = { path = "crates/keo-timeline" }
+keo-local-ai = { path = "crates/keo-local-ai" }
+keo-media = { path = "crates/keo-media" }
+keo-render = { path = "crates/keo-render" }
+keo-audio = { path = "crates/keo-audio" }
+keo-capture = { path = "crates/keo-capture" }
+keo-motion-tracking = { path = "crates/keo-motion-tracking" }
+keo-export = { path = "crates/keo-export" }
+keo-project = { path = "crates/keo-project" }
+keo-templates = { path = "crates/keo-templates" }
+keo-provider = { path = "crates/keo-provider" }
+keo-ai = { path = "crates/keo-ai" }
+keo-plugin = { path = "crates/keo-plugin" }
+keo-studio-engine = { path = "crates/keo-studio-engine" }
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

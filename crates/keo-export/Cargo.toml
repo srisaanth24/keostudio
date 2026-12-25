@@ -1,0 +1,16 @@
+[package]
+name = "keo-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+keo-core.workspace = true
+keo-timeline.workspace = true
+keo-media.workspace = true
+keo-render.workspace = true
+keo-audio.workspace = true

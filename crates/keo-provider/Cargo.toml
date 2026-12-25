@@ -1,0 +1,17 @@
+[package]
+name = "keo-provider"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+keyring.workspace = true
+reqwest.workspace = true
+anthropic.workspace = true
+tokio.workspace = true
+base64.workspace = true
+parking_lot.workspace = true
+keo-core.workspace = true

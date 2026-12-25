@@ -1,0 +1,247 @@
+{
+ "format": 1,
+ "id": "music-video",
+ "name": "Afterglow",
+ "description": "Performance edit locked to the beat with light leaks, strobes and double-time sections.",
+ "category": "Music Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 60,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "intro",
+   "name": "Intro",
+   "share": 1,
+   "shot": [
+    2,
+    4
+   ],
+   "pick": "dark",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "light_leak",
+     "seconds": 0.7,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "verse",
+   "name": "Verse",
+   "share": 2.4,
+   "shot": [
+    1.4,
+    2.6
+   ],
+   "pick": "faces",
+   "cameras": [
+    "drift",
+    "pan_left"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "film_burn",
+     "seconds": 0.5,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 4
+  },
+  {
+   "id": "chorus",
+   "name": "Chorus",
+   "share": 2.4,
+   "shot": [
+    0.5,
+    1.2
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "flash",
+     "seconds": 0.2,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "whip_pan",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "rgb_split",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "cameras": [
+    "zoom_in",
+    "push_rotate"
+   ],
+   "camera_amount": 0.18,
+   "motion_blur": 0.4
+  },
+  {
+   "id": "outro",
+   "name": "Outro",
+   "share": 1,
+   "shot": [
+    2.5,
+    5
+   ],
+   "pick": "calm",
+   "speed": 0.6,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 1,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Cut to the song. Performance and faces carry the verse; movement and quick cuts carry the chorus. Keep lip-synced shots in time.",
+ "look": {
+  "grade": {
+   "lut": "builtin:moody",
+   "lut_intensity": 0.7,
+   "contrast": 12
+  },
+  "effects": [
+   {
+    "effect": "film_grain",
+    "params": {
+     "amount": 0.22
+    },
+    "every": 0
+   },
+   {
+    "effect": "glow",
+    "params": {
+     "intensity": 0.5
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 1,
+  "fade_out": 2
+ },
+ "titles": [
+  {
+   "slot": "song",
+   "section": "intro",
+   "offset": 1,
+   "seconds": 3.4,
+   "x": -600,
+   "y": 310,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 62,
+    "weight": 700,
+    "align": "left",
+    "wrap_width": 700,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 16
+   }
+  },
+  {
+   "slot": "artist",
+   "section": "intro",
+   "offset": 1.3,
+   "seconds": 3.1,
+   "x": -600,
+   "y": 380,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 40,
+    "weight": 400,
+    "align": "left",
+    "wrap_width": 700,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 16
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_synthwave",
+  "music_db": 0,
+  "fade_out": 3
+ },
+ "slots": [
+  {
+   "id": "song",
+   "label": "Song title",
+   "default": "Afterglow"
+  },
+  {
+   "id": "artist",
+   "label": "Artist",
+   "default": "Artist"
+  }
+ ]
+}

@@ -1,0 +1,296 @@
+{
+ "format": 1,
+ "id": "gaming-montage",
+ "name": "Clutch",
+ "description": "High-energy montage with glitches, shakes, slow-motion kills and neon titles.",
+ "category": "Gaming Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 60,
+  "den": 1
+ },
+ "seconds": 30,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "intro",
+   "name": "Intro",
+   "share": 0.8,
+   "shot": [
+    1.2,
+    2
+   ],
+   "pick": "dark",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.16,
+   "transitions": [
+    {
+     "kind": "glitch",
+     "seconds": 0.35,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "build",
+   "name": "Build",
+   "share": 2,
+   "shot": [
+    0.8,
+    1.4
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "glitch",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "rgb_split",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.12
+  },
+  {
+   "id": "drop",
+   "name": "Drop",
+   "share": 2.4,
+   "shot": [
+    0.6,
+    1.2
+   ],
+   "pick": "active",
+   "speed_ramp": [
+    {
+     "position": 0,
+     "speed": 1.8
+    },
+    {
+     "position": 0.4,
+     "speed": 1.8
+    },
+    {
+     "position": 0.55,
+     "speed": 0.4
+    },
+    {
+     "position": 0.8,
+     "speed": 0.4
+    },
+    {
+     "position": 1,
+     "speed": 1.6
+    }
+   ],
+   "transitions": [
+    {
+     "kind": "camera_shake",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "flash",
+     "seconds": 0.18,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "zoom_in",
+     "seconds": 0.22,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "effects": [
+    {
+     "effect": "chromatic_aberration",
+     "params": {
+      "amount": 9
+     },
+     "every": 3
+    }
+   ]
+  },
+  {
+   "id": "final",
+   "name": "Final",
+   "share": 0.9,
+   "shot": [
+    2,
+    3.2
+   ],
+   "pick": "active",
+   "speed": 0.5,
+   "transitions": [
+    {
+     "kind": "flash",
+     "seconds": 0.3,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Find the highest-action moments, slow down on the exact hit, and place the best play right after the drop.",
+ "look": {
+  "grade": {
+   "contrast": 18,
+   "saturation": 16,
+   "lut": "builtin:cyberpunk",
+   "lut_intensity": 0.35
+  },
+  "effects": [
+   {
+    "effect": "sharpen",
+    "params": {
+     "amount": 0.5
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.2,
+  "fade_out": 0.6
+ },
+ "titles": [
+  {
+   "slot": "player",
+   "section": "intro",
+   "offset": 0.2,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Impact",
+    "size": 210,
+    "weight": 700,
+    "uppercase": true,
+    "italic": true,
+    "color": "#7cf6ff",
+    "glow": 0.9,
+    "animation_in": "tracking",
+    "animation_out": "fade",
+    "animation_frames": 12
+   }
+  },
+  {
+   "slot": "final",
+   "section": "final",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Impact",
+    "size": 170,
+    "weight": 700,
+    "uppercase": true,
+    "color": "#ffffff",
+    "glow": 0.6,
+    "animation_in": "pop",
+    "animation_out": "fade",
+    "animation_frames": 8
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_trap",
+  "music_db": -2,
+  "fade_out": 1.5,
+  "sfx": [
+   {
+    "sound": "glitch",
+    "at": "transition",
+    "every": 3,
+    "offset": -0.1,
+    "db": -10
+   },
+   {
+    "sound": "impact",
+    "at": "drop",
+    "every": 1,
+    "offset": 0.0,
+    "db": -4
+   },
+   {
+    "sound": "riser",
+    "at": "build",
+    "every": 1,
+    "offset": 0.0,
+    "db": -10
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "player",
+   "label": "Player name",
+   "default": "Player One"
+  },
+  {
+   "id": "final",
+   "label": "Final words",
+   "default": "GG"
+  }
+ ]
+}

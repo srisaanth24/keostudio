@@ -1,0 +1,15 @@
+[package]
+name = "keo-timeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+keo-core.workspace = true
+keo-keyframes.workspace = true
+keo-effects.workspace = true
+keo-transitions.workspace = true

@@ -1,0 +1,195 @@
+{
+ "format": 1,
+ "id": "podcast",
+ "name": "Studio Session",
+ "description": "Full conversation with pauses trimmed, cleaned voices, quiet music and name cards.",
+ "category": "Podcast Editing",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 3600,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 14
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "intro",
+   "name": "Intro",
+   "share": 0.4,
+   "shot": [
+    3,
+    20
+   ]
+  },
+  {
+   "id": "talk",
+   "name": "Conversation",
+   "share": 8,
+   "shot": [
+    3,
+    40
+   ]
+  },
+  {
+   "id": "outro",
+   "name": "Outro",
+   "share": 0.4,
+   "shot": [
+    3,
+    20
+   ]
+  }
+ ],
+ "ai_instructions": "Never change the meaning of what was said. Trim long pauses only, keep natural breaths, and keep speakers in order.",
+ "placement": {
+  "mode": "full",
+  "order": "story",
+  "fit": "cover",
+  "sync_to_beat": false,
+  "keep_audio": true,
+  "remove_silence": true,
+  "punch_in": 0.06
+ },
+ "look": {
+  "grade": {
+   "contrast": 6,
+   "saturation": -4,
+   "temperature": 6
+  },
+  "effects": [
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.22
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.5,
+  "fade_out": 1
+ },
+ "titles": [
+  {
+   "slot": "show",
+   "section": "intro",
+   "offset": 0.5,
+   "seconds": 5,
+   "x": -560,
+   "y": 330,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 70,
+    "weight": 700,
+    "align": "left",
+    "wrap_width": 700,
+    "background": "#141416",
+    "background_opacity": 0.85,
+    "background_radius": 14,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  },
+  {
+   "slot": "guest",
+   "section": "talk",
+   "offset": 2,
+   "seconds": 5,
+   "x": -560,
+   "y": 350,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 50,
+    "weight": 600,
+    "align": "left",
+    "wrap_width": 700,
+    "background": "#141416",
+    "background_opacity": 0.85,
+    "background_radius": 14,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  }
+ ],
+ "captions": {
+  "text": {
+   "font": "Helvetica Neue",
+   "size": 54,
+   "weight": 600,
+   "background": "#000000",
+   "background_opacity": 0.55,
+   "wrap_width": 1300
+  },
+  "y": 400,
+  "words": 9
+ },
+ "audio": {
+  "music": "music_ambient",
+  "music_db": -16,
+  "fade_in": 2,
+  "fade_out": 5,
+  "voice": true,
+  "noise_reduction": 0.6
+ },
+ "slots": [
+  {
+   "id": "show",
+   "label": "Show name",
+   "default": "The Studio Session"
+  },
+  {
+   "id": "guest",
+   "label": "Guest name",
+   "default": "With our guest"
+  }
+ ]
+}

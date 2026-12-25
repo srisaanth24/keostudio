@@ -1,0 +1,338 @@
+{
+ "format": 1,
+ "id": "cinematic-trailer",
+ "name": "The Last Horizon",
+ "description": "Rising tension, black gaps, booming hits and wide title cards.",
+ "category": "Cinematic Trailers",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 60,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "quiet",
+   "name": "Quiet",
+   "share": 1.4,
+   "shot": [
+    3,
+    4.5
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.07,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 1,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "rise",
+   "name": "Rising",
+   "share": 2,
+   "shot": [
+    1.6,
+    2.8
+   ],
+   "pick": "faces",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "storm",
+   "name": "Storm",
+   "share": 2,
+   "shot": [
+    0.5,
+    1.1
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "camera_shake",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "flash",
+     "seconds": 0.18,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 3,
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.16,
+   "motion_blur": 0.4
+  },
+  {
+   "id": "card",
+   "name": "Title",
+   "share": 1,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "dark",
+   "speed": 0.5,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 0.8,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "grade": {
+    "exposure": -1.2
+   }
+  }
+ ],
+ "ai_instructions": "Ask a question, raise the stakes, then break into fast images before silence and the title. Save the biggest image for the last cut of the storm.",
+ "look": {
+  "grade": {
+   "lut": "builtin:moody",
+   "contrast": 16,
+   "temperature": -8
+  },
+  "effects": [
+   {
+    "effect": "letterbox",
+    "params": {
+     "ratio": 2.39
+    },
+    "every": 0
+   },
+   {
+    "effect": "film_grain",
+    "params": {
+     "amount": 0.18
+    },
+    "every": 0
+   },
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.45
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 1.8,
+  "fade_out": 1.6
+ },
+ "titles": [
+  {
+   "slot": "line1",
+   "section": "quiet",
+   "offset": -3,
+   "seconds": 2.6,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Futura",
+    "size": 64,
+    "weight": 500,
+    "tracking": 16,
+    "uppercase": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 20,
+    "shadow": 0.7
+   }
+  },
+  {
+   "slot": "line2",
+   "section": "rise",
+   "offset": -3,
+   "seconds": 2.6,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Futura",
+    "size": 64,
+    "weight": 500,
+    "tracking": 16,
+    "uppercase": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 20,
+    "shadow": 0.7
+   }
+  },
+  {
+   "slot": "title",
+   "section": "card",
+   "offset": 0.7,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Futura",
+    "size": 150,
+    "weight": 700,
+    "tracking": 26,
+    "uppercase": true,
+    "color": "#ffffff",
+    "color2": "#b9c4d8",
+    "animation_in": "tracking",
+    "animation_out": "fade",
+    "animation_frames": 36,
+    "glow": 0.25
+   }
+  },
+  {
+   "slot": "date",
+   "section": "card",
+   "offset": 1.6,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 140,
+   "text": {
+    "font": "Futura",
+    "size": 40,
+    "weight": 500,
+    "tracking": 14,
+    "uppercase": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 20
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_tension",
+  "music_db": -2,
+  "fade_in": 1,
+  "fade_out": 3,
+  "sfx": [
+   {
+    "sound": "boom",
+    "at": "quiet",
+    "every": 1,
+    "offset": 0.0,
+    "db": -5
+   },
+   {
+    "sound": "boom",
+    "at": "rise",
+    "every": 1,
+    "offset": 0.0,
+    "db": -4
+   },
+   {
+    "sound": "riser",
+    "at": "storm",
+    "every": 1,
+    "offset": -3,
+    "db": -7
+   },
+   {
+    "sound": "impact",
+    "at": "storm",
+    "every": 1,
+    "offset": 0.0,
+    "db": -3
+   },
+   {
+    "sound": "boom",
+    "at": "card",
+    "every": 1,
+    "offset": 0.0,
+    "db": -1
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "line1",
+   "label": "First line",
+   "default": "Every journey"
+  },
+  {
+   "id": "line2",
+   "label": "Second line",
+   "default": "has a price"
+  },
+  {
+   "id": "title",
+   "label": "Title",
+   "default": "The Last Horizon"
+  },
+  {
+   "id": "date",
+   "label": "Release line",
+   "default": "Coming soon"
+  }
+ ]
+}

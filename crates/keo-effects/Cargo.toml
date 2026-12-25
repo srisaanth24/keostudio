@@ -1,0 +1,13 @@
+[package]
+name = "keo-effects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+schemars.workspace = true
+keo-core.workspace = true
+keo-keyframes.workspace = true
+parking_lot.workspace = true

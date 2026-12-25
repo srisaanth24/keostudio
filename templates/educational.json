@@ -1,0 +1,219 @@
+{
+ "format": 1,
+ "id": "educational",
+ "name": "Explain It",
+ "description": "Lesson layout with silence trimmed, key-point cards, arrows and clear captions.",
+ "category": "Educational Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 600,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 12
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "question",
+   "name": "Question",
+   "share": 0.6,
+   "shot": [
+    2,
+    8
+   ]
+  },
+  {
+   "id": "lesson",
+   "name": "Lesson",
+   "share": 6,
+   "shot": [
+    2,
+    12
+   ]
+  },
+  {
+   "id": "recap",
+   "name": "Recap",
+   "share": 0.8,
+   "shot": [
+    2,
+    10
+   ]
+  }
+ ],
+ "ai_instructions": "Keep every explanation complete and in order. State the question first, surface each key point as a short card, and recap at the end.",
+ "placement": {
+  "mode": "full",
+  "order": "story",
+  "fit": "cover",
+  "sync_to_beat": false,
+  "keep_audio": true,
+  "remove_silence": true,
+  "punch_in": 0.08
+ },
+ "look": {
+  "grade": {
+   "contrast": 6,
+   "exposure": 0.08,
+   "vibrance": 6
+  },
+  "effects": [],
+  "fade_in": 0,
+  "fade_out": 0.6
+ },
+ "titles": [
+  {
+   "slot": "question",
+   "section": "question",
+   "offset": 0.4,
+   "seconds": 4.4,
+   "x": 0.0,
+   "y": -330,
+   "text": {
+    "font": "Avenir Next",
+    "size": 78,
+    "weight": 800,
+    "background": "#1d3557",
+    "background_opacity": 0.95,
+    "background_radius": 16,
+    "animation_in": "slide_down",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  },
+  {
+   "slot": "point",
+   "section": "lesson",
+   "offset": 1,
+   "seconds": 5,
+   "x": -470,
+   "y": -300,
+   "text": {
+    "font": "Avenir Next",
+    "size": 56,
+    "weight": 700,
+    "align": "left",
+    "wrap_width": 860,
+    "background": "#ffffff",
+    "background_opacity": 0.96,
+    "color": "#14213d",
+    "background_radius": 14,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  },
+  {
+   "slot": "recap",
+   "section": "recap",
+   "offset": 0.4,
+   "seconds": 5,
+   "x": 0.0,
+   "y": -330,
+   "text": {
+    "font": "Avenir Next",
+    "size": 66,
+    "weight": 800,
+    "background": "#2a9d8f",
+    "background_opacity": 0.95,
+    "background_radius": 16,
+    "animation_in": "slide_down",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  }
+ ],
+ "captions": {
+  "text": {
+   "font": "Avenir Next",
+   "size": 56,
+   "weight": 700,
+   "background": "#000000",
+   "background_opacity": 0.65,
+   "wrap_width": 1300
+  },
+  "y": 400,
+  "words": 8
+ },
+ "audio": {
+  "music": "music_ambient",
+  "music_db": -18,
+  "fade_in": 1,
+  "fade_out": 3,
+  "voice": true,
+  "noise_reduction": 0.5,
+  "sfx": [
+   {
+    "sound": "ding",
+    "at": "title",
+    "every": 1,
+    "offset": 0.0,
+    "db": -18
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "question",
+   "label": "Question",
+   "default": "What will you learn?"
+  },
+  {
+   "id": "point",
+   "label": "Key point",
+   "default": "Key idea: start simple"
+  },
+  {
+   "id": "recap",
+   "label": "Recap",
+   "default": "Remember this"
+  }
+ ]
+}

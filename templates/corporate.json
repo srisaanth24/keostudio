@@ -1,0 +1,278 @@
+{
+ "format": 1,
+ "id": "corporate",
+ "name": "Clear Path",
+ "description": "Composed company film with lower thirds, tidy wipes and a confident finish.",
+ "category": "Corporate Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 60,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "open",
+   "name": "Opening",
+   "share": 1,
+   "shot": [
+    3,
+    4.5
+   ],
+   "pick": "bright",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.06,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "work",
+   "name": "How We Work",
+   "share": 3,
+   "shot": [
+    2.2,
+    3.6
+   ],
+   "cameras": [
+    "pan_right",
+    "zoom_in"
+   ],
+   "camera_amount": 0.07,
+   "transitions": [
+    {
+     "kind": "wipe",
+     "seconds": 0.5,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.5,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "people",
+   "name": "Our People",
+   "share": 1.8,
+   "shot": [
+    2.4,
+    4
+   ],
+   "pick": "faces",
+   "cameras": [
+    "drift"
+   ],
+   "camera_amount": 0.05,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.5,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "close",
+   "name": "Closing",
+   "share": 1,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.06,
+   "transitions": [
+    {
+     "kind": "fade_white",
+     "seconds": 0.7,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Be clear and calm. Show the place, the work, then the people. Lower thirds are factual; avoid effects that distract.",
+ "look": {
+  "grade": {
+   "contrast": 8,
+   "exposure": 0.08,
+   "temperature": -4,
+   "saturation": -4
+  },
+  "effects": [],
+  "fade_in": 0.6,
+  "fade_out": 1
+ },
+ "titles": [
+  {
+   "slot": "company",
+   "section": "open",
+   "offset": 0.8,
+   "seconds": 3.6,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 120,
+    "weight": 700,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 16,
+    "shadow": 0.5
+   }
+  },
+  {
+   "slot": "work",
+   "section": "work",
+   "offset": 0.6,
+   "seconds": 4,
+   "x": -540,
+   "y": 330,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 54,
+    "weight": 600,
+    "align": "left",
+    "wrap_width": 800,
+    "background": "#12355b",
+    "background_opacity": 0.92,
+    "background_radius": 6,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  },
+  {
+   "slot": "people",
+   "section": "people",
+   "offset": 0.6,
+   "seconds": 4,
+   "x": -540,
+   "y": 330,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 54,
+    "weight": 600,
+    "align": "left",
+    "wrap_width": 800,
+    "background": "#12355b",
+    "background_opacity": 0.92,
+    "background_radius": 6,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  },
+  {
+   "slot": "close",
+   "section": "close",
+   "offset": 0.7,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Helvetica Neue",
+    "size": 90,
+    "weight": 700,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 18,
+    "shadow": 0.5
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_corporate",
+  "music_db": -4,
+  "fade_in": 0.8,
+  "fade_out": 3
+ },
+ "slots": [
+  {
+   "id": "company",
+   "label": "Company",
+   "default": "Your Company"
+  },
+  {
+   "id": "work",
+   "label": "Lower third: work",
+   "default": "How we work"
+  },
+  {
+   "id": "people",
+   "label": "Lower third: people",
+   "default": "The team behind it"
+  },
+  {
+   "id": "close",
+   "label": "Closing line",
+   "default": "Let's build together"
+  }
+ ]
+}

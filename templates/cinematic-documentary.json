@@ -1,0 +1,330 @@
+{
+ "format": 1,
+ "id": "cinematic-documentary",
+ "name": "The Origins",
+ "description": "Slow, atmospheric chapters with serif titles, soft dissolves and a filmic grade.",
+ "category": "Cinematic Documentary",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 60,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "opening",
+   "name": "Opening",
+   "share": 1.2,
+   "shot": [
+    4,
+    6
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_in",
+    "drift"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 1.2,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "story",
+   "name": "Story",
+   "share": 3,
+   "shot": [
+    3.5,
+    6
+   ],
+   "cameras": [
+    "ken_burns",
+    "pan_right",
+    "zoom_out"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.9,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "luma_fade",
+     "seconds": 1,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "turn",
+   "name": "Turning Point",
+   "share": 1.6,
+   "shot": [
+    2,
+    3.5
+   ],
+   "pick": "active",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.14,
+   "transitions": [
+    {
+     "kind": "blur_dissolve",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "closing",
+   "name": "Closing",
+   "share": 1.2,
+   "shot": [
+    4,
+    7
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 1.4,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "speed": 0.7
+  }
+ ],
+ "ai_instructions": "Pace like a feature documentary. Open on the widest, calmest images, let shots breathe, and keep the strongest image for the turning point. Titles are short and factual.",
+ "look": {
+  "grade": {
+   "lut": "builtin:film",
+   "contrast": 10,
+   "saturation": -8,
+   "highlights": -14,
+   "shadows": 8
+  },
+  "effects": [
+   {
+    "effect": "letterbox",
+    "params": {
+     "ratio": 2.39
+    },
+    "every": 0
+   },
+   {
+    "effect": "film_grain",
+    "params": {
+     "amount": 0.16
+    },
+    "every": 0
+   },
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.35
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 1.5,
+  "fade_out": 2
+ },
+ "titles": [
+  {
+   "slot": "title",
+   "section": "opening",
+   "offset": 1.4,
+   "seconds": 4.2,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Didot",
+    "size": 150,
+    "weight": 400,
+    "tracking": 18,
+    "uppercase": true,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 30,
+    "shadow": 0.5
+   }
+  },
+  {
+   "slot": "subtitle",
+   "section": "opening",
+   "offset": 2.4,
+   "seconds": 3.2,
+   "x": 0.0,
+   "y": 120,
+   "text": {
+    "font": "Avenir Next",
+    "size": 38,
+    "weight": 400,
+    "tracking": 14,
+    "uppercase": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 24
+   }
+  },
+  {
+   "slot": "chapter",
+   "section": "story",
+   "offset": 0.8,
+   "seconds": 4,
+   "x": -560,
+   "y": 250,
+   "text": {
+    "font": "Didot",
+    "size": 64,
+    "weight": 400,
+    "align": "left",
+    "wrap_width": 700,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 24,
+    "shadow": 0.6
+   }
+  },
+  {
+   "slot": "ending",
+   "section": "closing",
+   "offset": -4,
+   "seconds": 3.6,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Didot",
+    "size": 72,
+    "weight": 400,
+    "italic": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 30,
+    "shadow": 0.5
+   }
+  }
+ ],
+ "elements": [
+  {
+   "section": "opening",
+   "offset": 2.2,
+   "seconds": 3.2,
+   "x": 0.0,
+   "y": 78,
+   "shape": {
+    "kind": "line",
+    "width": 420,
+    "height": 6,
+    "stroke": "#ffffff",
+    "stroke_width": 1.5,
+    "draw_on": 24
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_cinematic",
+  "music_db": -4,
+  "fade_in": 2,
+  "fade_out": 4,
+  "ambience": "wind",
+  "ambience_db": -16,
+  "sfx": [
+   {
+    "sound": "boom",
+    "at": "turn",
+    "every": 1,
+    "offset": 0.0,
+    "db": -8
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "title",
+   "label": "Main title",
+   "default": "The Origins"
+  },
+  {
+   "id": "subtitle",
+   "label": "Subtitle",
+   "default": "A story in chapters"
+  },
+  {
+   "id": "chapter",
+   "label": "Chapter line",
+   "default": "Where it began"
+  },
+  {
+   "id": "ending",
+   "label": "Closing line",
+   "default": "And so it continues"
+  }
+ ]
+}

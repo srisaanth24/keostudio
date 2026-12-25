@@ -1,0 +1,308 @@
+{
+ "format": 1,
+ "id": "travel-film",
+ "name": "Wanderlust",
+ "description": "Sunlit travel story with whip pans, speed ramps and handwritten place names.",
+ "category": "Travel Films",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 45,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "arrival",
+   "name": "Arrival",
+   "share": 1,
+   "shot": [
+    2.5,
+    4
+   ],
+   "pick": "bright",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "light_leak",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "explore",
+   "name": "Explore",
+   "share": 3,
+   "shot": [
+    1.2,
+    2.4
+   ],
+   "cameras": [
+    "pan_right",
+    "pan_left",
+    "zoom_in"
+   ],
+   "camera_amount": 0.12,
+   "motion_blur": 0.5,
+   "transitions": [
+    {
+     "kind": "whip_pan",
+     "seconds": 0.35,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "whip_pan",
+     "seconds": 0.35,
+     "direction": "right",
+     "intensity": 1.0
+    },
+    {
+     "kind": "zoom_in",
+     "seconds": 0.4,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "moment",
+   "name": "The Moment",
+   "share": 1.4,
+   "shot": [
+    2.5,
+    4
+   ],
+   "pick": "active",
+   "speed_ramp": [
+    {
+     "position": 0,
+     "speed": 2.2
+    },
+    {
+     "position": 0.35,
+     "speed": 2
+    },
+    {
+     "position": 0.5,
+     "speed": 0.5
+    },
+    {
+     "position": 1,
+     "speed": 0.5
+    }
+   ],
+   "transitions": [
+    {
+     "kind": "zoom_out",
+     "seconds": 0.5,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "sunset",
+   "name": "Last Light",
+   "share": 1.2,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.8,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Build a journey: arrival, discovery, one unforgettable moment, then calm. Alternate wide views with details and people. Keep movement flowing in one direction across cuts.",
+ "look": {
+  "grade": {
+   "lut": "builtin:teal_orange",
+   "lut_intensity": 0.6,
+   "vibrance": 18,
+   "temperature": 8
+  },
+  "effects": [
+   {
+    "effect": "glow",
+    "params": {
+     "intensity": 0.3,
+     "threshold": 0.7
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.6,
+  "fade_out": 1.4
+ },
+ "titles": [
+  {
+   "slot": "place",
+   "section": "arrival",
+   "offset": 0.6,
+   "seconds": 3,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Snell Roundhand",
+    "size": 200,
+    "weight": 700,
+    "animation_in": "letter_fade",
+    "animation_out": "fade",
+    "animation_frames": 28,
+    "shadow": 0.6
+   }
+  },
+  {
+   "slot": "date",
+   "section": "arrival",
+   "offset": 1.2,
+   "seconds": 2.4,
+   "x": 0.0,
+   "y": 150,
+   "text": {
+    "font": "Avenir Next",
+    "size": 40,
+    "weight": 600,
+    "tracking": 12,
+    "uppercase": true,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 18,
+    "shadow": 0.6
+   }
+  },
+  {
+   "slot": "ending",
+   "section": "sunset",
+   "offset": -3.2,
+   "seconds": 2.8,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Avenir Next",
+    "size": 70,
+    "weight": 600,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 22,
+    "shadow": 0.6
+   }
+  }
+ ],
+ "elements": [
+  {
+   "section": "arrival",
+   "offset": 1,
+   "seconds": 2.6,
+   "x": 0.0,
+   "y": -150,
+   "shape": {
+    "kind": "icon_location",
+    "width": 70,
+    "height": 86,
+    "fill": "#ff5a36",
+    "stroke": "#ffffff",
+    "stroke_width": 5
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_upbeat",
+  "music_db": -3,
+  "fade_in": 0.4,
+  "fade_out": 3,
+  "ambience": "ocean",
+  "ambience_db": -18,
+  "sfx": [
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 2,
+    "offset": -0.25,
+    "db": -9
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "place",
+   "label": "Place name",
+   "default": "Somewhere New"
+  },
+  {
+   "id": "date",
+   "label": "Date or region",
+   "default": "Summer"
+  },
+  {
+   "id": "ending",
+   "label": "Closing line",
+   "default": "Until next time"
+  }
+ ]
+}

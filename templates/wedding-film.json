@@ -1,0 +1,264 @@
+{
+ "format": 1,
+ "id": "wedding-film",
+ "name": "Forever",
+ "description": "Romantic slow motion with soft light, dissolves and elegant script.",
+ "category": "Wedding Films",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 90,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "morning",
+   "name": "Morning",
+   "share": 1.2,
+   "shot": [
+    3.5,
+    5.5
+   ],
+   "pick": "bright",
+   "speed": 0.7,
+   "cameras": [
+    "drift"
+   ],
+   "camera_amount": 0.06,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 1,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "ceremony",
+   "name": "Ceremony",
+   "share": 2,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "faces",
+   "speed": 0.75,
+   "cameras": [
+    "zoom_in",
+    "drift"
+   ],
+   "camera_amount": 0.07,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.9,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "light_leak",
+     "seconds": 0.9,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "celebration",
+   "name": "Celebration",
+   "share": 1.8,
+   "shot": [
+    1.8,
+    3.2
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "light_leak",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "cameras": [
+    "pan_right"
+   ],
+   "camera_amount": 0.08
+  },
+  {
+   "id": "forever",
+   "name": "Forever",
+   "share": 1,
+   "shot": [
+    4,
+    7
+   ],
+   "pick": "calm",
+   "speed": 0.6,
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.07,
+   "transitions": [
+    {
+     "kind": "fade_white",
+     "seconds": 1.2,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Follow the day in order. Favour faces, hands and glances. Let vows and first looks run long, and end on the couple alone.",
+ "look": {
+  "grade": {
+   "lut": "builtin:pastel",
+   "exposure": 0.1,
+   "temperature": 8,
+   "highlights": -12,
+   "shadows": 12
+  },
+  "effects": [
+   {
+    "effect": "glow",
+    "params": {
+     "intensity": 0.5,
+     "threshold": 0.62
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 1.5,
+  "fade_out": 2.5
+ },
+ "titles": [
+  {
+   "slot": "names",
+   "section": "morning",
+   "offset": 1.6,
+   "seconds": 5,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Snell Roundhand",
+    "size": 190,
+    "weight": 700,
+    "animation_in": "letter_fade",
+    "animation_out": "fade",
+    "animation_frames": 36,
+    "shadow": 0.5
+   }
+  },
+  {
+   "slot": "date",
+   "section": "morning",
+   "offset": 2.6,
+   "seconds": 4,
+   "x": 0.0,
+   "y": 150,
+   "text": {
+    "font": "Didot",
+    "size": 44,
+    "weight": 400,
+    "tracking": 10,
+    "uppercase": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 26,
+    "shadow": 0.5
+   }
+  },
+  {
+   "slot": "ending",
+   "section": "forever",
+   "offset": -5,
+   "seconds": 4.4,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Didot",
+    "size": 76,
+    "weight": 400,
+    "italic": true,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 30,
+    "shadow": 0.5
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_piano",
+  "music_db": -1,
+  "fade_in": 2,
+  "fade_out": 5
+ },
+ "slots": [
+  {
+   "id": "names",
+   "label": "Names",
+   "default": "Two Hearts"
+  },
+  {
+   "id": "date",
+   "label": "Date",
+   "default": "Our day"
+  },
+  {
+   "id": "ending",
+   "label": "Closing line",
+   "default": "Forever begins here"
+  }
+ ]
+}

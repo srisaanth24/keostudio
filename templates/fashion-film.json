@@ -1,0 +1,252 @@
+{
+ "format": 1,
+ "id": "fashion-film",
+ "name": "Editorial",
+ "description": "Magazine-style film with bold type, split-second flashes and poised slow motion.",
+ "category": "Fashion Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1080,
+ "height": 1920,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 20,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "cover",
+   "name": "Cover",
+   "share": 1,
+   "shot": [
+    1.8,
+    2.8
+   ],
+   "pick": "faces",
+   "speed": 0.6,
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.07
+  },
+  {
+   "id": "looks",
+   "name": "Looks",
+   "share": 3,
+   "shot": [
+    0.8,
+    1.6
+   ],
+   "transitions": [
+    {
+     "kind": "flash",
+     "seconds": 0.15,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "slide",
+     "seconds": 0.3,
+     "direction": "up",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "cameras": [
+    "tilt_up",
+    "tilt_down"
+   ],
+   "camera_amount": 0.1
+  },
+  {
+   "id": "last",
+   "name": "Last Look",
+   "share": 1,
+   "shot": [
+    2,
+    3.4
+   ],
+   "pick": "calm",
+   "speed": 0.5,
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Treat every shot as a magazine page. Fabric movement and posture matter more than plot. Leave empty space for type.",
+ "look": {
+  "grade": {
+   "lut": "builtin:documentary",
+   "contrast": 16,
+   "saturation": -12,
+   "highlights": -8
+  },
+  "effects": [
+   {
+    "effect": "film_grain",
+    "params": {
+     "amount": 0.12
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.2,
+  "fade_out": 0.5
+ },
+ "titles": [
+  {
+   "slot": "title",
+   "section": "cover",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -560,
+   "text": {
+    "font": "Didot",
+    "size": 210,
+    "weight": 400,
+    "uppercase": true,
+    "animation_in": "tracking",
+    "animation_out": "fade",
+    "animation_frames": 22
+   }
+  },
+  {
+   "slot": "season",
+   "section": "cover",
+   "offset": 0.8,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 620,
+   "text": {
+    "font": "Avenir Next",
+    "size": 40,
+    "weight": 500,
+    "tracking": 16,
+    "uppercase": true,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 16
+   }
+  },
+  {
+   "slot": "brand",
+   "section": "last",
+   "offset": 0.5,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Didot",
+    "size": 130,
+    "weight": 400,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 18
+   }
+  }
+ ],
+ "elements": [
+  {
+   "section": "cover",
+   "offset": 0.0,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "shape": {
+    "kind": "frame_thin",
+    "width": 980,
+    "height": 1800,
+    "stroke": "#ffffff",
+    "stroke_width": 2.5,
+    "draw_on": 20
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_synthwave",
+  "music_db": -3,
+  "fade_out": 1.4,
+  "sfx": [
+   {
+    "sound": "shutter",
+    "at": "transition",
+    "every": 1,
+    "offset": -0.05,
+    "db": -8
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "title",
+   "label": "Title",
+   "default": "Editorial"
+  },
+  {
+   "id": "season",
+   "label": "Season",
+   "default": "Collection 01"
+  },
+  {
+   "id": "brand",
+   "label": "Brand",
+   "default": "Maison"
+  }
+ ]
+}

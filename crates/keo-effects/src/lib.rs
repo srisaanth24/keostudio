@@ -1,0 +1,118 @@
+//! Effect library. Each effect is a list of WGSL passes plus typed parameters.
+//! The GPU plumbing lives in `keo-render`; this crate only describes effects.
+use keo_core::{invalid, new_id, Id, Result};
+use keo_keyframes::Param;
+use parking_lot::RwLock;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
+mod library;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParamKind { Slider, Toggle, Color }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParamDef {
+    pub id: String,
+    pub name: String,
+    pub min: f64,
+    pub max: f64,
+    pub default: f64,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default = "slider")]
+    pub kind: ParamKind,
+}
+fn slider() -> ParamKind { ParamKind::Slider }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EffectDef {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub params: Vec<ParamDef>,
+    /// WGSL bodies; each defines `fn fx(uv: vec2f) -> vec4f`.
+    #[serde(skip)]
+    pub passes: Vec<String>,
+    /// Needs the person matte from the segmentation model.
+    pub needs_matte: bool,
+    /// `None` for built-in effects, the plugin id otherwise.
+    pub plugin: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct EffectInstance {
+    #[serde(default)]
+    pub id: Id,
+    /// Effect id from the effect library.
+    pub kind: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub params: BTreeMap<String, Param>,
+}
+fn yes() -> bool { true }
+
+fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
+    static R: OnceLock<RwLock<Vec<Arc<EffectDef>>>> = OnceLock::new();
+    R.get_or_init(|| RwLock::new(library::all().into_iter().map(Arc::new).collect()))
+}
+pub fn all() -> Vec<Arc<EffectDef>> { registry().read().clone() }
+pub fn get(id: &str) -> Option<Arc<EffectDef>> { registry().read().iter().find(|e| e.id == id).cloned() }
+/// Add or replace a plugin effect. Built-in ids cannot be overridden.
+pub fn register(def: EffectDef) -> Result<()> {
+    let mut r = registry().write();
+    if r.iter().any(|e| e.id == def.id && e.plugin.is_none()) {
+        return invalid(format!("\"{}\" is a built-in effect id", def.id));
+    }
+    r.retain(|e| e.id != def.id);
+    r.push(Arc::new(def));
+    Ok(())
+}
+pub fn unregister_plugin(plugin: &str) { registry().write().retain(|e| e.plugin.as_deref() != Some(plugin)); }
+
+impl EffectDef {
+    pub fn param(&self, id: &str) -> Option<&ParamDef> { self.params.iter().find(|p| p.id == id) }
+}
+impl EffectInstance {
+    /// Instance with every parameter present, defaults filled in and values clamped.
+    pub fn new(kind: &str, values: &BTreeMap<String, f64>) -> Result<Self> {
+        let Some(def) = get(kind) else {
+            return invalid(format!("Unknown effect \"{kind}\". Available: {}", all().iter().map(|e| e.id.clone()).collect::<Vec<_>>().join(", ")));
+        };
+        for k in values.keys() {
+            if def.param(k).is_none() {
+                return invalid(format!("Effect \"{kind}\" has no parameter \"{k}\". It has: {}", def.params.iter().map(|p| p.id.as_str()).collect::<Vec<_>>().join(", ")));
+            }
+        }
+        let params = def.params.iter().map(|p| (p.id.clone(), Param::from(values.get(&p.id).copied().unwrap_or(p.default).clamp(p.min, p.max)))).collect();
+        Ok(Self { id: new_id("fx"), kind: kind.into(), enabled: true, params })
+    }
+    /// Values in definition order, ready for the shader.
+    pub fn values(&self, def: &EffectDef, frame: f64) -> Vec<f32> {
+        def.params.iter().map(|p| self.params.get(&p.id).map(|v| v.at(frame)).unwrap_or(p.default).clamp(p.min, p.max) as f32).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn library_is_consistent() {
+        let a = all();
+        assert!(a.len() >= 30);
+        let mut ids: Vec<_> = a.iter().map(|e| &e.id).collect();
+        ids.sort(); ids.dedup();
+        assert_eq!(ids.len(), a.len());
+        for e in &a {
+            assert!(!e.passes.is_empty(), "{}", e.id);
+            for p in &e.params { assert!(p.min <= p.default && p.default <= p.max, "{}.{}", e.id, p.id); }
+        }
+        assert!(EffectInstance::new("nope", &Default::default()).is_err());
+        assert!(EffectInstance::new("glow", &[("zzz".to_string(), 1.0)].into()).is_err());
+    }
+}

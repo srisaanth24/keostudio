@@ -1,0 +1,165 @@
+import { create } from "zustand";
+import { blob, call } from "./api";
+import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, State, Status, Track, Viewed } from "./types";
+import { loadIndex, mediaDone, MEDIA_TASKS, showNew } from "./modules/media/store";
+import { fps } from "./types";
+
+export type Tab = "media" | "templates" | "effects" | "transitions" | "text" | "elements" | "audio" | "colour" | "motion" | "ai" | "plugins" | "settings";
+export type Toast = { id: number; text: string; kind: "info" | "error" | "good"; action?: { label: string; run: () => void } };
+export type Overlay = null | { mode: "track"; how: "point" | "object" | "planar" | "face" } | { mode: "mask"; id: string } | { mode: "path" };
+export type DragItem = { kind: "media" | "sound" | "scene" | "effect" | "transition" | "text" | "element" | "look"; id: string; label: string; seconds?: number; /** Everything being dragged, when it is more than one file or part of one. */ items?: Placed[] };
+export type Placed = { media: string; range?: [number, number] | null; subclip?: string };
+type App = {
+  st: State | null; lib: Library | null; status: Status | null; providers: Provider[]; settings: any; ready: boolean;
+  tab: Tab; right: "props" | "ai"; rightOpen: boolean; leftOpen: boolean; dock: boolean; sel: string[]; media: string[]; range: [number, number] | null; zoom: number; tool: "select" | "blade"; clipTab: string; motionTab: string;
+  modal: null | { kind: string; [k: string]: any }; menu: null | { x: number; y: number; items: MenuItem[] }; toasts: Toast[]; overlay: Overlay; drag: null | (DragItem & { x: number; y: number }); template: string | null; settingsPage: string; full: boolean; chat: { role: "user" | "assistant"; text: string; error?: boolean; meta?: string }[]; aiMode: string;
+  /** What the right panel describes, and the file open in the player. */
+  focus: "clip" | "media"; source: Viewed | null;
+  set: (p: Partial<App>) => void;
+};
+export type MenuItem = null | { label: string; key?: string; run?: () => void; off?: boolean; on?: boolean; items?: MenuItem[] };
+export const useApp = create<App>((set) => ({
+  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "project", full: false, chat: [], aiMode: "edit", focus: "clip", source: null,
+  set,
+}));
+export const app = () => useApp.getState();
+/** Selecting clips also turns the right panel to them. */
+export const put = (p: Partial<App>) => useApp.setState(p.sel?.length && !p.focus ? { ...p, focus: "clip" } : p);
+/** Changes many times a second, so it has its own store. */
+export const usePlay = create<{ frame: number; /** The position in a file from Media, which leaves the timeline's own playhead where it is. */ at: number; playing: boolean; peaks: [number, number]; ms: number; serial: number }>(() => ({ frame: 0, at: 0, playing: false, peaks: [0, 0], ms: 0, serial: 0 }));
+export const now = () => usePlay.getState().frame;
+
+let n = 0;
+export function toast(text: string, kind: Toast["kind"] = "info", action?: Toast["action"]) {
+  if (!text) return;
+  const id = ++n;
+  put({ toasts: [...app().toasts.filter((t) => t.text !== text), { id, text, kind, action }].slice(-4) });
+  setTimeout(() => put({ toasts: app().toasts.filter((t) => t.id !== id) }), kind === "error" ? 9000 : 4500);
+}
+export const fail = (e: unknown) => toast(typeof e === "string" ? e : e instanceof Error ? e.message : String(e), "error");
+
+export const project = (): Project | null => (app().st?.open ? app().st!.project : null);
+export const seqOf = (p: Project): Sequence => p.sequences.find((s) => s.id === p.active_sequence) ?? p.sequences[0];
+export const useProject = () => useApp((s) => (s.st?.open ? s.st.project : null));
+export const allClips = (p: Project | null) => (p ? seqOf(p).tracks.flatMap((t) => t.clips) : []);
+export const findClip = (p: Project | null, id?: string): { clip: Clip; track: Track } | null => { if (p && id) for (const track of seqOf(p).tracks) { const clip = track.clips.find((c) => c.id === id); if (clip) return { clip, track }; } return null; };
+export const useClip = () => { const p = useProject(); const id = useApp((s) => s.sel[0]); return findClip(p, id); };
+export const mediaOf = (p: Project | null, c?: Clip | null): Media | undefined => (p && c?.source.type === "media" ? p.media.find((m) => m.id === (c.source as any).media_id) : undefined);
+export const length = (p: Project | null) => (p ? Math.max(0, ...seqOf(p).tracks.map((t) => (t.clips.length ? t.clips[t.clips.length - 1].start + t.clips[t.clips.length - 1].duration : 0))) : 0);
+export const rate = () => { const p = project(); return p ? fps(p.settings.fps) : 30; };
+
+export function accept(v: State) {
+  const ids = new Set(v.open ? v.project.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips.map((c) => c.id))) : []);
+  const same = app().st?.open && v.open && app().st!.project.id === v.project.id;
+  put({ st: v, sel: same ? app().sel.filter((i) => ids.has(i)) : [], ...(same ? {} : { range: null, media: [], overlay: null, source: null, focus: "clip" as const }) });
+  return v;
+}
+export async function act(cmd: string, args: object = {}): Promise<State | null> {
+  try { const v = await call<State>(cmd, args); if (v && typeof v === "object" && "open" in v) { accept(v); if (v.message && cmd !== "edit") toast(v.message); } return v; } catch (e) { fail(e); return null; }
+}
+export async function edit(commands: Cmd[], label?: string, key?: string): Promise<State | null> { return act("edit", { commands, label, key }); }
+/** For sliders: only the newest value is sent, and a whole drag is one undo step. */
+const queue = new Map<string, { commands: Cmd[]; label?: string }>();
+let sending = false;
+export async function live(key: string, commands: Cmd[], label?: string) {
+  queue.set(key, { commands, label });
+  if (sending) return;
+  sending = true;
+  while (queue.size) { const [k, v] = queue.entries().next().value!; queue.delete(k); await edit(v.commands, v.label, k); }
+  sending = false;
+}
+export const settle = () => call("settle").catch(() => {});
+export async function task(cmd: string, args: object = {}) { try { const v = await call(cmd, args); if (v && typeof v === "object" && "open" in v) accept(v); poll(); } catch (e) { fail(e); } }
+export const running = (kind: string) => app().status?.tasks.some((t) => t.kind === kind && t.state === "running") ?? false;
+
+const seen = new Set<string>();
+let timer = 0;
+export async function poll() {
+  clearTimeout(timer);
+  try {
+    const asked = performance.now(), s = await call<Status>("status");
+    put({ status: s, ...(asked > sourceAt ? { source: s.source } : {}) });
+    loadIndex(`${s.media_rev}:${s.revision}`);
+    if (app().st?.open !== undefined && s.revision !== app().st!.revision) accept(await call<State>("state"));
+    for (const t of s.tasks) if (t.state !== "running" && !seen.has(t.id)) { seen.add(t.id); if (first) continue; await finished(t); }
+    for (const j of s.exports) { const k = j.id + j.state; if (["done", "failed"].includes(j.state) && !seen.has(k)) { seen.add(k); if (!first) j.state === "done" ? toast(`${j.name} is ready`, "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(j.options.path)) }) : toast(`Export failed: ${j.error}`, "error"); } }
+    first = false;
+    const busy = s.tasks.some((t) => t.state === "running") || s.exports.some((j) => ["rendering", "waiting"].includes(j.state)) || (s.imports.open > 0 && !s.imports.paused);
+    timer = window.setTimeout(poll, busy ? 350 : 1200);
+  } catch { timer = window.setTimeout(poll, 1500); }
+}
+let first = true;
+/** When the player last changed file, so an older answer cannot undo it. */
+let sourceAt = 0;
+export const setSource = (source: Viewed | null) => { sourceAt = performance.now(); put({ source }); };
+async function finished(t: Status["tasks"][number]) {
+  if (t.kind === "ai") return aiDone(t);
+  if (t.state === "failed") return fail(t.error);
+  if (t.state === "cancelled") return;
+  const r = t.result ?? {};
+  if (MEDIA_TASKS.includes(t.kind)) return mediaDone(t);
+  if (["open", "template", "demo"].includes(t.kind)) accept(await call<State>("state"));
+  if (t.kind === "template") { put({ sel: [], tab: "media", template: null }); toast("Template built. Every clip, title and effect can be edited.", "good"); setTimeout(() => window.dispatchEvent(new Event("keo-fit")), 60); }
+  if (t.kind === "import") { if (r.errors?.length) toast(`${r.errors.length} file${r.errors.length > 1 ? "s" : ""} could not be imported: ${r.errors[0].file} - ${r.errors[0].error}`, "error"); else if (r.added) toast(`Imported ${r.added} ${r.added === 1 ? "file" : "files"}${r.same ? `. ${r.same} ${r.same === 1 ? "has" : "have"} the same contents as media you already had` : ""}`, "good"); else if (r.media?.length) toast("That media is already in this project"); put({ media: r.media ?? [] }); showNew(r.media ?? []); if (r.clips?.length) put({ sel: r.clips }); }
+  if (t.kind === "record") { if (r.clip) put({ sel: [r.clip] }); return r.warn ? toast(r.warn, "error") : toast(r.clip ? "Recording added to the timeline" : "Recording added to Media", "good", { label: "Show file", run: () => import("./api").then((a) => a.reveal(r.path)) }); }
+  if (t.kind === "archive") toast("Project archive saved", "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(r.path)) });
+  if (t.kind === "voice" || t.kind === "picture") { toast(t.kind === "voice" ? "Voice-over added" : "Picture added", "good"); if (r.clip) put({ sel: [r.clip] }); }
+  if (r.message) toast(r.message, "good");
+}
+function aiDone(t: Status["tasks"][number]) {
+  const r = t.result ?? {};
+  const cost = r.input_tokens != null ? `${r.model} · ${(r.input_tokens + r.output_tokens).toLocaleString()} tokens · ${r.cost == null ? "cost: see provider" : "about $" + r.cost.toFixed(r.cost < 0.1 ? 3 : 2)}` : undefined;
+  const m = t.state === "failed" ? { role: "assistant" as const, text: t.error, error: true } : t.state === "cancelled" ? { role: "assistant" as const, text: "Stopped. Nothing was changed." } : { role: "assistant" as const, text: r.summary || (r.draft ? "The draft is ready." : "No changes were needed."), meta: cost };
+  put({ chat: [...app().chat, m], right: "ai", rightOpen: true });
+}
+export async function refreshSettings() { put({ settings: await call("settings"), providers: await call("ai_providers") }); }
+export async function setting(key: string, value: unknown) { put({ settings: { ...app().settings, [key]: value } }); try { put({ settings: await call("set", { key, value }) }); } catch (e) { fail(e); } }
+export const refreshLibrary = async () => put({ lib: await call("library") });
+
+export const seek = (f: number) => { if (app().source) setSource(null); const e = length(project()); const g = Math.max(0, Math.min(Math.round(f), Math.max(0, e))); usePlay.setState({ frame: g }); wanted = g; pump(); };
+let wanted: number | null = null, seeking = false;
+async function pump() { if (seeking) return; seeking = true; while (wanted !== null) { const f = wanted; wanted = null; await call("seek", { frame: f }).catch(() => {}); } seeking = false; }
+export const seekPending = () => seeking || wanted !== null;
+export const play = (on = !usePlay.getState().playing) => { usePlay.setState({ playing: on }); call("play", { on }).catch(fail); };
+
+/** Pictures are fetched a few at a time and kept as object URLs. */
+const urls = new Map<string, Promise<string>>();
+const waiting: (() => void)[] = [];
+let active = 0;
+export function image(cmd: string, args: object, version = ""): Promise<string> {
+  const k = cmd + JSON.stringify(args) + version;
+  let p = urls.get(k);
+  if (!p) {
+    p = (async () => { if (active >= 3) await new Promise<void>((r) => waiting.push(r)); active++; try { return URL.createObjectURL(new Blob([await blob(cmd, args)])); } finally { active--; waiting.shift()?.(); } })();
+    p.catch(() => setTimeout(() => urls.delete(k), 4000));
+    urls.set(k, p);
+  }
+  return p;
+}
+const waves = new Map<string, Promise<Uint8Array>>();
+export function wave(args: object): Promise<Uint8Array> { const k = JSON.stringify(args); let p = waves.get(k); if (!p) { p = blob("peaks", { ...args, rate: 40 }).then((b) => new Uint8Array(b)); p.catch(() => setTimeout(() => waves.delete(k), 4000)); waves.set(k, p); } return p; }
+
+/** Add something from a library at the playhead or a chosen place. */
+export async function place(i: DragItem, frame = now(), track?: string, clip?: string) {
+  const p = project();
+  if (!p) return;
+  const l = app().lib!, f = Math.round(rate());
+  const target = clip ? [clip] : app().sel;
+  if (i.kind === "media") { const m = p.media.find((m) => m.id === i.id); if (m?.offline) return toast(`${m.name} is missing. Relink it first.`, "error"); const r = await act("media_place", { items: i.items ?? [{ media: i.id, range: m?.marks }], start: frame, track }); if (r?.created) { put({ sel: r.created.slice(0, 1), focus: "clip" }); if (app().source) (await import("./modules/media/services")).closeSource(); } }
+  else if (i.kind === "sound" || i.kind === "scene") { const r = await act("add_" + i.kind, { id: i.id, start: frame, track }); if (r?.created) put({ sel: r.created.slice(-1) }); }
+  else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id)!; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: f * 4, text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (i.kind === "element") { const e = l.elements.find((e) => e.id === i.id)!; const r = await edit([{ operation: "add_shape", start: frame, duration: f * 4, track_id: track, shape: { kind: e.id, width: e.width, height: e.height, fill: e.fill, stroke: e.stroke, stroke_width: e.stroke_width, glow: e.id.includes("glow") ? 1 : 0 } }], `Add ${e.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (!target.length) toast(`Select a clip first, or drag ${i.label} onto one`);
+  else if (i.kind === "effect") { if (await edit(target.map((c) => ({ operation: "add_effect", clip_id: c, effect: i.id })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
+  else if (i.kind === "look") await edit(target.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: i.id, lut_intensity: 1 } })), `Apply ${i.label}`);
+  else if (i.kind === "transition") { const t = { kind: i.id, duration: Math.round(f * 0.6) }; if (await edit(target.map((c) => ({ operation: "set_transition", clip_id: c, edge: "in", transition: t })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
+}
+/** Click adds, dragging places on the timeline. */
+export function dragStart(e: React.PointerEvent, item: DragItem) {
+  if (e.button !== 0) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  let on = false;
+  const move = (m: PointerEvent) => { if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) > 6) on = true; if (on) put({ drag: { ...item, x: m.clientX, y: m.clientY } }); };
+  const up = (m: PointerEvent) => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); if (on) { window.dispatchEvent(new CustomEvent("keo-drop", { detail: { item, x: m.clientX, y: m.clientY } })); put({ drag: null }); const stop = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; addEventListener("click", stop, { capture: true, once: true }); setTimeout(() => removeEventListener("click", stop, true), 30); } };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}

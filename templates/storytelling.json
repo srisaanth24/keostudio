@@ -1,0 +1,254 @@
+{
+ "format": 1,
+ "id": "storytelling",
+ "name": "Once, Here",
+ "description": "Gentle narrative edit for voice-over stories with chapter cards and warm vintage colour.",
+ "category": "Storytelling Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 75,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 10
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "before",
+   "name": "Before",
+   "share": 1.2,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "calm",
+   "cameras": [
+    "ken_burns"
+   ],
+   "camera_amount": 0.09,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.8,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "change",
+   "name": "Change",
+   "share": 1.8,
+   "shot": [
+    2.4,
+    4
+   ],
+   "cameras": [
+    "zoom_in",
+    "pan_left"
+   ],
+   "camera_amount": 0.09,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.7,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "blur_dissolve",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "after",
+   "name": "After",
+   "share": 1.2,
+   "shot": [
+    3,
+    6
+   ],
+   "pick": "bright",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 1,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Tell one small story with a beginning, a change and an after. Let images answer the narration instead of repeating it.",
+ "look": {
+  "grade": {
+   "lut": "builtin:vintage",
+   "lut_intensity": 0.6,
+   "contrast": 4
+  },
+  "effects": [
+   {
+    "effect": "film_grain",
+    "params": {
+     "amount": 0.2
+    },
+    "every": 0
+   },
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.3
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 1.4,
+  "fade_out": 2
+ },
+ "titles": [
+  {
+   "slot": "title",
+   "section": "before",
+   "offset": 1,
+   "seconds": 4,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Georgia",
+    "size": 110,
+    "weight": 400,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 26,
+    "shadow": 0.6
+   }
+  },
+  {
+   "slot": "change",
+   "section": "change",
+   "offset": 0.6,
+   "seconds": 3.4,
+   "x": 0.0,
+   "y": 340,
+   "text": {
+    "font": "Georgia",
+    "size": 54,
+    "weight": 400,
+    "italic": true,
+    "animation_in": "word_by_word",
+    "animation_out": "fade",
+    "animation_frames": 26,
+    "shadow": 0.7
+   }
+  },
+  {
+   "slot": "after",
+   "section": "after",
+   "offset": -4.4,
+   "seconds": 4,
+   "x": 0.0,
+   "y": 340,
+   "text": {
+    "font": "Georgia",
+    "size": 54,
+    "weight": 400,
+    "italic": true,
+    "animation_in": "word_by_word",
+    "animation_out": "fade",
+    "animation_frames": 26,
+    "shadow": 0.7
+   }
+  }
+ ],
+ "captions": {
+  "text": {
+   "font": "Georgia",
+   "size": 52,
+   "weight": 400,
+   "shadow": 0.8,
+   "wrap_width": 1300
+  },
+  "y": 400,
+  "words": 9
+ },
+ "audio": {
+  "music": "music_piano",
+  "music_db": -6,
+  "fade_in": 1.5,
+  "fade_out": 4,
+  "ambience": "vinyl",
+  "ambience_db": -22
+ },
+ "slots": [
+  {
+   "id": "title",
+   "label": "Title",
+   "default": "Once, Here"
+  },
+  {
+   "id": "change",
+   "label": "Middle line",
+   "default": "Then everything changed"
+  },
+  {
+   "id": "after",
+   "label": "Last line",
+   "default": "Some places stay with you"
+  }
+ ]
+}

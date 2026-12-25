@@ -1,0 +1,307 @@
+{
+ "format": 1,
+ "id": "automotive",
+ "name": "Midnight Run",
+ "description": "Sleek car film with rolling pans, engine-like ramps and cool night colour.",
+ "category": "Automotive Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 40,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "shape",
+   "name": "Shape",
+   "share": 1.2,
+   "shot": [
+    2,
+    3.4
+   ],
+   "pick": "dark",
+   "speed": 0.6,
+   "cameras": [
+    "pan_right",
+    "pan_left"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "detail",
+   "name": "Detail",
+   "share": 1.4,
+   "shot": [
+    0.9,
+    1.6
+   ],
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.12,
+   "transitions": [
+    {
+     "kind": "whip_pan",
+     "seconds": 0.28,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "drive",
+   "name": "Drive",
+   "share": 2.6,
+   "shot": [
+    1,
+    2.2
+   ],
+   "pick": "active",
+   "speed_ramp": [
+    {
+     "position": 0,
+     "speed": 0.6
+    },
+    {
+     "position": 0.3,
+     "speed": 0.6
+    },
+    {
+     "position": 0.6,
+     "speed": 2.4
+    },
+    {
+     "position": 1,
+     "speed": 2.4
+    }
+   ],
+   "transitions": [
+    {
+     "kind": "whip_pan",
+     "seconds": 0.3,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "whip_pan",
+     "seconds": 0.3,
+     "direction": "right",
+     "intensity": 1.0
+    },
+    {
+     "kind": "camera_shake",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "motion_blur": 0.4
+  },
+  {
+   "id": "badge",
+   "name": "Badge",
+   "share": 1,
+   "shot": [
+    3,
+    4.5
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 0.7,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Silhouette first, then details, then motion. Keep the car travelling in one direction between cuts. End on the badge or the front three-quarter view.",
+ "look": {
+  "grade": {
+   "lut": "builtin:cool_night",
+   "lut_intensity": 0.6,
+   "contrast": 18,
+   "saturation": -6,
+   "blacks": -6
+  },
+  "effects": [
+   {
+    "effect": "letterbox",
+    "params": {
+     "ratio": 2.39
+    },
+    "every": 0
+   },
+   {
+    "effect": "glow",
+    "params": {
+     "intensity": 0.4,
+     "threshold": 0.7
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 1,
+  "fade_out": 1.2
+ },
+ "titles": [
+  {
+   "slot": "model",
+   "section": "shape",
+   "offset": 0.8,
+   "seconds": 3.6,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Futura",
+    "size": 140,
+    "weight": 500,
+    "tracking": 22,
+    "uppercase": true,
+    "animation_in": "tracking",
+    "animation_out": "fade",
+    "animation_frames": 26
+   }
+  },
+  {
+   "slot": "spec",
+   "section": "drive",
+   "offset": 0.4,
+   "seconds": 3,
+   "x": -560,
+   "y": 260,
+   "text": {
+    "font": "Futura",
+    "size": 58,
+    "weight": 500,
+    "align": "left",
+    "wrap_width": 760,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 12,
+    "shadow": 0.7
+   }
+  },
+  {
+   "slot": "badge",
+   "section": "badge",
+   "offset": 0.8,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Futura",
+    "size": 84,
+    "weight": 500,
+    "tracking": 18,
+    "uppercase": true,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 20
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_synthwave",
+  "music_db": -2,
+  "fade_in": 0.6,
+  "fade_out": 2.4,
+  "sfx": [
+   {
+    "sound": "whoosh_deep",
+    "at": "transition",
+    "every": 2,
+    "offset": -0.4,
+    "db": -8
+   },
+   {
+    "sound": "boom",
+    "at": "shape",
+    "every": 1,
+    "offset": 0.0,
+    "db": -8
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "model",
+   "label": "Model name",
+   "default": "Midnight"
+  },
+  {
+   "id": "spec",
+   "label": "Key figure",
+   "default": "Built for the open road"
+  },
+  {
+   "id": "badge",
+   "label": "Closing line",
+   "default": "Drive it"
+  }
+ ]
+}

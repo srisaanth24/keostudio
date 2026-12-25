@@ -1,0 +1,10 @@
+{
+ "id": "crt-monitor", "name": "CRT Monitor", "version": "1.0.0", "author": "KEO Studio", "min_app_version": "0.1.0",
+ "description": "Example plugin: an old monitor effect and a power-off transition.",
+ "effects": [{ "id": "screen", "name": "CRT Screen", "category": "Stylize", "description": "Curved glass, phosphor stripes and scanlines", "shaders": ["screen.wgsl"],
+   "params": [
+    { "id": "curve", "name": "Curvature", "min": 0, "max": 1, "default": 0.35 },
+    { "id": "lines", "name": "Scanlines", "min": 0, "max": 1, "default": 0.5 },
+    { "id": "mask", "name": "Phosphor Mask", "min": 0, "max": 1, "default": 0.35 }] }],
+ "transitions": [{ "id": "power-off", "name": "CRT Power Off", "category": "Glitch", "directional": false, "shader": "power_off.wgsl" }]
+}

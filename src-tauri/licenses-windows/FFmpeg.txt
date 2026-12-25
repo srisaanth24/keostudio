@@ -1,0 +1,7 @@
+KEO Studio decodes and encodes media with FFmpeg, which runs as a separate program from this folder's sibling "ffmpeg".
+
+This is the unmodified "win64-lgpl-shared" build of FFmpeg 9.1 from https://github.com/BtbN/FFmpeg-Builds
+It is licensed under the GNU Lesser General Public License version 3 or later; the text is in LGPL-3.0.txt.
+FFmpeg source code: https://ffmpeg.org/download.html
+Build scripts, with the source of every included library: https://github.com/BtbN/FFmpeg-Builds
+You may replace the programs and DLLs in the "ffmpeg" folder with your own builds.

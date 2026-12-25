@@ -1,0 +1,1 @@
+fn main() { tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["call", "blob", "reveal", "open_media", "link", "quit", "pending", "minimize", "privacy"]))).expect("tauri build"); }

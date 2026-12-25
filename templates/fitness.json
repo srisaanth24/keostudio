@@ -1,0 +1,294 @@
+{
+ "format": 1,
+ "id": "fitness",
+ "name": "No Days Off",
+ "description": "Driving workout edit with beat pulses, speed ramps and rep-style titles.",
+ "category": "Fitness Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1080,
+ "height": 1920,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 25,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "ready",
+   "name": "Ready",
+   "share": 0.9,
+   "shot": [
+    1.2,
+    2
+   ],
+   "pick": "calm",
+   "speed": 0.6,
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.1
+  },
+  {
+   "id": "work",
+   "name": "Work",
+   "share": 3.4,
+   "shot": [
+    0.5,
+    1.2
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "zoom_in",
+     "seconds": 0.2,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "camera_shake",
+     "seconds": 0.2,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "effects": [
+    {
+     "effect": "pulse",
+     "params": {
+      "amount": 0.05,
+      "bpm": 140
+     },
+     "every": 2
+    }
+   ]
+  },
+  {
+   "id": "push",
+   "name": "Push",
+   "share": 1.6,
+   "shot": [
+    1,
+    1.8
+   ],
+   "pick": "active",
+   "speed_ramp": [
+    {
+     "position": 0,
+     "speed": 1.8
+    },
+    {
+     "position": 0.45,
+     "speed": 1.8
+    },
+    {
+     "position": 0.6,
+     "speed": 0.45
+    },
+    {
+     "position": 1,
+     "speed": 0.45
+    }
+   ],
+   "transitions": [
+    {
+     "kind": "flash",
+     "seconds": 0.18,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "done",
+   "name": "Done",
+   "share": 0.9,
+   "shot": [
+    1.6,
+    2.8
+   ],
+   "pick": "faces",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.1,
+   "transitions": [
+    {
+     "kind": "blur_dissolve",
+     "seconds": 0.35,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Effort is the story. Start still, build speed with the beat, slow down on the hardest rep, and end on a face.",
+ "look": {
+  "grade": {
+   "contrast": 22,
+   "saturation": -10,
+   "shadows": -6,
+   "lut": "builtin:bleach",
+   "lut_intensity": 0.5
+  },
+  "effects": [
+   {
+    "effect": "sharpen",
+    "params": {
+     "amount": 0.5
+    },
+    "every": 0
+   },
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.35
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.2,
+  "fade_out": 0.4
+ },
+ "titles": [
+  {
+   "slot": "title",
+   "section": "ready",
+   "offset": 0.2,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Impact",
+    "size": 200,
+    "weight": 700,
+    "uppercase": true,
+    "wrap_width": 900,
+    "line_height": 1.0,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 10
+   }
+  },
+  {
+   "slot": "set",
+   "section": "work",
+   "offset": 0.2,
+   "seconds": 2.4,
+   "x": 0.0,
+   "y": -560,
+   "text": {
+    "font": "Impact",
+    "size": 110,
+    "weight": 700,
+    "uppercase": true,
+    "color": "#d7ff3e",
+    "animation_in": "pop",
+    "animation_out": "fade",
+    "animation_frames": 8
+   }
+  },
+  {
+   "slot": "done",
+   "section": "done",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 480,
+   "text": {
+    "font": "Impact",
+    "size": 130,
+    "weight": 700,
+    "uppercase": true,
+    "animation_in": "pop",
+    "animation_out": "fade",
+    "animation_frames": 8
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_trap",
+  "music_db": -2,
+  "fade_out": 1,
+  "sfx": [
+   {
+    "sound": "impact",
+    "at": "work",
+    "every": 1,
+    "offset": 0.0,
+    "db": -5
+   },
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 2,
+    "offset": -0.12,
+    "db": -10
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "title",
+   "label": "Title",
+   "default": "No days off"
+  },
+  {
+   "id": "set",
+   "label": "Workout",
+   "default": "Full body"
+  },
+  {
+   "id": "done",
+   "label": "Finish line",
+   "default": "Done. Again tomorrow."
+  }
+ ]
+}

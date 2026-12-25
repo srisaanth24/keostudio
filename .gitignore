@@ -1,0 +1,19 @@
+target/
+node_modules/
+ui/dist/
+src-tauri/gen/
+.DS_Store
+*.log
+releases/
+# Large programs and models: see vendor/README.md. The installers on the Releases page contain them.
+vendor/ffmpeg/
+vendor/ffmpeg-windows/
+vendor/webview2/
+vendor/speech/
+vendor/speech-windows/
+vendor/models/speech.bin
+# Private notes
+docs/capcut-*.md
+docs/images/
+*.tmp
+.claude/

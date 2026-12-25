@@ -1,0 +1,455 @@
+[
+{
+"id": "title",
+"name": "Title",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "YOUR TITLE",
+"font": "Helvetica Neue",
+"size": 120,
+"weight": 800,
+"animation_in": "fade"
+}
+},
+{
+"id": "cinematic",
+"name": "Cinematic Title",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "CINEMATIC",
+"font": "Futura",
+"size": 96,
+"weight": 500,
+"tracking": 22,
+"animation_in": "tracking",
+"animation_out": "fade",
+"animation_frames": 30,
+"shadow": 0.5
+}
+},
+{
+"id": "origins",
+"name": "The Origins",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "THE\nORIGINS",
+"font": "Didot",
+"size": 132,
+"weight": 500,
+"tracking": 6,
+"line_height": 1.0,
+"color": "#fff6e6",
+"shadow": 0.6,
+"animation_in": "blur_in",
+"animation_frames": 24
+}
+},
+{
+"id": "bold",
+"name": "Bold Intro",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "BOLD",
+"font": "Impact",
+"size": 190,
+"weight": 700,
+"animation_in": "pop",
+"shadow": 0.4
+}
+},
+{
+"id": "elegant",
+"name": "Elegant",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "Elegant",
+"font": "Baskerville",
+"size": 112,
+"weight": 400,
+"italic": true,
+"animation_in": "fade",
+"animation_frames": 26
+}
+},
+{
+"id": "modern",
+"name": "Modern",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "Modern",
+"font": "Avenir Next",
+"size": 110,
+"weight": 700,
+"tracking": -2,
+"animation_in": "slide_up",
+"animation_frames": 16
+}
+},
+{
+"id": "outline",
+"name": "Outline",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "OUTLINE",
+"font": "Helvetica Neue",
+"size": 140,
+"weight": 900,
+"color": "#00000000",
+"stroke_width": 4,
+"stroke_color": "#ffffff",
+"animation_in": "slide_up"
+}
+},
+{
+"id": "golden",
+"name": "Golden",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "GOLDEN",
+"font": "Copperplate",
+"size": 120,
+"weight": 700,
+"color": "#ffe6a3",
+"color2": "#b9772a",
+"shadow": 0.6,
+"animation_in": "fade"
+}
+},
+{
+"id": "chapter",
+"name": "Chapter",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "Chapter 01",
+"font": "Georgia",
+"size": 74,
+"weight": 400,
+"tracking": 4,
+"animation_in": "letter_fade",
+"animation_frames": 30
+}
+},
+{
+"id": "glow",
+"name": "Glow",
+"category": "Neon",
+"y": 0,
+"text": {
+"content": "GLOW",
+"font": "Avenir Next",
+"size": 128,
+"weight": 700,
+"color": "#ffffff",
+"glow": 1.4,
+"animation_in": "fade"
+}
+},
+{
+"id": "neon",
+"name": "Neon",
+"category": "Neon",
+"y": 0,
+"text": {
+"content": "NEON",
+"font": "Futura",
+"size": 124,
+"weight": 500,
+"color": "#ff5cf0",
+"glow": 1.8,
+"animation_in": "blur_in"
+}
+},
+{
+"id": "cyber",
+"name": "Cyber",
+"category": "Neon",
+"y": 0,
+"text": {
+"content": "CYBER_02",
+"font": "Menlo",
+"size": 92,
+"weight": 700,
+"color": "#35f2e0",
+"glow": 1.0,
+"tracking": 8,
+"animation_in": "typewriter",
+"animation_frames": 24
+}
+},
+{
+"id": "lower_name",
+"name": "Name & Role",
+"category": "Lower Thirds",
+"y": 360,
+"text": {
+"content": "First Last\nRole or place",
+"font": "Avenir Next",
+"size": 54,
+"weight": 700,
+"align": "left",
+"background": "#101318",
+"background_opacity": 0.78,
+"background_padding": 26,
+"background_radius": 8,
+"animation_in": "slide_right",
+"animation_out": "fade",
+"animation_frames": 14
+}
+},
+{
+"id": "lower_line",
+"name": "Clean Lower Third",
+"category": "Lower Thirds",
+"y": 380,
+"text": {
+"content": "Location, Year",
+"font": "Helvetica Neue",
+"size": 48,
+"weight": 500,
+"tracking": 3,
+"shadow": 0.6,
+"animation_in": "slide_up",
+"animation_out": "fade"
+}
+},
+{
+"id": "lower_tag",
+"name": "Tag",
+"category": "Lower Thirds",
+"y": 380,
+"text": {
+"content": "BREAKING DOWN",
+"font": "Avenir Next",
+"size": 46,
+"weight": 700,
+"color": "#0b0d10",
+"background": "#29e0d0",
+"background_opacity": 1,
+"background_padding": 20,
+"background_radius": 6,
+"animation_in": "slide_left",
+"animation_frames": 10
+}
+},
+{
+"id": "subtitle",
+"name": "Subtitle",
+"category": "Captions",
+"y": 410,
+"text": {
+"content": "Clear, readable subtitle",
+"font": "Helvetica Neue",
+"size": 52,
+"weight": 500,
+"stroke_width": 5,
+"stroke_color": "#000000",
+"wrap_width": 1400
+}
+},
+{
+"id": "caption_box",
+"name": "Boxed Caption",
+"category": "Captions",
+"y": 400,
+"text": {
+"content": "Caption with a background",
+"font": "Avenir Next",
+"size": 54,
+"weight": 600,
+"background": "#000000",
+"background_opacity": 0.62,
+"background_padding": 18,
+"background_radius": 10,
+"wrap_width": 1300
+}
+},
+{
+"id": "karaoke",
+"name": "Karaoke",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "every word lights up",
+"font": "Avenir Next",
+"size": 82,
+"weight": 800,
+"uppercase": true,
+"highlight_color": "#29e0d0",
+"stroke_width": 8,
+"stroke_color": "#000000",
+"wrap_width": 900,
+"animation_in": "karaoke"
+}
+},
+{
+"id": "word_pop",
+"name": "Word by Word",
+"category": "Captions",
+"y": 280,
+"text": {
+"content": "one word at a time",
+"font": "Impact",
+"size": 104,
+"weight": 700,
+"uppercase": true,
+"color": "#ffe14d",
+"stroke_width": 9,
+"stroke_color": "#000000",
+"wrap_width": 900,
+"animation_in": "word_by_word",
+"animation_frames": 24
+}
+},
+{
+"id": "typewriter",
+"name": "Typewriter",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "It started with a letter.",
+"font": "American Typewriter",
+"size": 70,
+"weight": 500,
+"animation_in": "typewriter",
+"animation_frames": 45
+}
+},
+{
+"id": "wave",
+"name": "Wave",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "Wave",
+"font": "Avenir Next",
+"size": 110,
+"weight": 800,
+"animation_in": "wave"
+}
+},
+{
+"id": "kinetic",
+"name": "Kinetic Slam",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "GO!",
+"font": "Impact",
+"size": 210,
+"weight": 700,
+"uppercase": true,
+"animation_in": "pop",
+"animation_out": "blur_in",
+"animation_frames": 7,
+"shadow": 0.5
+}
+},
+{
+"id": "social",
+"name": "Social Handle",
+"category": "Social",
+"y": 420,
+"text": {
+"content": "@yourname",
+"font": "Avenir Next",
+"size": 50,
+"weight": 700,
+"background": "#6c4cf1",
+"background_opacity": 1,
+"background_padding": 22,
+"background_radius": 40,
+"animation_in": "pop",
+"animation_out": "fade"
+}
+},
+{
+"id": "subscribe",
+"name": "Call to Action",
+"category": "Social",
+"y": 400,
+"text": {
+"content": "SUBSCRIBE",
+"font": "Avenir Next",
+"size": 52,
+"weight": 800,
+"background": "#e33b3b",
+"background_opacity": 1,
+"background_padding": 24,
+"background_radius": 12,
+"animation_in": "pop"
+}
+},
+{
+"id": "minimal",
+"name": "Minimal",
+"category": "Minimal",
+"y": 0,
+"text": {
+"content": "Minimal",
+"font": "Helvetica Neue",
+"size": 64,
+"weight": 300,
+"tracking": 10,
+"animation_in": "fade",
+"animation_out": "fade",
+"animation_frames": 20
+}
+},
+{
+"id": "small_caps",
+"name": "Quiet Credit",
+"category": "Minimal",
+"y": 420,
+"text": {
+"content": "DIRECTED BY",
+"font": "Futura",
+"size": 36,
+"weight": 500,
+"tracking": 14,
+"animation_in": "fade",
+"animation_out": "fade"
+}
+},
+{
+"id": "manga",
+"name": "Manga",
+"category": "Anime",
+"y": 0,
+"text": {
+"content": "KAZE!",
+"font": "Marker Felt",
+"size": 150,
+"weight": 700,
+"stroke_width": 12,
+"stroke_color": "#101010",
+"color": "#fff3d1",
+"animation_in": "pop",
+"animation_frames": 6
+}
+},
+{
+"id": "anime_open",
+"name": "Anime Opening",
+"category": "Anime",
+"y": 0,
+"text": {
+"content": "第一話",
+"font": "Hiragino Mincho ProN",
+"size": 120,
+"weight": 600,
+"tracking": 20,
+"glow": 0.5,
+"animation_in": "letter_fade",
+"animation_frames": 30
+}
+}
+]

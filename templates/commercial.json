@@ -1,0 +1,246 @@
+{
+ "format": 1,
+ "id": "commercial",
+ "name": "Bright Side",
+ "description": "Warm lifestyle commercial with people first and a confident brand close.",
+ "category": "Commercial Videos",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 24000,
+  "den": 1001
+ },
+ "seconds": 30,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "people",
+   "name": "People",
+   "share": 2,
+   "shot": [
+    1.8,
+    3
+   ],
+   "pick": "faces",
+   "cameras": [
+    "drift",
+    "zoom_in"
+   ],
+   "camera_amount": 0.08,
+   "transitions": [
+    {
+     "kind": "cross_dissolve",
+     "seconds": 0.5,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 3
+  },
+  {
+   "id": "energy",
+   "name": "Energy",
+   "share": 2,
+   "shot": [
+    1,
+    1.8
+   ],
+   "pick": "active",
+   "transitions": [
+    {
+     "kind": "push",
+     "seconds": 0.35,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "push",
+     "seconds": 0.35,
+     "direction": "right",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 3,
+   "cameras": [
+    "pan_right",
+    "pan_left"
+   ],
+   "camera_amount": 0.1
+  },
+  {
+   "id": "brand",
+   "name": "Brand",
+   "share": 1,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "bright",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.07,
+   "transitions": [
+    {
+     "kind": "fade_white",
+     "seconds": 0.7,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Lead with people and emotion, raise the energy in the middle, then resolve to the brand line. Keep text minimal.",
+ "look": {
+  "grade": {
+   "temperature": 12,
+   "exposure": 0.12,
+   "vibrance": 12,
+   "highlights": -10
+  },
+  "effects": [
+   {
+    "effect": "glow",
+    "params": {
+     "intensity": 0.25,
+     "threshold": 0.72
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.4,
+  "fade_out": 0.8
+ },
+ "titles": [
+  {
+   "slot": "line",
+   "section": "people",
+   "offset": 0.8,
+   "seconds": 3,
+   "x": 0.0,
+   "y": 320,
+   "text": {
+    "font": "Avenir Next",
+    "size": 66,
+    "weight": 600,
+    "animation_in": "word_by_word",
+    "animation_out": "fade",
+    "animation_frames": 20,
+    "shadow": 0.7
+   }
+  },
+  {
+   "slot": "brand",
+   "section": "brand",
+   "offset": 0.6,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Avenir Next",
+    "size": 150,
+    "weight": 800,
+    "animation_in": "blur_in",
+    "animation_out": "fade",
+    "animation_frames": 20,
+    "shadow": 0.5
+   }
+  },
+  {
+   "slot": "tagline",
+   "section": "brand",
+   "offset": 1.1,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 130,
+   "text": {
+    "font": "Avenir Next",
+    "size": 50,
+    "weight": 500,
+    "animation_in": "fade",
+    "animation_out": "fade",
+    "animation_frames": 18,
+    "shadow": 0.6
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_upbeat",
+  "music_db": -3,
+  "fade_in": 0.3,
+  "fade_out": 2,
+  "sfx": [
+   {
+    "sound": "ding",
+    "at": "brand",
+    "every": 1,
+    "offset": 0.0,
+    "db": -14
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "line",
+   "label": "Opening line",
+   "default": "For the days that matter"
+  },
+  {
+   "id": "brand",
+   "label": "Brand",
+   "default": "Your Brand"
+  },
+  {
+   "id": "tagline",
+   "label": "Tagline",
+   "default": "Made for real life"
+  }
+ ]
+}

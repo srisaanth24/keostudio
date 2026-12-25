@@ -1,0 +1,284 @@
+{
+ "format": 1,
+ "id": "youtube-short",
+ "name": "Quick Take",
+ "description": "Vertical talking or action clip with punch-ins, big captions and a progress of three points.",
+ "category": "YouTube Shorts",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1080,
+ "height": 1920,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 30,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "hook",
+   "name": "Hook",
+   "share": 1,
+   "shot": [
+    1,
+    2
+   ],
+   "pick": "faces",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.14
+  },
+  {
+   "id": "one",
+   "name": "Point One",
+   "share": 1.6,
+   "shot": [
+    1.4,
+    2.6
+   ],
+   "transitions": [
+    {
+     "kind": "push",
+     "seconds": 0.25,
+     "direction": "up",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "two",
+   "name": "Point Two",
+   "share": 1.6,
+   "shot": [
+    1.4,
+    2.6
+   ],
+   "transitions": [
+    {
+     "kind": "push",
+     "seconds": 0.25,
+     "direction": "up",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "three",
+   "name": "Point Three",
+   "share": 1.6,
+   "shot": [
+    1.4,
+    2.6
+   ],
+   "transitions": [
+    {
+     "kind": "push",
+     "seconds": 0.25,
+     "direction": "up",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "end",
+   "name": "End",
+   "share": 0.8,
+   "shot": [
+    1.5,
+    3
+   ],
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.1
+  }
+ ],
+ "ai_instructions": "One idea per point. Keep text to a few words, keep faces large, and end so the video can loop back to its first frame.",
+ "look": {
+  "grade": {
+   "contrast": 10,
+   "vibrance": 14,
+   "shadows": 10
+  },
+  "effects": [],
+  "fade_in": 0,
+  "fade_out": 0
+ },
+ "titles": [
+  {
+   "slot": "hook",
+   "section": "hook",
+   "offset": 0,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -470,
+   "text": {
+    "font": "Avenir Next",
+    "size": 104,
+    "weight": 900,
+    "background": "#ffd60a",
+    "background_opacity": 1,
+    "color": "#111111",
+    "background_radius": 16,
+    "animation_in": "pop",
+    "animation_frames": 9
+   }
+  },
+  {
+   "slot": "one",
+   "section": "one",
+   "offset": 0.1,
+   "seconds": 2.6,
+   "x": 0.0,
+   "y": -470,
+   "text": {
+    "font": "Avenir Next",
+    "size": 92,
+    "weight": 900,
+    "stroke_width": 7,
+    "animation_in": "word_by_word",
+    "animation_out": "fade",
+    "animation_frames": 12
+   }
+  },
+  {
+   "slot": "two",
+   "section": "two",
+   "offset": 0.1,
+   "seconds": 2.6,
+   "x": 0.0,
+   "y": -470,
+   "text": {
+    "font": "Avenir Next",
+    "size": 92,
+    "weight": 900,
+    "stroke_width": 7,
+    "animation_in": "word_by_word",
+    "animation_out": "fade",
+    "animation_frames": 12
+   }
+  },
+  {
+   "slot": "three",
+   "section": "three",
+   "offset": 0.1,
+   "seconds": 2.6,
+   "x": 0.0,
+   "y": -470,
+   "text": {
+    "font": "Avenir Next",
+    "size": 92,
+    "weight": 900,
+    "stroke_width": 7,
+    "animation_in": "word_by_word",
+    "animation_out": "fade",
+    "animation_frames": 12
+   }
+  }
+ ],
+ "captions": {
+  "text": {
+   "font": "Avenir Next",
+   "size": 86,
+   "weight": 900,
+   "stroke_width": 8,
+   "wrap_width": 900,
+   "animation_in": "karaoke",
+   "highlight_color": "#ffd60a"
+  },
+  "y": 360,
+  "words": 4
+ },
+ "audio": {
+  "music": "music_upbeat",
+  "music_db": -8,
+  "fade_out": 0.5,
+  "sfx": [
+   {
+    "sound": "pop",
+    "at": "title",
+    "every": 1,
+    "offset": 0.0,
+    "db": -8
+   },
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 1,
+    "offset": -0.12,
+    "db": -12
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "hook",
+   "label": "Hook",
+   "default": "3 things to know"
+  },
+  {
+   "id": "one",
+   "label": "First point",
+   "default": "1. Start here"
+  },
+  {
+   "id": "two",
+   "label": "Second point",
+   "default": "2. Keep going"
+  },
+  {
+   "id": "three",
+   "label": "Third point",
+   "default": "3. Finish strong"
+  }
+ ]
+}

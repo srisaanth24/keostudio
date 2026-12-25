@@ -1,0 +1,249 @@
+{
+ "format": 1,
+ "id": "instagram-reel",
+ "name": "Pulse Reel",
+ "description": "Fast vertical cuts on the beat with bold stacked words.",
+ "category": "Instagram Reels",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1080,
+ "height": 1920,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 15,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "hook",
+   "name": "Hook",
+   "share": 1,
+   "shot": [
+    0.8,
+    1.4
+   ],
+   "pick": "active",
+   "cameras": [
+    "zoom_in"
+   ],
+   "camera_amount": 0.25,
+   "transitions": [
+    {
+     "kind": "flash",
+     "seconds": 0.2,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "beats",
+   "name": "Beats",
+   "share": 4,
+   "shot": [
+    0.5,
+    1.1
+   ],
+   "transitions": [
+    {
+     "kind": "zoom_in",
+     "seconds": 0.25,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "whip_pan",
+     "seconds": 0.25,
+     "direction": "up",
+     "intensity": 1.0
+    },
+    {
+     "kind": "spin",
+     "seconds": 0.3,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2,
+   "cameras": [
+    "zoom_in",
+    "zoom_out"
+   ],
+   "camera_amount": 0.18,
+   "motion_blur": 0.5
+  },
+  {
+   "id": "payoff",
+   "name": "Payoff",
+   "share": 1.4,
+   "shot": [
+    1.5,
+    2.4
+   ],
+   "pick": "faces",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.15,
+   "transitions": [
+    {
+     "kind": "blur_dissolve",
+     "seconds": 0.3,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "The first second must stop the scroll. Cut on the beat, never hold a shot longer than it needs, and finish on a face or the clearest result.",
+ "look": {
+  "grade": {
+   "contrast": 14,
+   "vibrance": 20
+  },
+  "effects": [
+   {
+    "effect": "sharpen",
+    "params": {
+     "amount": 0.4
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0,
+  "fade_out": 0.3
+ },
+ "titles": [
+  {
+   "slot": "hook",
+   "section": "hook",
+   "offset": 0.1,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -420,
+   "text": {
+    "font": "Impact",
+    "size": 170,
+    "weight": 700,
+    "uppercase": true,
+    "animation_in": "pop",
+    "animation_out": "none",
+    "animation_frames": 8,
+    "stroke_width": 8
+   }
+  },
+  {
+   "slot": "ending",
+   "section": "payoff",
+   "offset": 0.3,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 430,
+   "text": {
+    "font": "Avenir Next",
+    "size": 84,
+    "weight": 800,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 10,
+    "background": "#ffffff",
+    "background_opacity": 1,
+    "color": "#111111",
+    "background_radius": 20
+   }
+  }
+ ],
+ "captions": {
+  "text": {
+   "font": "Avenir Next",
+   "size": 84,
+   "weight": 900,
+   "uppercase": true,
+   "stroke_width": 7,
+   "wrap_width": 900,
+   "animation_in": "karaoke",
+   "highlight_color": "#22e3c0"
+  },
+  "y": 380,
+  "words": 4
+ },
+ "audio": {
+  "music": "music_trap",
+  "music_db": -3,
+  "fade_out": 0.8,
+  "sfx": [
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 2,
+    "offset": -0.15,
+    "db": -8
+   },
+   {
+    "sound": "impact",
+    "at": "payoff",
+    "every": 1,
+    "offset": 0.0,
+    "db": -7
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "hook",
+   "label": "Hook words",
+   "default": "Wait for it"
+  },
+  {
+   "id": "ending",
+   "label": "Call to action",
+   "default": "Follow for more"
+  }
+ ]
+}

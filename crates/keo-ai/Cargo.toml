@@ -1,0 +1,19 @@
+[package]
+name = "keo-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+base64.workspace = true
+keo-core.workspace = true
+keo-timeline.workspace = true
+keo-keyframes.workspace = true
+keo-effects.workspace = true
+keo-transitions.workspace = true
+keo-templates.workspace = true
+keo-provider.workspace = true

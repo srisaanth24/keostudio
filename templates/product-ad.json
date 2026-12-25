@@ -1,0 +1,337 @@
+{
+ "format": 1,
+ "id": "product-ad",
+ "name": "Launch Day",
+ "description": "Clean product film: slow reveals, detail shots, feature lines and a price card.",
+ "category": "Product Advertisements",
+ "version": "1.0.0",
+ "min_app_version": "0.1.0",
+ "status": "published",
+ "author": "KEO Studio",
+ "width": 1920,
+ "height": 1080,
+ "fps": {
+  "num": 30,
+  "den": 1
+ },
+ "seconds": 30,
+ "tracks": [
+  {
+   "role": "footage",
+   "name": "Footage",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "look",
+   "name": "Look",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "graphics",
+   "name": "Graphics",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "titles",
+   "name": "Titles",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "music",
+   "name": "Music",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "sfx",
+   "name": "SFX",
+   "volume_db": 0,
+   "ducking_db": 0
+  },
+  {
+   "role": "ambience",
+   "name": "Ambience",
+   "volume_db": 0,
+   "ducking_db": 0
+  }
+ ],
+ "sections": [
+  {
+   "id": "tease",
+   "name": "Tease",
+   "share": 1,
+   "shot": [
+    2,
+    3
+   ],
+   "pick": "dark",
+   "cameras": [
+    "pan_right"
+   ],
+   "camera_amount": 0.08,
+   "speed": 0.6,
+   "transitions": [
+    {
+     "kind": "fade_black",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  },
+  {
+   "id": "details",
+   "name": "Details",
+   "share": 2.2,
+   "shot": [
+    1.2,
+    2.2
+   ],
+   "cameras": [
+    "zoom_in",
+    "tilt_up",
+    "pan_left"
+   ],
+   "camera_amount": 0.12,
+   "transitions": [
+    {
+     "kind": "wipe",
+     "seconds": 0.45,
+     "direction": "left",
+     "intensity": 1.0
+    },
+    {
+     "kind": "zoom_in",
+     "seconds": 0.35,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "feature",
+   "name": "In Use",
+   "share": 1.8,
+   "shot": [
+    1.5,
+    2.6
+   ],
+   "pick": "faces",
+   "transitions": [
+    {
+     "kind": "slide",
+     "seconds": 0.4,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ],
+   "transition_every": 2
+  },
+  {
+   "id": "offer",
+   "name": "Offer",
+   "share": 1.2,
+   "shot": [
+    3,
+    5
+   ],
+   "pick": "calm",
+   "cameras": [
+    "zoom_out"
+   ],
+   "camera_amount": 0.06,
+   "transitions": [
+    {
+     "kind": "circle_reveal",
+     "seconds": 0.6,
+     "direction": "left",
+     "intensity": 1.0
+    }
+   ]
+  }
+ ],
+ "ai_instructions": "Show the product, not the filler. Reveal shape first, then material and detail, then use. One short benefit per line; end on a clean hero shot with the offer.",
+ "look": {
+  "grade": {
+   "contrast": 12,
+   "saturation": 4,
+   "whites": 8
+  },
+  "effects": [
+   {
+    "effect": "vignette",
+    "params": {
+     "amount": 0.25
+    },
+    "every": 0
+   }
+  ],
+  "fade_in": 0.8,
+  "fade_out": 0.8
+ },
+ "titles": [
+  {
+   "slot": "name",
+   "section": "tease",
+   "offset": 0.8,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 0.0,
+   "text": {
+    "font": "Futura",
+    "size": 130,
+    "weight": 500,
+    "tracking": 10,
+    "animation_in": "tracking",
+    "animation_out": "fade",
+    "animation_frames": 24
+   }
+  },
+  {
+   "slot": "benefit1",
+   "section": "details",
+   "offset": 0.3,
+   "seconds": 2.6,
+   "x": -520,
+   "y": 280,
+   "text": {
+    "font": "Futura",
+    "size": 62,
+    "weight": 500,
+    "align": "left",
+    "wrap_width": 760,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14,
+    "shadow": 0.6
+   }
+  },
+  {
+   "slot": "benefit2",
+   "section": "feature",
+   "offset": 0.3,
+   "seconds": 2.6,
+   "x": -520,
+   "y": 280,
+   "text": {
+    "font": "Futura",
+    "size": 62,
+    "weight": 500,
+    "align": "left",
+    "wrap_width": 760,
+    "animation_in": "slide_right",
+    "animation_out": "fade",
+    "animation_frames": 14,
+    "shadow": 0.6
+   }
+  },
+  {
+   "slot": "offer",
+   "section": "offer",
+   "offset": 0.7,
+   "seconds": 0,
+   "x": 0.0,
+   "y": -40,
+   "text": {
+    "font": "Futura",
+    "size": 120,
+    "weight": 600,
+    "animation_in": "pop",
+    "animation_out": "fade",
+    "animation_frames": 14,
+    "shadow": 0.5
+   }
+  },
+  {
+   "slot": "cta",
+   "section": "offer",
+   "offset": 1.2,
+   "seconds": 0,
+   "x": 0.0,
+   "y": 120,
+   "text": {
+    "font": "Futura",
+    "size": 46,
+    "weight": 500,
+    "background": "#ffffff",
+    "background_opacity": 1,
+    "color": "#111111",
+    "background_radius": 40,
+    "animation_in": "slide_up",
+    "animation_out": "fade",
+    "animation_frames": 14
+   }
+  }
+ ],
+ "elements": [
+  {
+   "section": "details",
+   "offset": 0.2,
+   "seconds": 2.6,
+   "x": -940,
+   "y": 280,
+   "shape": {
+    "kind": "line",
+    "width": 10,
+    "height": 190,
+    "stroke": "#ffffff",
+    "stroke_width": 6,
+    "draw_on": 12
+   }
+  }
+ ],
+ "audio": {
+  "music": "music_corporate",
+  "music_db": -3,
+  "fade_in": 0.4,
+  "fade_out": 2,
+  "sfx": [
+   {
+    "sound": "whoosh",
+    "at": "transition",
+    "every": 1,
+    "offset": -0.2,
+    "db": -11
+   },
+   {
+    "sound": "impact",
+    "at": "offer",
+    "every": 1,
+    "offset": 0.0,
+    "db": -8
+   }
+  ]
+ },
+ "slots": [
+  {
+   "id": "name",
+   "label": "Product name",
+   "default": "Product"
+  },
+  {
+   "id": "benefit1",
+   "label": "First benefit",
+   "default": "Made to last"
+  },
+  {
+   "id": "benefit2",
+   "label": "Second benefit",
+   "default": "Ready when you are"
+  },
+  {
+   "id": "offer",
+   "label": "Offer",
+   "default": "Available now"
+  },
+  {
+   "id": "cta",
+   "label": "Button text",
+   "default": "Learn more"
+  }
+ ]
+}

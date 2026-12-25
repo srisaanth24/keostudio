@@ -1,0 +1,77 @@
+//! What this computer can do, so work is sized to fit it. Nothing here leaves the computer.
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::OnceLock;
+
+/// How much work the editor takes on at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level { /// Older or smaller laptops, and computers without a usable graphics card.
+    Light, Normal, Strong }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Graphics { Unknown, /// Drawn by the processor.
+    Software, /// Shares memory with the processor.
+    Integrated, Dedicated }
+
+/// 0 follows the computer; otherwise the level the user chose, plus one.
+static CHOSEN: AtomicU8 = AtomicU8::new(0);
+static GRAPHICS: AtomicU8 = AtomicU8::new(0);
+
+pub fn choose(name: &str) { CHOSEN.store(match name { "light" => 1, "normal" => 2, "strong" => 3, _ => 0 }, Relaxed); }
+pub fn set_graphics(g: Graphics) { GRAPHICS.store(g as u8, Relaxed); }
+pub fn graphics() -> Graphics { match GRAPHICS.load(Relaxed) { 1 => Graphics::Software, 2 => Graphics::Integrated, 3 => Graphics::Dedicated, _ => Graphics::Unknown } }
+pub fn cores() -> usize { static N: OnceLock<usize> = OnceLock::new(); *N.get_or_init(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4)) }
+/// Installed memory; 8 when the system does not say.
+pub fn memory_gb() -> f64 { static N: OnceLock<f64> = OnceLock::new(); *N.get_or_init(|| memory().filter(|b| *b > 0).map(|b| b as f64 / (1u64 << 30) as f64).unwrap_or(8.0)) }
+
+#[cfg(target_os = "macos")]
+fn memory() -> Option<u64> {
+    let (mut v, mut n) = (0u64, std::mem::size_of::<u64>());
+    // SAFETY: the name is a C string and the output is exactly the eight bytes described by `n`.
+    let r = unsafe { libc::sysctlbyname(c"hw.memsize".as_ptr(), (&raw mut v).cast(), &mut n, std::ptr::null_mut(), 0) };
+    (r == 0).then_some(v)
+}
+#[cfg(all(unix, not(target_os = "macos")))]
+fn memory() -> Option<u64> {
+    // SAFETY: plain queries without pointers.
+    let (n, s) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+    (n > 0 && s > 0).then(|| n as u64 * s as u64)
+}
+#[cfg(windows)]
+fn memory() -> Option<u64> {
+    #[repr(C)]
+    struct Status { len: u32, load: u32, total: u64, free: u64, page: u64, page_free: u64, space: u64, space_free: u64, extended: u64 }
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn GlobalMemoryStatusEx(s: *mut Status) -> i32; }
+    let mut s = Status { len: std::mem::size_of::<Status>() as u32, load: 0, total: 0, free: 0, page: 0, page_free: 0, space: 0, space_free: 0, extended: 0 };
+    // SAFETY: `s` has the layout Windows documents and its length is set.
+    (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s.total)
+}
+
+/// The rule behind [`level`]. Apple's integrated graphics are fast, so they count as dedicated.
+pub fn judge(cores: usize, gb: f64, g: Graphics, apple: bool) -> Level {
+    let good = apple || g == Graphics::Dedicated;
+    if g == Graphics::Software || cores <= 4 || gb < 7.0 || (gb < 12.0 && !good) { Level::Light }
+    else if gb >= 15.0 && cores >= 8 && good { Level::Strong }
+    else { Level::Normal }
+}
+pub fn level() -> Level {
+    match CHOSEN.load(Relaxed) { 1 => Level::Light, 2 => Level::Normal, 3 => Level::Strong, _ => judge(cores(), memory_gb(), graphics(), cfg!(all(target_os = "macos", target_arch = "aarch64"))) }
+}
+pub fn name() -> &'static str { pick("light", "normal", "strong") }
+pub fn pick<T>(light: T, normal: T, strong: T) -> T { match level() { Level::Light => light, Level::Normal => normal, Level::Strong => strong } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn common_computers_get_a_sensible_level() {
+        use Graphics::*;
+        assert_eq!(judge(4, 8.0, Integrated, false), Level::Light); // i3-8130U, Ryzen 3 2200U
+        assert_eq!(judge(8, 7.8, Integrated, false), Level::Light); // i5-8250U, Ryzen 5 2500U with 8 GB
+        assert_eq!(judge(8, 7.8, Dedicated, false), Level::Normal); // the same with a graphics card
+        assert_eq!(judge(8, 16.0, Integrated, false), Level::Normal);
+        assert_eq!(judge(12, 16.0, Dedicated, false), Level::Strong); // Ryzen 5 2600 with a graphics card
+        assert_eq!(judge(12, 32.0, Software, false), Level::Light); // no working graphics driver
+        assert_eq!(judge(8, 8.0, Integrated, true), Level::Normal); // MacBook Air M2
+        assert!(memory_gb() > 0.5 && cores() > 0);
+    }
+}
