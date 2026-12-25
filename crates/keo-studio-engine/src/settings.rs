@@ -8,6 +8,8 @@ fn defaults() -> Value {
     d.as_object_mut().unwrap().extend(json!({
     // Workspace
     "accent": "#2f7cf6", "guides": "none", "safe_area": false, "motion_path": true, "power": "auto", "previews": "auto",
+    // Ask GitHub for a newer version when the app opens
+    "updates": true,
     // AI apps on this computer
     "mcp": false, "mcp_frames": false }).as_object().unwrap().clone());
     d

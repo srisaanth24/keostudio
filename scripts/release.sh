@@ -1,5 +1,7 @@
 #!/bin/zsh
 # Build an installer to share: scripts/release.sh mac | windows
+# Then scripts/release.sh publish puts them on GitHub, where installed copies find the update.
+# Updates are signed with ~/.keo-studio-signing/update.key. It is never in this project. Without it installed copies refuse the update, so keep a copy somewhere safe.
 # Local folder names are kept out of the program (--remap-path-prefix).
 # Windows, built from a Mac, needs: rustup target x86_64-pc-windows-gnullvm, llvm-mingw and makensis on PATH,
 # and FFmpeg's win64 LGPL shared build (ffmpeg.exe, ffprobe.exe and the DLLs) in vendor/ffmpeg-windows. WebView2Loader.dll (from the webview2-com-sys crate) is in vendor/webview2.
@@ -8,16 +10,26 @@ cd "${0:A:h}/.."
 # RUSTFLAGS splits on spaces and this folder may contain one, so pass the encoded form.
 enc() { local a=("--remap-path-prefix=$PWD=keo-studio" "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo" "--remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=rustup" "$@"); export CARGO_ENCODED_RUSTFLAGS="${(pj:\x1f:)a}"; }
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-5} CI=true LC_ALL=en_US.UTF-8 # makensis crashes without a UTF-8 locale
+V=$(sed -n 's/.*"version": "\([0-9.]*\)", "identifier".*/\1/p' src-tauri/tauri.conf.json); mkdir -p releases
+signing() { local k="${KEO_UPDATE_KEY:-$HOME/.keo-studio-signing/update.key}"; [[ -f "$k" ]] || { echo "The update key is missing: $k"; exit 1 }; export TAURI_SIGNING_PRIVATE_KEY="$(<"$k")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${KEO_UPDATE_PASSWORD:-}"; }
 case "$1" in
   mac)
-    enc; npx --prefix ui tauri build --bundles app
-    V=$(sed -n 's/.*"version": "\([0-9.]*\)", "identifier".*/\1/p' src-tauri/tauri.conf.json); mkdir -p releases
-    python3 packaging/mac/make_dmg.py "target/release/bundle/macos/KEO Studio.app" "releases/KEO Studio $V (Mac, Apple silicon).dmg" ;;
+    enc; signing; npx --prefix ui tauri build --bundles app
+    U="releases/KEO-Studio-$V-Mac-update.tar.gz"; cp "target/release/bundle/macos/KEO Studio.app.tar.gz" "$U"; cp "target/release/bundle/macos/KEO Studio.app.tar.gz.sig" "$U.sig"
+    python3 packaging/mac/make_dmg.py "target/release/bundle/macos/KEO Studio.app" "releases/KEO-Studio-$V-Mac.dmg" ;;
   windows)
     T=x86_64_pc_windows_gnullvm P=x86_64-w64-mingw32
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=$P-clang CC_$T=$P-clang CXX_$T=$P-clang++ AR_$T=$P-ar
     # Every 64-bit PC able to run Windows 10 or 11 today has these instructions.
     enc -Ctarget-feature=+crt-static -Ctarget-cpu=x86-64-v2
-    npx --prefix ui tauri build --target x86_64-pc-windows-gnullvm --bundles nsis ;;
-  *) echo "usage: scripts/release.sh mac | windows"; exit 1 ;;
+    signing; npx --prefix ui tauri build --target x86_64-pc-windows-gnullvm --bundles nsis
+    X="target/x86_64-pc-windows-gnullvm/release/bundle/nsis/KEO Studio_${V}_x64-setup.exe"; cp "$X" "releases/KEO-Studio-$V-Windows-Setup.exe"; cp "$X.sig" "releases/KEO-Studio-$V-Windows-Setup.exe.sig" ;;
+  publish)
+    python3 scripts/manifest.py
+    [[ -z "$(git status --porcelain)" ]] || { echo "Commit the changes first"; exit 1 }
+    cd releases; awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' ../CHANGELOG.md > notes.tmp
+    # A draft first, so nobody is offered an update whose files are still uploading.
+    gh release create "v$V" --draft --target "$(git rev-parse HEAD)" --title "KEO Studio $V" --notes-file notes.tmp "KEO-Studio-$V-Mac.dmg" "KEO-Studio-$V-Mac-update.tar.gz" "KEO-Studio-$V-Windows-Setup.exe" latest.json
+    gh release edit "v$V" --draft=false --latest; rm -f notes.tmp ;;
+  *) echo "usage: scripts/release.sh mac | windows | publish"; exit 1 ;;
 esac

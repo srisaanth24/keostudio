@@ -1,3 +1,4 @@
+import { checkUpdates, UpdateCard } from "./update";
 import { CropModal } from "./Crop";
 import { HelpModal } from "./Help";
 import { RecordDialog } from "./Record";
@@ -57,7 +58,8 @@ export function Modals() {
     case "settings": return <Modal title="Settings" wide><SettingsPages /></Modal>;
     case "crop": return <CropModal key={m.clip} id={m.clip} />;
     case "help": return <HelpModal page={m.page} />;
-    case "about": return <Modal title="About KEO Studio" foot={<Btn kind="main" onClick={shut}>Close</Btn>}><div className="about"><img src="./logo.png" alt="" /><div><b>KEO Studio {gpu?.version}</b><p>Create beyond the timeline.</p><p className="mute">{gpu?.gpu}</p><p className="mute">Video decoding and encoding by FFmpeg, used under the LGPL. {inApp && <button className="link" onClick={() => openLink("https://ffmpeg.org/legal.html")}>License</button>}</p></div></div></Modal>;
+    case "update": return <UpdateCard shut={shut} />;
+    case "about": return <Modal title="About KEO Studio" foot={<><Btn onClick={() => checkUpdates()}>Check for updates</Btn><span className="grow" /><Btn kind="main" onClick={shut}>Close</Btn></>}><div className="about"><img src="./logo.png" alt="" /><div><b>KEO Studio {gpu?.version}</b><p>Create beyond the timeline.</p><p className="mute">{gpu?.gpu}</p><p className="mute">Video decoding and encoding by FFmpeg, used under the LGPL. {inApp && <button className="link" onClick={() => openLink("https://ffmpeg.org/legal.html")}>License</button>}</p></div></div></Modal>;
     default: return null;
   }
 }

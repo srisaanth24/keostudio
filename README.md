@@ -10,6 +10,11 @@ Editing, templates and the AI tools work offline on your own computer. An AI app
 Download an installer from the Releases page. The Mac version is for Apple silicon, macOS 12 or later. The Windows version is for 64-bit Windows 10 and 11.
 The apps are not signed by a paid developer account, so the first start needs a confirmation: on a Mac, open System Settings > Privacy & Security and choose Open Anyway; on Windows, choose More info > Run anyway.
 
+## Updates
+
+KEO Studio looks for a newer version on this Releases page when it opens (Settings > General turns that off) and shows an Update button. Nothing is downloaded until you choose it, and a download that is not signed with the project's own key is refused.
+Versions before 0.6.0 cannot update themselves: install 0.6.0 once by hand.
+
 ## AI on your computer
 
 Background removal and blur, motion tracking, face hiding, follow a person, auto captions, silence removal, auto colour and reframing run locally. Nothing is uploaded.

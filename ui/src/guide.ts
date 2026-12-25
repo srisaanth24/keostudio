@@ -58,6 +58,7 @@ const TOPICS: Topic[] = [
   { name: "Slow playback", words: "slow lag stutter performance smooth proxy hang fast", what: "Ways to make playback lighter.", steps: ["Choose Half or Quarter quality above the player.", "Make proxies in Media. Exports still use the originals.", "In Settings, set previews to move only when you point at them."], show: () => { tab("media")(); go("proxies"); } },
   { name: "Undo a mistake", words: "undo mistake back redo wrong", what: "Every edit can be undone.", steps: ["Press ⌘Z. ⇧⌘Z brings it back.", "Older saves are under the project name, Version history."], at: tool("undo") },
   { name: "Missing files", words: "missing offline relink lost moved", what: "A file was moved or renamed outside KEO Studio.", steps: ["Open Media storage and choose Relink."], show: () => { tab("media")(); go("storage"); } },
+  { name: "Updates", words: "update new version upgrade latest github", what: "Gets the newest KEO Studio from GitHub. You choose when to download and install it.", at: '[title="Settings"]', show: () => openSettings("general") },
   { name: "Settings", words: "settings preferences colour theme keyboard api key provider", what: "Everything about the app. It has its own search box.", at: '[title="Settings"]', show: () => openSettings() },
   { name: "Keyboard shortcuts", words: "keyboard shortcut keys hotkey", what: "A list of every key.", show: () => put({ modal: { kind: "keys" } }) },
 ];

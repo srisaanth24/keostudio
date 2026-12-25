@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! The desktop window. All work happens in `keo-studio-engine`; this file passes requests to it off the main thread.
+mod update;
 use serde_json::Value;
 use std::{path::Path, process::Command, sync::Mutex};
 use tauri::{ipc::Response, menu::{Menu, MenuItem, PredefinedMenuItem, Submenu}, AppHandle, Emitter, RunEvent, WindowEvent};
@@ -29,7 +30,7 @@ fn open_media(path: String) -> Result<(), String> {
     c.arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 /// Pages the interface may open in the browser.
-const SITES: [&str; 3] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/"];
+const SITES: [&str; 4] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/", "https://github.com/srisaanth24/KEO-EDIT-/"];
 #[tauri::command]
 fn link(url: String) -> Result<(), String> {
     if !SITES.iter().any(|s| url.starts_with(s)) || url.contains(['"', ' ', '&', '|', '^']) { return Err("That link is not allowed".into()); }
@@ -55,6 +56,7 @@ fn privacy(what: String) -> Result<(), String> {
 
 /// The user has answered the question whether to save, so nothing may ask again.
 static LEAVING: AtomicBool = AtomicBool::new(false);
+fn leaving(on: bool) { LEAVING.store(on, SeqCst); }
 static APP: OnceLock<AppHandle> = OnceLock::new();
 /// True when closing now would lose work.
 fn busy() -> bool { !LEAVING.load(SeqCst) && keo_studio_engine::dispatch("busy", Value::Null).is_ok_and(|b| b["dirty"] == true || b["exporting"] == true || b["recording"] == true) }
@@ -129,8 +131,10 @@ fn main() {
     let first = std::env::args().skip(1).find(|a| a.ends_with(".keo") || a.ends_with(".keoz"));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Updates::default())
         .manage(Pending(Mutex::new(first)))
-        .invoke_handler(tauri::generate_handler![call, blob, reveal, open_media, link, quit, pending, minimize, privacy])
+        .invoke_handler(tauri::generate_handler![call, blob, reveal, open_media, link, quit, pending, minimize, privacy, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .setup(|app| { if cfg!(target_os = "macos") { let m = menu(app.handle())?; app.set_menu(m)?; } guard(app); Ok(()) })
         .on_menu_event(|app, e| if e.id() == "quit" { if busy() { ask(app); } else { LEAVING.store(true, SeqCst); app.exit(0); } } else { let _ = app.emit("keo-menu", e.id().0.clone()); })
         .on_window_event(|w, e| if let WindowEvent::CloseRequested { api, .. } = e { if busy() { api.prevent_close(); ask(w.app_handle()); } })
