@@ -8,7 +8,7 @@ import { clock, nice, type Media } from "../types";
 import { Btn, cx, Empty, Icon, Num, Pic, Row, Search, Section, Select, Slider, Tabs, Text, Toggle } from "../ui";
 
 const JSONF = [{ name: "KEO template", extensions: ["json"] }];
-const pic = (t: any) => (t.previews?.length ? <Pic cmd="template_file" args={{ id: t.id }} version={t.version + t.previews[0]} /> : <Pic args={{ kind: "template", id: t.id }} version={t.version} />);
+const pic = (t: any) => (t.previews?.length ? <Pic cmd="template_file" args={{ id: t.id }} version={t.version + t.previews[0]} /> : <Pic strip="film" args={{ kind: "template", id: t.id }} version={t.version} />);
 export function Templates() {
   const open = useApp((s) => s.template), [list, setList] = useState<any[] | null>(null), [q, setQ] = useState(""), [cat, setCat] = useState("all"), cats = useApp((s) => s.lib!.template_categories), [edit, setEdit] = useState<any>(null);
   const load = () => call("templates").then(setList).catch(fail); useEffect(() => { load(); }, []);

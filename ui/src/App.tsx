@@ -128,6 +128,9 @@ export function App() {
     return () => { removeEventListener("keydown", keys); removeEventListener("pointerup", rest); removeEventListener("keo-ask-path", ask); removeEventListener("contextmenu", ctx); off.forEach((f) => f()); };
   }, []);
   useEffect(() => paint(s.settings.accent), [s.settings.accent]);
+  // Slower computers only play the preview you point at, and nothing competes with the video while it plays.
+  const mode = s.settings.previews ?? "auto", light = useApp((s) => s.status?.level === "light"); useEffect(() => { document.body.dataset.previews = mode === "auto" && light ? "hover" : mode; }, [mode, light]);
+  useEffect(() => usePlay.subscribe((p) => document.body.classList.toggle("playing", p.playing)), []);
   useEffect(() => { if (inApp) getCurrentWebview().setZoom(s.settings.scale ?? 1).catch(() => {}); else document.documentElement.style.zoom = String(s.settings.scale ?? 1); }, [s.settings.scale]);
   useEffect(() => { if (inApp) getCurrentWindow().setTitle(s.st?.open ? `${s.st.project.name}${s.st.dirty ? " (edited)" : ""}` : "KEO Studio").catch(() => {}); }, [s.st?.open && s.st.project.name, s.st?.dirty]);
   const resize = (e: React.PointerEvent, move: (x: number, y: number) => void, done?: () => void) => { e.preventDefault(); const m = (q: PointerEvent) => move(q.clientX, q.clientY), u = () => { removeEventListener("pointermove", m); removeEventListener("pointerup", u); done?.(); }; addEventListener("pointermove", m); addEventListener("pointerup", u); };

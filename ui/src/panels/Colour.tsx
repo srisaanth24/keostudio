@@ -1,18 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { pickFiles } from "../api";
-import { edit, live, settle, task, useApp, useClip } from "../hooks";
+import { edit, length, live, project, put, settle, task, toast, useApp, useClip } from "../hooks";
 import { onPixels, pixels } from "../Preview";
 import type { Clip, Grade } from "../types";
-import { Btn, cx, dragless, Empty, Pic, Prop, Row, Section, Slider, Tabs } from "../ui";
+import { Btn, cx, dragless, Pic, Prop, Row, Section, Slider, Tabs } from "../ui";
 
 const send = (c: Clip, g: Partial<Grade> | object, done: boolean, l = "Change colour") => live(c.id + "g" + Object.keys(g)[0], [{ operation: "set_grade", clip_id: c.id, grade: g }], l).then(() => { if (done) settle(); });
-function Wheel({ c, k, label }: { c: Clip; k: "lift" | "gamma" | "gain"; label: string }) {
-  const el = useRef<HTMLDivElement>(null), [d, setD] = useState<number[] | null>(null), v = d ?? c.grade[k];
-  // Three colour offsets that sum to zero, shown as a point on the wheel.
-  const pos = (v: number[]) => { const x = v[0] - (v[1] + v[2]) / 2, y = ((v[2] - v[1]) * Math.sqrt(3)) / 2; return [(x * 2) / 3 / 0.5, (y * 2) / 3 / 0.5]; }, [x, y] = pos(v);
-  const from = (x: number, y: number) => { const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } const s = 0.5; return [x * s, (-x / 2 - (y * Math.sqrt(3)) / 2) * s, (-x / 2 + (y * Math.sqrt(3)) / 2) * s].map((a) => Math.round(a * 1000) / 1000); };
-  const down = (e: React.PointerEvent) => { const b = el.current!.getBoundingClientRect(), t = e.currentTarget as HTMLElement; t.setPointerCapture(e.pointerId); let last = v; const go = (q: { clientX: number; clientY: number }) => { last = [...from((q.clientX - b.left) / b.width * 2 - 1, -((q.clientY - b.top) / b.height * 2 - 1)), v[3]]; setD(last); send(c, { [k]: last }, false); }; go(e); const m = (q: PointerEvent) => go(q), u = () => { t.removeEventListener("pointermove", m); t.removeEventListener("pointerup", u); send(c, { [k]: last }, true); setTimeout(() => setD(null), 150); }; t.addEventListener("pointermove", m); t.addEventListener("pointerup", u); };
-  return <div className="wheel"><span>{label}</span><div ref={el} onPointerDown={down} onDoubleClick={() => send(c, { [k]: [0, 0, 0, c.grade[k][3]] }, true)} role="img" aria-label={`${label} colour wheel`}><b style={{ left: `${50 + x * 50}%`, top: `${50 - y * 50}%` }} /></div><Slider label={`${label} level`} value={v[3] * 100} min={-100} max={100} num={false} onChange={(m, done) => send(c, { [k]: [...c.grade[k].slice(0, 3), m / 100] }, done)} /><small>{[0, 1, 2, 3].map((i) => (v[i] * 100).toFixed(0)).join("  ")}</small></div>;
+type Tone = "lift" | "gamma" | "gain";
+const TONES: [Tone, string][] = [["lift", "Shadows"], ["gamma", "Midtones"], ["gain", "Highlights"]];
+// Three colour offsets that sum to zero, shown as a point on the wheel: red points right, green and blue a third of a turn away.
+const spot = (v: number[]) => { const x = v[0] - (v[1] + v[2]) / 2, y = ((v[2] - v[1]) * Math.sqrt(3)) / 2; return [(x * 4) / 3, (y * 4) / 3]; };
+const push = (x: number, y: number) => { const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } return [x / 2, (-x / 2 - (y * Math.sqrt(3)) / 2) / 2, (-x / 2 + (y * Math.sqrt(3)) / 2) / 2].map((a) => Math.round(a * 1000) / 1000); };
+const NAMES = ["Red", "Orange", "Yellow", "Lime", "Green", "Mint", "Cyan", "Sky blue", "Blue", "Violet", "Magenta", "Pink"];
+const hueOf = (x: number, y: number) => ((Math.atan2(-y, x) * 180) / Math.PI + 360) % 360;
+/** The round colour picker. Drag anywhere on it; arrow keys move it a little. */
+function Disc({ v, label, onChange, off }: { v: number[]; label: string; onChange: (v: number[], done: boolean) => void; off?: boolean }) {
+  const el = useRef<HTMLDivElement>(null), [d, setD] = useState<number[] | null>(null), now = d ?? v, [x, y] = spot(now), n = Math.min(1, Math.hypot(x, y));
+  const down = (e: React.PointerEvent) => { if (e.button || off) return; const b = el.current!.getBoundingClientRect(), t = el.current!; t.setPointerCapture(e.pointerId); let last = now; const go = (q: { clientX: number; clientY: number }) => { let a = (q.clientX - b.left) / b.width * 2 - 1, c = -((q.clientY - b.top) / b.height * 2 - 1); if (Math.hypot(a, c) < 0.05) a = c = 0; last = [...push(a, c), v[3]]; setD(last); onChange(last, false); }; go(e); const m = (q: PointerEvent) => go(q), u = () => { t.removeEventListener("pointermove", m); t.removeEventListener("pointerup", u); t.removeEventListener("pointercancel", u); onChange(last, true); setTimeout(() => setD(null), 150); }; t.addEventListener("pointermove", m); t.addEventListener("pointerup", u); t.addEventListener("pointercancel", u); };
+  const key = (e: React.KeyboardEvent) => { const k = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[e.key]; if (!k || off) return; e.preventDefault(); e.stopPropagation(); const s = e.shiftKey ? 0.1 : 0.02; onChange([...push(x + k[0] * s, y + k[1] * s), v[3]], true); };
+  return <div ref={el} className={cx("disc", off && "off")} role="slider" tabIndex={off ? -1 : 0} aria-disabled={off} aria-label={`${label} colour wheel`} aria-valuenow={Math.round(n * 100)} aria-valuemin={0} aria-valuemax={100} aria-valuetext={n < 0.01 ? "No tint" : `${NAMES[Math.round(hueOf(x, y) / 30) % 12]}, ${Math.round(n * 100)}%`} onPointerDown={down} onKeyDown={key} onDoubleClick={() => !off && onChange([0, 0, 0, v[3]], true)}><b style={{ left: `${50 + x * 50}%`, top: `${50 - y * 50}%`, background: n < 0.01 ? "#fff" : `hsl(${hueOf(x, y)} 100% ${100 - n * 50}%)` }} /></div>;
+}
+function Wheel({ c, k, label }: { c: Clip; k: Tone; label: string }) {
+  const v = c.grade[k]; return <div className="wheel"><span>{label}</span><Disc v={v} label={label} onChange={(x, d) => send(c, { [k]: x }, d)} /><Slider label={`${label} brightness`} value={v[3] * 100} min={-100} max={100} num={false} onChange={(m, done) => send(c, { [k]: [...v.slice(0, 3), m / 100] }, done)} /></div>;
+}
+const NONE = [0, 0, 0, 0];
+/** The big wheel at the top of Colour: pick a part of the picture, then drag towards a colour. */
+function BigWheel({ c }: { c?: Clip }) {
+  const [k, setK] = useState<Tone>("gamma"), v = c?.grade[k] ?? NONE, [x, y] = spot(v), n = Math.min(1, Math.hypot(x, y)), hue = useRef(30), label = TONES.find((t) => t[0] === k)![1]; if (n > 0.01) hue.current = hueOf(x, y);
+  const set = (x: number[], done: boolean) => c && send(c, { [k]: x }, done, `Change ${label.toLowerCase()} colour`), any = !!c && TONES.some(([t]) => c.grade[t].some((q) => q));
+  return <div className="bigwheel"><div className="tones" role="tablist">{TONES.map(([t, l]) => { const q = c?.grade[t] ?? NONE, [a, b] = spot(q), m = Math.min(1, Math.hypot(a, b)); return <button key={t} role="tab" aria-selected={t === k} className={cx(t === k && "on")} onClick={() => setK(t)}><i style={{ background: m < 0.01 ? "var(--line2)" : `hsl(${hueOf(a, b)} 90% ${88 - m * 33}%)` }} />{l}</button>; })}</div>
+    <Disc v={v} label={label} onChange={set} off={!c} /><p className="mute">{!c ? "Select a clip to colour it" : n < 0.01 ? `Drag towards a colour to tint the ${label.toLowerCase()}` : `${NAMES[Math.round(hueOf(x, y) / 30) % 12]} ${label.toLowerCase()}`}</p>
+    {c && <><Row label="Tint strength"><Slider label="Tint strength" value={n * 100} min={0} max={100} unit="%" onChange={(s, d) => { const a = (-hue.current * Math.PI) / 180; set([...push((Math.cos(a) * s) / 100, (Math.sin(a) * s) / 100), v[3]], d); }} /></Row><Row label="Brightness"><Slider label={`${label} brightness`} value={v[3] * 100} min={-100} max={100} onChange={(m, d) => set([...v.slice(0, 3), m / 100], d)} /></Row>
+      <div className="chips"><Btn kind="quiet" disabled={!v.some((q) => q)} onClick={() => set(NONE, true)}>Reset {label.toLowerCase()}</Btn><Btn kind="quiet" disabled={!any} onClick={() => send(c, { lift: NONE, gamma: NONE, gain: NONE }, true, "Reset colour wheels")}>Reset all three</Btn></div></>}</div>;
 }
 const CH = { curve_master: ["Master", "#dfe5ea"], curve_r: ["Red", "#ff5f5f"], curve_g: ["Green", "#4fd68b"], curve_b: ["Blue", "#5b9dff"] } as const;
 /** Same smooth curve the renderer draws (monotone cubic). */
@@ -61,9 +80,12 @@ function Scopes() {
   }, [kind]);
   return <div className="scopes"><Tabs tabs={[["histogram", "Histogram"], ["waveform", "Waveform"], ["parade", "Parade"], ["vectorscope", "Vector"]]} value={kind} onChange={set} /><canvas ref={el} width={280} height={150} aria-label={`${kind} of the preview`} role="img" /></div>;
 }
+/** One adjustment layer over everything, ready to colour. */
+const gradeAll = async () => { const n = length(project()!); if (!n) return toast("Add a clip to the timeline first"); const v = await edit([{ operation: "add_adjustment", start: 0, duration: n }], "Colour the whole edit"); if (v?.created) put({ sel: v.created.slice(-1), right: "props", clipTab: "colour" }); };
 export function ColourPanel() {
   const f = useClip(), lib = useApp((s) => s.lib)!, sel = useApp((s) => s.sel), ok = f && f.track.kind === "video", cur = f?.clip.grade.lut;
-  return <><header className="ph"><h2>Colour</h2><Btn disabled={!ok} onClick={() => task("auto_color", { clips: sel })}>Auto colour</Btn></header><Scopes /><h3 className="sub">Looks</h3>
-    {!ok && <Empty title="Select a clip to grade">For the whole edit, add an adjustment layer from the timeline's Add menu and grade that.</Empty>}
-    <div className="grid">{lib.looks.map((l) => <div key={l.id} className={cx("tile", cur === "builtin:" + l.id && "on")}><button className="hit" disabled={!ok} aria-label={`Apply ${l.name}`} onPointerDown={dragless} onClick={() => edit(sel.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: cur === "builtin:" + l.id ? null : "builtin:" + l.id, lut_intensity: 1 } })), l.name)}><Pic args={{ kind: "look", id: l.id }} /></button><span>{l.name}</span></div>)}</div></>;
+  return <><header className="ph"><h2>Colour</h2><Btn disabled={!ok} onClick={() => task("auto_color", { clips: sel })}>Auto colour</Btn></header>
+    <div className="scrolly"><BigWheel c={ok ? f.clip : undefined} />
+    {!ok && <div className="chips mid"><Btn onClick={gradeAll}>Colour the whole edit</Btn></div>}<h3 className="sub">Looks</h3>
+    <div className="grid">{lib.looks.map((l) => <div key={l.id} className={cx("tile", cur === "builtin:" + l.id && "on")}><button className="hit" disabled={!ok} aria-label={`Apply ${l.name}`} onPointerDown={dragless} onClick={() => edit(sel.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: cur === "builtin:" + l.id ? null : "builtin:" + l.id, lut_intensity: 1 } })), l.name)}><Pic strip="wipe" args={{ kind: "look", id: l.id }} /></button><span>{l.name}</span></div>)}</div><Section title="Scopes" open={false}><p className="mute">Measurements of the picture in the player, for checking brightness and colour.</p><Scopes /></Section></div></>;
 }

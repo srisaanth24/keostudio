@@ -213,7 +213,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "status" => {
             let (playing, frame, quality, loop_range, volume) = { let w = view().want.lock(); (w.play.is_some(), w.play.as_ref().map(|p| p.position() as i64).unwrap_or(w.frame), w.quality, w.loop_range, w.volume) };
             let (rev, dirty) = e.open.lock().as_ref().map(|o| (o.revision(), o.saved != o.revision())).unwrap_or((0, false));
-            json!({"revision": rev, "dirty": dirty, "playing": playing, "frame": frame, "quality": quality, "loop": loop_range, "volume": volume, "recording": record::status(), "tasks": tasks::list(), "exports": keo_export::queue().list(), "problems": *view().problems.lock(), "error": *view().error.lock(), "sound_busy": keo_audio::pcm::store().busy(), "demo": *e.demo.lock(), "source": media::source::status(), "media_rev": media::rev(), "imports": media::import::status(), "audition": e.audition.lock().is_some()})
+            json!({"revision": rev, "dirty": dirty, "playing": playing, "frame": frame, "quality": quality, "loop": loop_range, "volume": volume, "recording": record::status(), "tasks": tasks::list(), "exports": keo_export::queue().list(), "problems": *view().problems.lock(), "error": *view().error.lock(), "sound_busy": keo_audio::pcm::store().busy(), "demo": *e.demo.lock(), "source": media::source::status(), "media_rev": media::rev(), "imports": media::import::status(), "audition": e.audition.lock().is_some(), "show": mcp::control::for_window().0, "changes": mcp::control::for_window().1, "level": keo_core::machine::name()})
         }
         "about" => json!({"version": env!("CARGO_PKG_VERSION"), "gpu": keo_render::gpu::gpu().map(|g| g.name.clone()).unwrap_or_else(|e| e.to_string()), "projects": projects_dir(), "data": keo_core::data_dir(), "level": keo_core::machine::name(), "memory_gb": keo_core::machine::memory_gb().round(), "cores": keo_core::machine::cores()}),
         "library" => library::all(),
@@ -502,7 +502,9 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
             json!({"message": "Font added. It appears after KEO Studio is reopened."})
         }
         "mcp_status" => mcp::status(),
+        "window" => { mcp::control::window(a); Value::Null }
         "settings" => settings::all(),
+        "settings_reset" => { settings::reset()?; view().with(|w| { w.proxies = settings::get("proxies") == json!(true); w.quality = settings::get("quality").as_u64().unwrap_or(0) as u32; }); settings::all() }
         "set" => { settings::set(s("key")?, a["value"].clone())?; if a["key"] == "proxies" { view().with(|w| w.proxies = a["value"] == json!(true)); } if a["key"] == "mcp" { mcp::apply(); } settings::all() }
         "cache" => json!({"bytes": size(&keo_core::cache_dir("."), 0)}),
         "cache_clear" => { media::storage::clear("all")?; e.everywhere(&|p| { keo_project::refresh(p); }); media::changed(); Value::Null }
@@ -542,7 +544,7 @@ fn bytes(e: &'static Engine, cmd: &str, a: &Value) -> Result<Vec<u8>> {
     let media = || -> Result<MediaAsset> { let p = e.with(|o| Ok(o.shown()))?; p.media(text(a, "media")?).cloned().ok_or_else(|| KeoError::NotFound("media".into())) };
     Ok(match cmd {
         "frame" => view().picture(a["after"].as_u64().unwrap_or(0) as u32, Duration::from_millis(a["wait"].as_u64().unwrap_or(120).min(1000))),
-        "picture" => library::picture(text(a, "kind")?, text(a, "id")?)?,
+        "picture" => library::picture(text(a, "kind")?, text(a, "id")?, a["moving"] == json!(true))?,
         "thumb" => { let m = media()?; library::media_thumb(&m, a["seconds"].as_f64().or(m.poster).unwrap_or(0.0))? }
         "compare" => { let m = media()?; let t = a["seconds"].as_f64().unwrap_or(0.0); let mut s = library::source(&m); if a["proxy"] == json!(true) { s.path = m.proxy.clone().ok_or_else(|| KeoError::NotFound("proxy".into()))?; s.seq = None; } std::fs::read(keo_media::thumbs::thumb_at(&s, t, 960)?)? }
         "strip" => std::fs::read(keo_media::thumbs::strip(&library::source(&media()?))?.path)?,

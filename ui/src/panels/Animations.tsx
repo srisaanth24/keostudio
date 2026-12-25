@@ -54,6 +54,6 @@ export function Animations({ c }: { c: Clip }) {
     {on && <div className="pad"><AnimationCard c={c} slot={slot} /></div>}
     <Search value={q} onChange={setQ} placeholder="Search animations" /><Tabs pills tabs={[["all", "All"], ...cats.map((x) => [x, x] as [string, string])]} value={group} onChange={setCat} />
     <div className="grid anims">{!q && group === "all" && <div className={cx("tile", !on && "on")}><button className="hit nil" aria-label="No animation" aria-pressed={!on} disabled={!on} onClick={() => apply(null, slot)}>None</button><span>None</span></div>}
-      {list.map((a) => <div key={a.id} className={cx("tile strip", slot, on?.kind === a.id && "on")} title={a.name}><button className="hit" aria-label={a.name} aria-pressed={on?.kind === a.id} onClick={() => apply(a, slot)}><Pic args={{ kind: "animation", id: `${slot}:${a.id}` }} /></button><span>{a.name}</span></div>)}</div>
+      {list.map((a) => <div key={a.id} className={cx("tile", on?.kind === a.id && "on")} title={a.name}><button className="hit" aria-label={a.name} aria-pressed={on?.kind === a.id} onClick={() => apply(a, slot)}><Pic strip={slot} args={{ kind: "animation", id: `${slot}:${a.id}` }} /></button><span>{a.name}</span></div>)}</div>
     {!list.length && <Empty title="Nothing found">Try another word or group. <Btn onClick={() => { setQ(""); setCat("all"); }}>Show all</Btn></Empty>}</>;
 }

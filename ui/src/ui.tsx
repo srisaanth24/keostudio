@@ -13,7 +13,7 @@ export function Section({ title, children, open = true, right }: { title: string
   const [o, set] = useState(open);
   return <section className="sect"><header><button type="button" aria-expanded={o} onClick={() => set(!o)}>{o ? <ChevronDown size={13} /> : <ChevronRight size={13} />}{title}</button>{right}</header>{o && <div className="body">{children}</div>}</section>;
 }
-export function Row({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) { return <div className="row" title={hint}><span>{label}</span><div>{children}</div></div>; }
+export function Row({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) { return <div className="row" title={hint}><span>{label}{hint && <small>{hint}</small>}</span><div>{children}</div></div>; }
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) { return <button type="button" role="switch" aria-checked={on} aria-label={label} className={cx("toggle", on && "on")} onClick={() => onChange(!on)}><i /></button>; }
 export function Select({ value, options, onChange, label }: { value: string; options: [string, string][]; onChange: (v: string) => void; label: string }) { return <div className="select"><select value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>{!options.some((o) => o[0] === value) && <option value={value}>{value || "Choose"}</option>}{options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><ChevronDown size={12} /></div>; }
 export function Num({ value, onChange, step = 1, min = -1e9, max = 1e9, digits = 0, unit = "", label, width }: { value: number; onChange: (v: number, done: boolean) => void; step?: number; min?: number; max?: number; digits?: number; unit?: string; label: string; width?: number }) {
@@ -65,16 +65,23 @@ export function Text({ value, onCommit, label, area, placeholder, type = "text",
   const p = { value: t, "aria-label": label, placeholder, className: "text", spellCheck: false, onChange: (e: any) => { set(e.target.value); onLive?.(e.target.value); }, onBlur: () => t !== value && onCommit(t) };
   return area ? <textarea rows={3} {...p} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") e.currentTarget.blur(); }} /> : <input type={type} {...p} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} />;
 }
-export function Pic({ cmd = "picture", args, version, alt = "", fallback }: { cmd?: string; args: object; version?: string; alt?: string; fallback?: ReactNode }) {
-  const [u, set] = useState<string | null>(null), [bad, fail] = useState(false), k = cmd + JSON.stringify(args) + (version ?? "");
+/** How a moving preview is played: what kind of thing it shows decides its speed and the frame it rests on. */
+export type Strip = "fx" | "wipe" | "cut" | "in" | "out" | "combo" | "text" | "film";
+/** A picture from the engine. With `strip` it is 16 frames side by side, played by style.css, and only kept while it is on screen. */
+export function Pic({ cmd = "picture", args, version, alt = "", fallback, strip }: { cmd?: string; args: object; version?: string; alt?: string; fallback?: ReactNode; strip?: Strip }) {
+  const off = useApp((s) => s.settings.previews === "off"), clip = strip === "in" || strip === "out" || strip === "combo", film = strip && (clip || !off), a = film && !clip ? { ...args, moving: true } : args;
+  const [u, set] = useState<string | null>(null), [bad, fail] = useState(false), k = cmd + JSON.stringify(a) + (version ?? "");
   const el = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    let live = true; set(null); fail(false);
-    const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); image(cmd, args, version).then((u) => live && set(u)).catch(() => live && fail(true)); } }, { rootMargin: "120px" });
+    let live = true, near = false; set(null); fail(false);
+    const o = new IntersectionObserver((e) => {
+      near = e[e.length - 1].isIntersecting;
+      if (near) { if (!film) o.disconnect(); image(cmd, a, version).then((u) => live && (near || !film) && set(u)).catch(() => live && fail(true)); } else if (film) set(null);
+    }, { rootMargin: "120px" });
     o.observe(el.current!);
     return () => { live = false; o.disconnect(); };
   }, [k]);
-  return <span ref={el} className="pic">{u ? <img src={u} alt={alt} draggable={false} /> : bad ? fallback : <i className="load" />}</span>;
+  return <span ref={el} className={cx("pic", film && `strip ${strip}`)}>{u ? <img src={u} alt={alt} draggable={false} /> : bad ? fallback : <i className="load" />}</span>;
 }
 export function Modal({ title, children, wide, onClose, foot }: { title: string; children: ReactNode; wide?: boolean; onClose?: () => void; foot?: ReactNode }) {
   const close = onClose ?? (() => put({ modal: null })), el = useRef<HTMLDivElement>(null);

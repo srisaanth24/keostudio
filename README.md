@@ -1,9 +1,9 @@
 # KEO Studio
 
 *Create beyond the timeline.* A desktop video editor with a Rust engine, a Tauri 2 window and a React interface.
-Editing, templates and the AI tools work offline on your own computer. An AI app such as Claude can edit the open project through KEO MCP.
+Editing, templates and the AI tools work offline on your own computer. An AI app such as Claude can use the whole app through KEO MCP.
 
-![Installer](packaging/mac/background.svg)
+![Installer](packaging/mac/background.png)
 
 ## Install
 
@@ -18,9 +18,10 @@ Background removal and blur, motion tracking, face hiding, follow a person, auto
 
 - Cut blocks between clips: click one to choose a transition, right-click to use it on every cut
 - Layers, split-screen layouts, blend modes and ten ready-made masks
-- Effects on one clip or on the whole picture, filters, transitions, and in, out and combo animations
+- 147 effects, 66 filters, 99 transitions and 112 animations, each with a moving preview of what it does
+- Effects on one clip or on the whole picture, and colour wheels for shadows, midtones and highlights
 - Titles, automatic captions and a caption list, all under Text
-- A dark grey workspace; the accent colour in Settings changes only buttons and choices
+- A dark grey workspace; the button colour in Settings changes only buttons and choices
 
 ## KEO MCP
 
@@ -30,7 +31,8 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change can be undone.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 81 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops
 

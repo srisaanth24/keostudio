@@ -7,7 +7,7 @@ fn defaults() -> Value {
     let mut d = first();
     d.as_object_mut().unwrap().extend(json!({
     // Workspace
-    "accent": "#2f7cf6", "guides": "none", "safe_area": false, "motion_path": true, "power": "auto",
+    "accent": "#2f7cf6", "guides": "none", "safe_area": false, "motion_path": true, "power": "auto", "previews": "auto",
     // AI apps on this computer
     "mcp": false, "mcp_frames": false }).as_object().unwrap().clone());
     d
@@ -29,6 +29,9 @@ pub fn set(k: &str, v: Value) -> Result<()> {
     apply();
     Ok(())
 }
+/// Things the user made or allowed, which "original settings" leaves alone.
+const KEPT: &[&str] = &["favorites", "presets", "looks", "onboarded", "record", "mcp", "mcp_frames", "timeline_height", "volume", "provider"];
+pub fn reset() -> Result<()> { for (k, v) in defaults().as_object().unwrap() { if !KEPT.contains(&k.as_str()) { put(k, v.clone())?; } } apply(); Ok(()) }
 /// Hand the settings that other parts keep a copy of to them.
 pub fn apply() {
     let dir = |k: &str| get(k).as_str().filter(|s| !s.is_empty()).map(Into::into);

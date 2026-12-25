@@ -161,3 +161,20 @@ fn captions_and_subtitles() {
     let t = q.seq().tracks.iter().find(|t| t.name == "Captions").unwrap();
     assert_eq!(tools::read_srt(&tools::write_srt(&q, &t.id).unwrap()), r);
 }
+
+/// Every cover in the panels is the real effect at work, 16 frames side by side.
+#[test]
+fn every_library_entry_has_a_moving_preview() {
+    setup();
+    let l = ok("library", json!({}));
+    let mut todo: Vec<(&str, String)> = vec![];
+    for (kind, list) in [("effect", "effects"), ("transition", "transitions"), ("look", "looks"), ("text", "texts")] { for x in l[list].as_array().unwrap() { todo.push((kind, x["id"].as_str().unwrap().into())); } }
+    for x in l["animations"].as_array().unwrap() { let id = x["id"].as_str().unwrap(); if x["combo"] == true { todo.push(("animation", format!("combo:{id}"))); } else { todo.push(("animation", format!("in:{id}"))); todo.push(("animation", format!("out:{id}"))); } }
+    assert!(todo.len() > 450);
+    let mut seen = std::collections::HashSet::new();
+    for (kind, id) in todo {
+        let b = blob("picture", json!({"kind": kind, "id": id, "moving": true})).unwrap_or_else(|e| panic!("{kind} {id}: {e}"));
+        assert!(b.len() > 4000 && b[..2] == [0xff, 0xd8], "{kind} {id} is empty");
+        assert!(seen.insert(b) || kind == "text" || id.ends_with("person_tools"), "{kind} {id} looks the same as another one");
+    }
+}

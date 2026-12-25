@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 mod library;
+mod extra;
 mod more;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,7 +63,7 @@ fn yes() -> bool { true }
 
 fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<EffectDef>>>> = OnceLock::new();
-    R.get_or_init(|| RwLock::new(library::all().into_iter().chain(more::effects()).chain(more::filters()).map(Arc::new).collect()))
+    R.get_or_init(|| RwLock::new(library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(more::filters()).chain(extra::filters()).map(Arc::new).collect()))
 }
 pub fn all() -> Vec<Arc<EffectDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<EffectDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

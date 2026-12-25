@@ -121,6 +121,10 @@ impl Gpu {
     pub fn pipeline(&self, body: &str, entry: &str, fmt: wgpu::TextureFormat) -> Result<Arc<wgpu::RenderPipeline>> {
         let key = (keo_core::hash64(body) ^ keo_core::hash64(entry), fmt);
         if let Some(p) = self.pipes.lock().get(&key) { return Ok(p.clone()); }
+        // Error scopes belong to the whole device, so two threads compiling at once would get each other's errors.
+        static ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+        let _one = ONE.lock();
+        if let Some(p) = self.pipes.lock().get(&key) { return Ok(p.clone()); }
         let code = format!("{}\n{body}\n@fragment fn fs(v: V) -> @location(0) vec4f {{ return {entry}; }}", include_str!("prelude.wgsl"));
         self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let m = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(code.into()) });

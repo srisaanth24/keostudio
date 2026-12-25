@@ -28,6 +28,7 @@ fn clip(p: &Project, c: &Clip, full: bool) -> Value {
         if !c.grade.is_neutral() { if let (Value::Object(g), Value::Object(n)) = (json!(c.grade), json!(Grade::default())) { put("grade", Value::Object(g.into_iter().filter(|(k, v)| n.get(k) != Some(v)).collect())); } }
         if c.audio.muted { put("muted", json!(true)); }
         if c.audio.volume_db.animated() || c.audio.volume_db.value != 0.0 { put("volume_db", param(&c.audio.volume_db)); }
+        if !c.tracking.is_empty() { put("tracking", c.tracking.iter().map(|t| json!({"id": t.id, "mode": t.mode})).collect()); }
         if !c.masks.is_empty() { put("masks", c.masks.iter().map(|m| json!({"id": m.id, "shape": m.shape})).collect()); }
     }
     Value::Object(m)
@@ -49,7 +50,7 @@ pub fn timeline(p: &Project, range: Option<(i64, i64)>) -> Value {
         v
     }).collect();
     let mut v = json!({"sequence": s.name, "width": p.settings.width, "height": p.settings.height, "fps": p.settings.fps.fps(), "duration": s.duration(), "tracks": tracks, "markers": s.markers.iter().map(|m| json!({"id": m.id, "frame": m.frame, "name": m.name})).collect::<Vec<_>>()});
-    if !full { v["note"] = json!("Outline only. Use get_timeline with from and to for details."); }
+    if !full { v["note"] = json!("Outline only. Read a part of it with from and to for details."); }
     v
 }
 pub fn media(p: &Project) -> Value {

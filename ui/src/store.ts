@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { blob, call } from "./api";
-import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, State, Status, Track, Transition, Viewed } from "./types";
+import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, Show, State, Status, Track, Transition, Viewed } from "./types";
 import { loadIndex, mediaDone, MEDIA_TASKS, showNew } from "./modules/media/store";
 import { fps } from "./types";
 
@@ -22,7 +22,7 @@ type App = {
 };
 export type MenuItem = null | { label: string; key?: string; run?: () => void; off?: boolean; on?: boolean; items?: MenuItem[] };
 export const useApp = create<App>((set) => ({
-  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "look", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip",
+  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip",
   set,
 }));
 export const app = () => useApp.getState();
@@ -94,6 +94,8 @@ export async function poll() {
     if (asked > sourceAt && JSON.stringify(s.source) !== JSON.stringify(app().source)) put({ source: s.source });
     loadIndex(`${s.media_rev}:${s.revision}`);
     if (app().st?.open !== undefined && s.revision !== app().st!.revision) accept(await call<State>("state"));
+    if (s.show && s.show.n !== shown) { const old = first; shown = s.show.n; if (!old) show(s.show); }
+    if (s.changes !== changes) { changes = s.changes; if (!first) { await refreshSettings(); refreshLibrary(); } }
     for (const t of s.tasks) if (t.state !== "running" && !seen.has(t.id)) { seen.add(t.id); if (first) continue; await finished(t); }
     for (const j of s.exports) { const k = j.id + j.state; if (["done", "failed"].includes(j.state) && !seen.has(k)) { seen.add(k); if (!first) j.state === "done" ? toast(`${j.name} is ready`, "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(j.options.path)) }) : toast(`Export failed: ${j.error}`, "error"); } }
     first = false;
@@ -102,6 +104,26 @@ export async function poll() {
   } catch { timer = window.setTimeout(poll, 1500); }
 }
 let first = true;
+let shown = 0, changes = 0;
+/** Does what an AI app connected through KEO MCP asked for. */
+function show(v: Show) {
+  if (v.home) return put({ sel: [], template: null, full: false, modal: null });
+  const p: Partial<App> = {};
+  if (v.panel) Object.assign(p, { tab: v.panel === "mcp" ? "ai" : v.panel, leftOpen: true, template: null });
+  if (v.clip_ids) { p.sel = v.clip_ids; if (v.clip_ids.length) Object.assign(p, { right: "props", rightOpen: true }); }
+  if (v.media_ids) { p.media = v.media_ids; if (v.media_ids.length) p.focus = "media"; }
+  if (v.dialog || v.settings_page) p.modal = v.dialog === "none" ? null : { kind: v.dialog ?? "settings" };
+  if (v.settings_page) p.settingsPage = v.settings_page;
+  put(p);
+  if (v.fit_timeline) setTimeout(() => dispatchEvent(new Event("keo-fit")), 60);
+}
+/** Tells the engine what is open and selected, so an AI app knows what "this clip" is. */
+let told = "", telling = 0;
+if (typeof document !== "undefined") useApp.subscribe((s) => {
+  const v = { panel: s.tab === "ai" ? "mcp" : s.tab, clips: s.sel, media: s.media, dialog: s.modal?.kind ?? null }, k = JSON.stringify(v);
+  if (!s.ready || k === told) return;
+  told = k; clearTimeout(telling); telling = window.setTimeout(() => call("window", v).catch(() => {}), 150);
+});
 /** When the player last changed file, so an older answer cannot undo it. */
 let sourceAt = 0;
 export const setSource = (source: Viewed | null) => { sourceAt = performance.now(); put({ source }); };
