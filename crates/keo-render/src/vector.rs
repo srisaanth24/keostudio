@@ -47,9 +47,31 @@ fn attrs(t: &TextProps, extra_tracking: f64) -> String {
     format!(r#"font-family="{}, {}" font-size="{}" font-weight="{}" font-style="{}" text-decoration="{}" letter-spacing="{:.2}" text-anchor="{}" xml:space="preserve""#, esc(&t.font), fallback(&t.font), t.size, t.weight, if t.italic { "italic" } else { "normal" }, if t.underline { "underline" } else { "none" }, t.tracking + extra_tracking,
         match t.align { TextAlign::Left => "start", TextAlign::Center => "middle", TextAlign::Right => "end" })
 }
+/// Scripts whose letters join or move around each other when they are shaped.
+fn joins(c: char) -> bool { matches!(c as u32, 0x0900..=0x0EFF | 0x0F00..=0x109F | 0x1780..=0x17FF | 0xA8E0..=0xA8FF) }
+/// The text library shapes a line by the first script it finds, so Tamil after an English word would come out as loose letters.
+/// Invisible isolate marks give each such part its own turn.
+fn shaped(s: &str) -> String {
+    let mixed = s.chars().any(joins) && s.chars().any(|c| c.is_alphabetic() && !joins(c)) && !s.contains('\u{2066}');
+    // Two of these scripts in one line need the same care.
+    let block = |c: char| (c as u32) >> 7;
+    let several = s.chars().filter(|c| joins(*c)).map(block).collect::<std::collections::HashSet<_>>().len() > 1 && !s.contains('\u{2066}');
+    if !mixed && !several { return s.into(); }
+    let v: Vec<char> = s.chars().collect();
+    let (mut out, mut i) = (String::with_capacity(s.len() + 12), 0);
+    while i < v.len() {
+        if !joins(v[i]) { out.push(v[i]); i += 1; continue; }
+        // The part runs to the last letter of the same script; spaces, digits and joiners inside belong to it.
+        let (b, mut end, mut j) = (block(v[i]), i + 1, i + 1);
+        while j < v.len() && (if joins(v[j]) { block(v[j]) == b || !v[j].is_alphabetic() } else { !v[j].is_alphabetic() }) { if joins(v[j]) || matches!(v[j], '\u{200c}' | '\u{200d}') { end = j + 1; } j += 1; }
+        out.push('\u{2066}'); out.extend(&v[i..end]); out.push('\u{2069}');
+        i = end;
+    }
+    out
+}
 fn extent(t: &TextProps, s: &str) -> f64 {
     if s.trim().is_empty() { return 0.0; }
-    tree(&format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="2000"><text x="4000" y="1000" {}>{}</text></svg>"#, attrs(&TextProps { align: TextAlign::Center, ..t.clone() }, 0.0), esc(s))).ok().map(|t| t.root().abs_bounding_box().width() as f64).unwrap_or(0.0)
+    tree(&format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="2000"><text x="4000" y="1000" {}>{}</text></svg>"#, attrs(&TextProps { align: TextAlign::Center, ..t.clone() }, 0.0), esc(&shaped(s)))).ok().map(|t| t.root().abs_bounding_box().width() as f64).unwrap_or(0.0)
 }
 fn lines(t: &TextProps) -> Vec<String> {
     let s = if t.uppercase { t.content.to_uppercase() } else { t.content.clone() };
@@ -63,6 +85,8 @@ fn lines(t: &TextProps) -> Vec<String> {
     }
     out
 }
+/// How many lines a text takes once it is wrapped.
+pub fn rows(t: &TextProps) -> usize { lines(t).len() }
 fn smooth(x: f64) -> f64 { let x = x.clamp(0.0, 1.0); 1.0 - (1.0 - x).powi(3) }
 
 /// SVG for a text layer at clip frame `f`, plus how the layer as a whole moves.
@@ -73,7 +97,7 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
     let n = t.animation_frames.max(1) as f64;
     let mut m = TextMotion { opacity: 1.0, dx: 0.0, dy: 0.0, scale: 1.0, blur: 0.0 };
     let mut track = 0.0;
-    let ls = lines(t);
+    let ls: Vec<String> = lines(t).iter().map(|l| shaped(l)).collect();
     let total: usize = ls.iter().map(|l| l.chars().count()).sum();
     let words: usize = ls.iter().map(|l| l.split(' ').filter(|w| !w.is_empty()).count()).sum();
     // Per-letter opacity and vertical offset.
@@ -218,4 +242,25 @@ pub fn shape_svg(s: &ShapeProps, w: u32, h: u32, f: f64) -> Result<String> {
     };
     if s.draw_on > 0 && f < s.draw_on as f64 { let l = path_len(&build(None)).max(1.0) * 1.02; return Ok(build(Some((smooth((f + 1.0) / s.draw_on as f64) * l, l)))); }
     Ok(build(None))
+}
+#[cfg(test)]
+mod shaping {
+    use super::*;
+    #[test]
+    fn joined_scripts_get_their_own_turn() {
+        assert_eq!(shaped("Hello"), "Hello");
+        assert_eq!(shaped("வணக்கம் நண்பா"), "வணக்கம் நண்பா");
+        assert_eq!(shaped("KEO से नमस्ते!"), "KEO \u{2066}से नमस्ते\u{2069}!");
+        assert_eq!(shaped("நான் YouTube பார்க்கிறேன்"), "\u{2066}நான்\u{2069} YouTube \u{2066}பார்க்கிறேன்\u{2069}");
+        assert_eq!(shaped(&shaped("KEO से")), shaped("KEO से"));
+    }
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_word_is_as_wide_beside_english_as_alone() {
+        for (font, w) in [("Tamil Sangam MN", "விலிருந்து"), ("Kohinoor Devanagari", "नमस्ते")] {
+            let t = TextProps { font: font.into(), ..Default::default() };
+            let (alone, both, english) = (extent(&t, w), extent(&t, &format!("A{w}A")), extent(&t, "A"));
+            assert!((both - alone - english * 2.0).abs() < t.size * 0.35, "{font}: {alone} {both} {english}");
+        }
+    }
 }

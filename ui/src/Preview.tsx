@@ -1,14 +1,18 @@
 import { ChevronFirst, ChevronLast, Maximize2, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeX, X, Camera } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { blob, call, pickSave, reveal } from "./api";
-import { act, allClips, app, edit, fail, findClip, length, live, mediaOf, now, play, project, put, seek, seekPending, settle, task, toast, useApp, usePlay, useProject } from "./hooks";
+import { act, allClips, app, beside, edit, fail, findClip, length, live, mediaOf, now, play, project, put, release, seek, seekPending, settle, task, toast, useApp, usePlay, useProject } from "./hooks";
 import { at, timecode, type Clip, type Media, type Project } from "./types";
-import { ASPECTS, aspectOf, mates, pathKeys, setAspect } from "./actions";
+import { SafeSelect, useZone, ZoneLines } from "./Safe";
+import { ASPECTS, aspectOf, pathKeys, setAspect, thin } from "./actions";
 import { cx, Icon, Select, Slider } from "./ui";
 import { SourceControls, SourceHead, SourceOverlay, useSource, type Look } from "./modules/media/components/MediaPreview";
 import { openSource } from "./modules/media/services";
+import { useWs } from "./workspace";
 
 export let pixels: ImageData | null = null;
+/** The last picture of the file in the media monitor. */
+export let sourcePixels: ImageData | null = null;
 const watchers = new Set<() => void>();
 export const onPixels = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
 let canvas: HTMLCanvasElement | null = null, started = false;
@@ -28,7 +32,7 @@ export async function frames() {
       const playing = d.getUint32(4, true) === 1, w = d.getUint32(8, true), h = d.getUint32(12, true), pos = d.getInt32(16, true);
       const fresh = began > touched && !seekPending();
       usePlay.setState({ peaks: [d.getFloat32(24, true), d.getFloat32(28, true)], ms: d.getFloat32(32, true), serial: after, ...(fresh ? { playing, [d.getFloat32(36, true) > 0.5 ? "at" : "frame"]: pos } : {}) });
-      if (w) { pixels = new ImageData(new Uint8ClampedArray(b, 40, w * h * 4), w, h); paint(); watchers.forEach((f) => f()); }
+      if (w) { const px = new ImageData(new Uint8ClampedArray(b, 40, w * h * 4), w, h); if (d.getFloat32(36, true) > 0.5 && beside()) sourcePixels = px; else { pixels = px; paint(); } watchers.forEach((f) => f()); }
       if (!playing && !w) await new Promise((r) => setTimeout(r, 15));
     } catch { await new Promise((r) => setTimeout(r, 600)); }
   }
@@ -60,9 +64,9 @@ function toSource(p: Project, c: Clip, m: Media, x: number, y: number): [number,
 
 function Overlay({ k }: { k: number }) {
   const p = useProject()!, sel = useApp((s) => s.sel), overlay = useApp((s) => s.overlay), draft = useApp((s) => s.st?.draft);
-  const frame = usePlay((s) => s.frame), playing = usePlay((s) => s.playing);
+  const frame = usePlay((s) => (s.playing && !beside() ? -1 : s.frame)), file = useApp((s) => !!s.source), playing = usePlay((s) => s.playing) && !file; // Nothing to hold while it plays, so nothing is drawn again either.
   const [box, setBox] = useState<null | { x: number; y: number; w: number; h: number }>(null);
-  const [line, setLine] = useState<[number, number][] | null>(null), showPath = useApp((s) => s.settings.motion_path !== false);
+  const [hold, setHold] = useState<{ f: number; x: number; y: number } | null>(null), showPath = useApp((s) => s.settings.motion_path !== false);
   const [ghost, setGhost] = useState<null | { x: number; y: number; s: number; r: number }>(null);
   const el = useRef<HTMLDivElement>(null);
   const { width: W, height: H } = p.settings;
@@ -84,17 +88,13 @@ function Overlay({ k }: { k: number }) {
       <p className="hint">{overlay.how === "point" ? "Click a spot with clear contrast" : overlay.how === "face" ? "Drag a box around the face" : "Drag a box around what to follow"}<button onClick={() => put({ overlay: null })}>Cancel</button></p></div>;
   }
   if (overlay?.mode === "path" && c) {
-    const draw = (e: React.PointerEvent) => { const pts: [number, number][] = [[...pt(e)] as [number, number]], t = el.current!, id = e.pointerId; t.setPointerCapture(id); setLine([...pts]);
-      const move = (q: PointerEvent) => { const v = [...pt(q)] as [number, number], l = pts[pts.length - 1]; if (Math.hypot(v[0] - l[0], v[1] - l[1]) * k > 7) { pts.push(v); setLine([...pts]); } };
-      const up = () => { t.removeEventListener("pointermove", move); t.removeEventListener("pointerup", up); setLine(null); if (pts.length < 3) return void toast("Drag to draw the path"); put({ overlay: null }); const n = Math.min(24, Math.max(3, Math.min(pts.length, Math.floor(c.duration / 3)))); pathKeys(c, Array.from({ length: n }, (_, i) => pts[Math.round((i / (n - 1)) * (pts.length - 1))]), "linear", "Draw motion path"); };
-      t.addEventListener("pointermove", move); t.addEventListener("pointerup", up); };
-    return <div ref={el} className="overlay aim" onPointerDown={draw}>{line && <svg className="mpath"><polyline points={line.map(([x, y]) => `${(x + W / 2) * k},${(y + H / 2) * k}`).join(" ")} /></svg>}<p className="hint">Draw where the clip should go<button onClick={() => put({ overlay: null })}>Cancel</button></p></div>;
+    return <Pen c={c} k={k} W={W} H={H} />;
   }
   const pick = (e: React.PointerEvent) => {
     if (e.button || playing) return;
     const [x, y] = pt(e), fr = now();
     const hit = [...p.sequences.find((s) => s.id === p.active_sequence)!.tracks].reverse().filter((t) => t.kind === "video" && !t.hidden && !t.locked).flatMap((t) => t.clips.filter((c) => fr >= c.start && fr < c.start + c.duration && c.source.type !== "adjustment")).find((c) => { const [w, h] = base(p, c, mediaOf(p, c)), t = c.transform, l = local(c), r = (-at(t.rotation, l) * Math.PI) / 180, dx = x - at(t.x, l), dy = y - at(t.y, l), s = at(t.scale, l); return Math.abs(dx * Math.cos(r) - dy * Math.sin(r)) <= (w * s * at(t.scale_x, l)) / 2 && Math.abs(dx * Math.sin(r) + dy * Math.cos(r)) <= (h * s * at(t.scale_y, l)) / 2; });
-    put({ sel: hit ? mates([hit.id]) : [] });
+    put({ sel: hit ? [hit.id] : [] });
     if (hit && !draft) grab(e, hit);
   };
   const send = (c: Clip, props: Record<string, number>, name: string) => { const f = local(c); live(`${c.id}:move:${f}`, Object.entries(props).map(([k, v]) => ({ operation: "set_property", clip_id: c.id, property: "transform." + k, value: v, frame: (c.transform as any)[k].keyframes?.length ? f : undefined })), name); };
@@ -124,16 +124,45 @@ function Overlay({ k }: { k: number }) {
   let pathEl = null;
   const kx = c?.transform.x.keyframes ?? [], ky = c?.transform.y.keyframes ?? [];
   if (visual && c && showPath && !playing && !draft && !mask && kx.length + ky.length > 1) {
-    const at2 = (f: number) => [(at(c.transform.x, f) + W / 2) * k, (at(c.transform.y, f) + H / 2) * k], fr = [...new Set([...kx, ...ky].map((q) => q.frame))].sort((a, b) => a - b), n = Math.min(160, Math.max(2, c.duration));
-    const dot = (f: number) => (e: React.PointerEvent) => { const [a, b] = pt(e), x0 = at(c.transform.x, f), y0 = at(c.transform.y, f); let moved = false; drag(e, (q) => { const [x, y] = pt(q); if (!moved && Math.hypot(x - a, y - b) * k < 3) return; moved = true; live(`${c.id}:path:${f}`, [["x", x0 + x - a], ["y", y0 + y - b]].map(([p, v]) => ({ operation: "set_property", clip_id: c.id, property: "transform." + p, value: Math.round(v as number), frame: f })), "Move path point"); }, () => { if (moved) settle(); else { touch(); seek(c.start + f); } }); };
+    // The point under the hand is drawn from here at once; the picture follows as fast as it can.
+    const moved = (q: any, v: number) => (hold ? { ...q, keyframes: [...(q.keyframes ?? []).filter((x: any) => x.frame !== hold.f), { easing: "linear", ...(q.keyframes ?? []).find((x: any) => x.frame === hold.f), frame: hold.f, value: v }].sort((a: any, b: any) => a.frame - b.frame) } : q), px = moved(c.transform.x, hold?.x ?? 0), py = moved(c.transform.y, hold?.y ?? 0);
+    const at2 = (f: number) => [(at(px, f) + W / 2) * k, (at(py, f) + H / 2) * k], fr = [...new Set([...kx, ...ky].map((q) => q.frame))].sort((a, b) => a - b), n = Math.min(160, Math.max(2, c.duration));
+    const dot = (f: number) => (e: React.PointerEvent) => { const [a, b] = pt(e), x0 = at(c.transform.x, f), y0 = at(c.transform.y, f); let on = false; drag(e, (q) => { const [x, y] = pt(q); if (!on && Math.hypot(x - a, y - b) * k < 3) return; on = true; const v = { f, x: Math.round(x0 + x - a), y: Math.round(y0 + y - b) }; setHold(v); live(`${c.id}:path:${f}`, [["x", v.x], ["y", v.y]].map(([p, v]) => ({ operation: "set_property", clip_id: c.id, property: "transform." + p, value: v, frame: f })), "Move path point"); }, () => { setTimeout(() => setHold(null), 120); if (on) settle(); else { touch(); seek(c.start + f); } }); };
     pathEl = <><svg className="mpath" aria-hidden><polyline points={Array.from({ length: n + 1 }, (_, i) => at2((i / n) * (c.duration - 1)).join(",")).join(" ")} /></svg>{fr.map((f) => { const [x, y] = at2(f); return <b key={f} className={cx("pdot", f === frame - c.start && "on")} style={{ left: x, top: y }} title="Drag to move this point. Click to go to it." onPointerDown={dot(f)} />; })}</>;
   }
   return <div ref={el} className="overlay" onPointerDown={pick}>{frameEl}{maskEl}{pathEl}</div>;
 }
+/** The pen for motion paths. The line is drawn straight into the page, without waiting for anything else, so it keeps up with the hand.
+ *  One stroke draws freely; single clicks place points, and a double click or Enter ends the path. */
+function Pen({ c, k, W, H }: { c: Clip; k: number; W: number; H: number }) {
+  const el = useRef<HTMLDivElement>(null), line = useRef<SVGPathElement>(null), tip = useRef<SVGCircleElement>(null), pts = useRef<[number, number][]>([]), next = useRef<[number, number] | null>(null), due = useRef(0), [n, setN] = useState(0);
+  const pt = (e: { clientX: number; clientY: number }): [number, number] => { const b = el.current!.getBoundingClientRect(); return [(e.clientX - b.left) / k - W / 2, (e.clientY - b.top) / k - H / 2]; };
+  const show = () => { due.current = 0; const l = next.current ? [...pts.current, next.current] : pts.current, s = l.map(([x, y]) => [(x + W / 2) * k, (y + H / 2) * k]); if (!s.length) return line.current?.setAttribute("d", "");
+    // Through the middle of each pair of points, which rounds off the small steps of a hand.
+    let d = `M${s[0][0].toFixed(1)} ${s[0][1].toFixed(1)}`; for (let i = 1; i < s.length - 1; i++) d += `Q${s[i][0].toFixed(1)} ${s[i][1].toFixed(1)} ${((s[i][0] + s[i + 1][0]) / 2).toFixed(1)} ${((s[i][1] + s[i + 1][1]) / 2).toFixed(1)}`; const z = s[s.length - 1]; if (s.length > 1) d += `L${z[0].toFixed(1)} ${z[1].toFixed(1)}`;
+    line.current?.setAttribute("d", d); tip.current?.setAttribute("cx", String(z[0])); tip.current?.setAttribute("cy", String(z[1])); };
+  const soon = () => { if (!due.current) due.current = requestAnimationFrame(show); };
+  const done = (free: boolean) => {
+    const p = pts.current; pts.current = []; next.current = null; if (p.length < 2) { setN(0); soon(); return void toast("Draw a line, or click two or more points"); }
+    put({ overlay: null }); if (!free) return void pathKeys(c, p, "round", "Draw motion path");
+    // Rounded a little, then only as many points as the shape needs.
+    let q = p; for (let r = 0; r < 2; r++) q = q.map((v, i) => (i && i < q.length - 1 ? [(q[i - 1][0] + v[0] * 2 + q[i + 1][0]) / 4, (q[i - 1][1] + v[1] * 2 + q[i + 1][1]) / 4] : v)) as [number, number][];
+    let off = 5 / k, l = thin(q, off); const most = Math.max(3, Math.min(24, Math.floor(c.duration / 4))); while (l.length > most) { off *= 1.35; l = thin(q, off); } if (l.length === 2) l = [l[0], q[Math.floor(q.length / 2)], l[1]]; pathKeys(c, l, "round", "Draw motion path");
+  };
+  const down = (e: React.PointerEvent) => {
+    if (e.button) return; e.preventDefault(); const t = el.current!; t.setPointerCapture(e.pointerId); const a = pt(e), had = pts.current.length; let free = false; next.current = null; pts.current.push(a); soon();
+    const move = (q: PointerEvent) => { if (had) return; for (const m of q.getCoalescedEvents?.().length ? q.getCoalescedEvents() : [q]) { const v = pt(m), l = pts.current[pts.current.length - 1]; if (Math.hypot(v[0] - l[0], v[1] - l[1]) * k > (free ? 2 : 5)) { free = true; pts.current.push(v); } } soon(); };
+    const up = () => { t.removeEventListener("pointermove", move); t.removeEventListener("pointerup", up); t.removeEventListener("pointercancel", up); if (free) done(true); else setN(pts.current.length); };
+    t.addEventListener("pointermove", move); t.addEventListener("pointerup", up); t.addEventListener("pointercancel", up);
+  };
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === "Enter" && pts.current.length > 1) { e.preventDefault(); e.stopPropagation(); done(false); } if (e.key === "Backspace" && pts.current.length) { e.preventDefault(); e.stopPropagation(); pts.current.pop(); setN(pts.current.length); soon(); } }; addEventListener("keydown", f, true); return () => { removeEventListener("keydown", f, true); cancelAnimationFrame(due.current); }; });
+  return <div ref={el} className="overlay aim" onPointerDown={down} onPointerMove={(e) => { if (n && !e.buttons) { next.current = pt(e); soon(); } }} onDoubleClick={() => { pts.current.pop(); done(false); }}><svg className="mpath pen"><path ref={line} /><circle ref={tip} r={4} cx={-20} cy={-20} />{pts.current.slice(0, n).map(([x, y], i) => <rect key={i} x={(x + W / 2) * k - 3.5} y={(y + H / 2) * k - 3.5} width={7} height={7} />)}</svg>
+    <p className="hint" onPointerDown={(e) => e.stopPropagation()}>{n ? `${n} ${n === 1 ? "point" : "points"}. Double-click or press Enter to finish` : "Draw in one stroke, or click point by point"}{n > 1 && <button onClick={() => done(false)}>Finish</button>}<button onClick={() => put({ overlay: null })}>Cancel</button></p></div>;
+}
 /** Lines that help with framing. They are never part of the video. */
 function Guides() {
-  const g = useApp((s) => s.settings.guides), safe = useApp((s) => s.settings.safe_area);
-  return <>{g && g !== "none" && <svg className="gl" aria-hidden preserveAspectRatio="none" viewBox="0 0 100 100"><path d={g === "thirds" ? "M33.33 0V100M66.67 0V100M0 33.33H100M0 66.67H100" : g === "centre" ? "M50 0V100M0 50H100" : Array.from({ length: 11 }, (_, i) => `M${(i + 1) * 8.333} 0V100M0 ${(i + 1) * 8.333}H100`).join("")} /></svg>}{safe && <><i className="safe" /><i className="safe title" /></>}</>;
+  const g = useApp((s) => s.settings.guides), { w, h, on, zone } = useZone();
+  return <>{g && g !== "none" && <svg className="gl" aria-hidden preserveAspectRatio="none" viewBox="0 0 100 100"><path d={g === "thirds" ? "M33.33 0V100M66.67 0V100M0 33.33H100M0 66.67H100" : g === "centre" ? "M50 0V100M0 50H100" : Array.from({ length: 11 }, (_, i) => `M${(i + 1) * 8.333} 0V100M0 ${(i + 1) * 8.333}H100`).join("")} /></svg>}{on && <ZoneLines w={w} h={h} zone={zone} />}</>;
 }
 function Clock({ p }: { p: Project }) { const f = usePlay((s) => s.frame); return <span className="clock"><b>{timecode(f, p.settings.fps)}</b> / {timecode(length(p), p.settings.fps)}</span>; }
 function Scrub({ p }: { p: Project }) {
@@ -148,20 +177,20 @@ export async function saveFrame() { const p = project(); if (!p) return; const f
 export function Preview() {
   const p = useProject()!, holder = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState([0, 0]);
-  const playing = usePlay((s) => s.playing), status = useApp((s) => s.status), full = useApp((s) => s.full), settings = useApp((s) => s.settings), draft = useApp((s) => s.st?.draft), range = useApp((s) => s.range);
-  const src = useSource(), last = useApp((s) => s.media[0]), [look, setLook] = useState<Look>({ zoom: 0, guides: [], compare: false });
+  const viewing = useSource(), aside = useWs().monitor !== "off", src = aside ? null : viewing, playing = usePlay((s) => s.playing) && !(aside && viewing), status = useApp((s) => s.status), full = useApp((s) => s.full), settings = useApp((s) => s.settings), draft = useApp((s) => s.st?.draft), range = useApp((s) => s.range);
+  const last = useApp((s) => s.media[0]), [look, setLook] = useState<Look>({ zoom: 0, guides: [], compare: false });
   const empty = length(p) === 0 && !status?.demo && !src;
   const { width: W, height: H } = src ? (src.m.width ? src.m : { width: 1280, height: 720 }) : p.settings;
   useEffect(() => { canvas = cv.current; paint(); frames(); const o = new ResizeObserver(([e]) => setBox([e.contentRect.width, e.contentRect.height])); o.observe(holder.current!); return () => { o.disconnect(); canvas = null; }; }, []);
   const [dw, dh] = status?.demo && pixels && !src ? [pixels.width, pixels.height] : [W, H];
   const k = Math.max(0.01, src && look.zoom ? look.zoom / devicePixelRatio : Math.min(box[0] / dw, box[1] / dh));
   const vol = settings.volume ?? 1, loop = !!status?.loop;
-  return <section className={cx("preview", full && "full")} aria-label="Preview">
-    {src ? <SourceHead {...src} look={look} set={(l) => setLook({ ...look, ...l })} /> : <header>{last && !status?.demo ? <span className="ab"><button className="on">Timeline</button><button onClick={() => openSource(last)}>Media</button></span> : <strong>{status?.demo ? "Template preview" : "Player"}</strong>}
+  return <section className={cx("preview", full && "full")} aria-label="Preview" data-help="player" onPointerDownCapture={() => { if (aside && viewing) release(); }}>
+    {src ? <SourceHead {...src} look={look} set={(l) => setLook({ ...look, ...l })} /> : <header>{last && !aside && !status?.demo ? <span className="ab"><button className="on">Timeline</button><button onClick={() => openSource(last)}>Media</button></span> : <strong>{status?.demo ? "Template preview" : "Timeline"}</strong>}
       <Select label="Preview quality" value={String(status?.quality ?? 0)} options={[["0", "Auto quality"], [String(Math.max(W, H)), "Full quality"], [String(Math.round(Math.max(W, H) / 2)), "Half"], [String(Math.round(Math.max(W, H) / 4)), "Quarter"]]} onChange={(v) => call("quality", { value: +v }).then(() => put({ status: { ...app().status!, quality: +v } }))} />
       <span className="grow" />{draft && <span className="ab"><button className={cx(!draft.after && "on")} onClick={() => act("ai_view", { after: false })}>Before</button><button className={cx(draft.after && "on")} onClick={() => act("ai_view", { after: true })}>After</button></span>}
       {status?.demo && <Icon label="Close template preview" onClick={() => call("template_demo_end").then(() => act("state"))}><X size={14} /></Icon>}
-      <Icon label="Save this frame as a picture" onClick={saveFrame}><Camera size={14} /></Icon></header>}
+      {!status?.demo && <SafeSelect />}<Icon label="Save this frame as a picture" onClick={saveFrame}><Camera size={14} /></Icon></header>}
     <div className={cx("holder", !!src && look.zoom > 0 && "zoomed")} ref={holder}><div className="stage" style={{ width: dw * k, height: dh * k }}><canvas ref={cv} />
       {empty ? <div className="start"><p>Import footage or drag it onto the timeline to begin.</p></div> : src ? <SourceOverlay {...src} look={look} w={dw * k} h={dh * k} /> : !status?.demo && <><Guides /><Overlay k={k} /></>}{status?.error && <p className="hint bad">{status.error}</p>}</div></div>
     {src ? <SourceControls {...src} /> : <><Scrub p={p} />

@@ -371,12 +371,13 @@ pub fn add_captions(p: &Project, l: &[(f64, f64, String)], offset: i64, style: &
     let f = p.settings.fps;
     let k = p.settings.width.min(p.settings.height) as f64 / 1080.0;
     let mut end = 0;
+    let wrap = if style.wrap_width <= 0.0 && style.align == TextAlign::Center { 0.88 * p.settings.width as f64 / k } else { style.wrap_width };
     let c = l.iter().filter_map(|(a, b, s)| {
         let start = (offset + f.frame(*a)).max(end);
         let d = offset + f.frame(*b) - start;
         if d < 2 { return None; }
         end = start + d;
-        Some(EditCommand::AddText { start, duration: d, track_id: Some(t.clone()), text: TextProps { content: s.clone(), ..style.clone() }, x: 0.0, y: y * k })
+        Some(EditCommand::AddText { start, duration: d, track_id: Some(t.clone()), text: TextProps { content: s.clone(), wrap_width: wrap, ..style.clone() }, x: 0.0, y: y * k })
     }).collect();
     let n = run(&mut q, c)?.len();
     Ok((q, format!("Added {n} captions")))

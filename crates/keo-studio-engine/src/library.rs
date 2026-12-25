@@ -22,7 +22,7 @@ pub fn all() -> Value {
         "elements": vector::ELEMENTS, "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
         "fonts": vector::font_families(), "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),
         "texts": text_presets(), "scenes": demo::SCENES, "template_categories": keo_templates::CATEGORIES,
-        "person_tools": keo_motion_tracking::vision::available(), "local_captions": keo_local_ai::speech::available(),
+        "person_tools": keo_motion_tracking::vision::available(), "languages": crate::translate::languages(), "local_captions": keo_local_ai::speech::available(),
     })
 }
 /// The compact version for AI models.
@@ -58,25 +58,29 @@ fn cover_asset(name: &str) -> Result<MediaAsset> {
     if !f.exists() { let t = f.with_extension(keo_core::new_id("tmp")); std::fs::write(&t, bytes)?; std::fs::rename(t, &f)?; }
     keo_project::asset(&f.to_string_lossy())
 }
-/// Which picture an entry is shown on. Neighbours in a list get different ones, and some need a subject that suits them.
+/// Which picture an entry is shown on. A whole family shares one, so what differs between two pictures is the effect itself.
 fn cover(kind: &str, id: &str) -> &'static str {
-    const MIX: &[&str] = &["portrait", "lake", "street", "balloons", "sunset", "beach", "concert", "road", "food", "space", "portrait", "moon", "balloons", "sea", "lake", "dunes"];
-    let turn = |l: &[&'static str], n: usize| l[n % l.len()];
-    if kind == "look" { return turn(MIX, keo_render::lut::BUILTIN.iter().position(|x| x.0 == id).unwrap_or(0)); }
-    if kind == "animation" { let k = id.split(':').next_back().unwrap_or(id); return turn(MIX, keo_transitions::animation::all().iter().position(|a| a.id == k).unwrap_or(0) + 3); }
-    let all = keo_effects::all();
-    let Some(n) = all.iter().position(|e| e.id == id) else { return "sunset" };
-    match (id, all[n].category.as_str()) {
-        ("chroma_key", _) => "greenscreen",
-        ("luma_key" | "aurora" | "shooting_stars", _) => "moon",
-        ("sun_through" | "beat_bulge" | "zoom_echo" | "snow", _) => "portrait",
-        ("remove_background" | "background_blur" | "soft_skin", _) | (_, "Portrait") => "portrait",
-        (_, "Night") => turn(&["street", "city", "concert"], n),
-        (_, "Scenery") => turn(&["lake", "beach", "forest", "balloons", "dunes"], n),
-        (_, "Food") => "food",
-        (_, "Movie") => turn(&["road", "portrait", "street", "sunset", "city"], n),
-        ("sparkles" | "bokeh" | "disco" | "spotlight" | "lightning" | "fireflies" | "embers" | "starry_night" | "star_filter" | "party_strobe" | "strobe" | "lens_flare" | "god_rays" | "fireworks" | "laser_show" | "gold_dust" | "neon_frame" | "flash_beat", _) => turn(&["concert", "street", "moon", "portrait"], n),
-        _ => turn(MIX, n),
+    match kind {
+        "look" => "balloons",
+        "animation" => {
+            let k = id.split(':').next_back().unwrap_or(id);
+            match keo_transitions::animation::all().iter().find(|a| a.id == k).map(|a| a.category).unwrap_or_default() {
+                "Basic" => "sunset", "Zoom" => "road", "Bounce" => "balloons", "Spin" => "food", "Blur" => "portrait", "Vibration" => "concert", "Light" => "city",
+                "Glitch" => "street", "Reveal" => "lake", "3D" => "beach", "Beat" => "space", "Gentle" => "dunes", "Shake" => "forest", _ => "sea",
+            }
+        }
+        _ => {
+            let Some(e) = keo_effects::get(id) else { return "sunset" };
+            // These three need a background that they can take out.
+            match id { "chroma_key" => return "greenscreen", "luma_key" => return "moon", "remove_background" => return "portrait", _ => {} }
+            match (e.group.as_str(), e.category.as_str()) {
+                ("filter", "Everyday") => "lake", ("filter", "Portrait") => "portrait", ("filter", "Movie") => "road", ("filter", "Night") => "street", ("filter", "Scenery") => "beach",
+                ("filter", "Food") => "food", ("filter", "Retro") => "sunset", ("filter", "Black and White") => "forest", ("filter", _) => "balloons",
+                (_, "Shake") => "street", (_, "Motion Shake") => "road", (_, "Motion") => "moon", (_, "Zoom") => "balloons", (_, "Blur") => "portrait", (_, "Light") => "city",
+                (_, "Film") => "sunset", (_, "Retro") => "beach", (_, "Glitch") => "space", (_, "Stylize") => "food", (_, "Color") => "lake", (_, "Distortion") => "sea",
+                (_, "Split") => "dunes", (_, "Weather") => "forest", (_, "Overlay") => "portrait", _ => "sunset",
+            }
+        }
     }
 }
 /// One cover on the timeline for `frames`, with something behind it for effects that cut a hole.
@@ -178,7 +182,7 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         "text" => json!(text_presets().iter().find(|t| t.id == id)).to_string(),
         _ => String::new(),
     };
-    let out = cache_dir("library").join(format!("{:016x}.img", hash64(&format!("4|{kind}|{id}|{moving}|{def}"))));
+    let out = cache_dir("library").join(format!("{:016x}.img", hash64(&format!("5|{kind}|{id}|{moving}|{def}"))));
     if let Ok(b) = std::fs::read(&out) { return Ok(b); }
     let (w, h) = (320, 180);
     let img = match kind {
@@ -195,8 +199,10 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         }
         "scene" => { let (p, _) = demo_project(id)?; keo_render::jpeg(&still(&p, 0, w, h)?, w, h, 86)? }
         "transition" => {
-            const PAIRS: &[(&str, &str)] = &[("moon", "sunset"), ("lake", "street"), ("portrait", "beach"), ("space", "balloons"), ("food", "city"), ("road", "sea"), ("concert", "portrait"), ("forest", "dunes"), ("beach", "road"), ("street", "food"), ("balloons", "concert")];
-            let (from, to) = PAIRS[keo_transitions::all().iter().position(|t| t.id == id).unwrap_or(0) % PAIRS.len()];
+            let (from, to) = match keo_transitions::get(id).map(|t| t.category.clone()).unwrap_or_default().as_str() {
+                "Basic" => ("lake", "sunset"), "Slide" => ("beach", "road"), "Camera" => ("road", "city"), "Zoom" => ("balloons", "lake"), "Glitch" => ("street", "space"), "Light" => ("concert", "sunset"),
+                "Distort" => ("sea", "dunes"), "Shake" => ("street", "concert"), "3D" => ("food", "beach"), "Shapes" => ("portrait", "balloons"), _ => ("forest", "food"),
+            };
             let (p, _) = demo_project(from)?;
             let a = cover_asset(to)?;
             let m = a.id.clone();

@@ -10,6 +10,7 @@ import { importFiles } from "../modules/media/services";
 import { Mcp } from "./Mcp";
 import { ColourPanel } from "./Colour";
 import { Motion } from "./Motion";
+import { KeyPanel } from "./KeyPanel";
 import { Layers } from "./Layers";
 import { TextPanel } from "./Text";
 import { cutName } from "../Inspector";
@@ -78,7 +79,7 @@ export function Panel() {
     case "effects": return <Library kind="effect" title="Effects" items={fx(false)} top={<Target />} />;
     case "filters": return <Library key="filters" kind="effect" title="Filters" items={fx(true)} top={<Target />} />;
     case "transitions": return <Library kind="transition" title="Transitions" items={lib.transitions} top={<Where />} />;
-    case "text": return <TextPanel />; case "layers": return <Layers />;
+    case "text": return <TextPanel />; case "layers": return <Layers />; case "keyframes": return <KeyPanel />;
     case "elements": return <Library kind="element" title="Elements" items={lib.elements} />;
     case "audio": return <AudioPanel />; case "colour": return <ColourPanel />; case "motion": return <Motion />; case "ai": return <Mcp />;
   }

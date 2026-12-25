@@ -1,7 +1,7 @@
 import { openRecord } from "../../Record";
 // Everything the Media screens can do. The player, inspector, menus and keyboard all call the same functions.
 import { call, FILES, MEDIA, openMedia, pickFiles, pickFolder, reveal } from "../../api";
-import { act, openSettings, app, dragStart, edit, fail, now, play, poll, project, put, setSource, task, toast, usePlay, type MenuItem, type Placed } from "../../store";
+import { act, openSettings, app, dragStart, edit, fail, now, play, poll, project, put, seek, setSource, task, toast, usePlay, type MenuItem, type Placed } from "../../store";
 import type { Media, Subclip, Viewed } from "../../types";
 import { menu } from "../../ui";
 import { touch } from "../../Preview";
@@ -61,11 +61,11 @@ export async function toTimeline(items: Placed[], o: { insert?: boolean; what?: 
   const p = project(), gone = items.map((i) => p?.media.find((m) => m.id === i.media)).find((m) => m?.offline);
   if (gone) return toast(`${gone.name} is missing. Relink it first.`, "error");
   const start = o.start ?? now();
-  const v = await act("media_place", { items, start, insert: o.insert, what: o.what, follow: true });
+  const open = !!app().source || !!app().watch, v = await act("media_place", { items, start, insert: o.insert, what: o.what, follow: true });
   if (v?.created) {
     // From the player, the playhead moves past what was added, so the next one follows it.
-    if (app().source && v.next != null) usePlay.setState({ frame: v.next });
-    put({ sel: v.created, focus: app().source ? "media" : "clip" }); toast(items.length === 1 ? "Added to the timeline" : `Added ${items.length} clips to the timeline`, "good", { label: "Show", run: () => closeSource() }); }
+    if (open && v.next != null) { if (app().source) usePlay.setState({ frame: v.next }); else seek(v.next); }
+    put({ sel: v.created, focus: open ? "media" : "clip" }); toast(items.length === 1 ? "Added to the timeline" : `Added ${items.length} clips to the timeline`, "good", { label: "Show", run: () => closeSource() }); }
 }
 /** A file as it is marked: In to Out when set, otherwise all of it. */
 export const placed = (m: Media, whole = false): Placed => ({ media: m.id, range: whole ? null : m.marks });

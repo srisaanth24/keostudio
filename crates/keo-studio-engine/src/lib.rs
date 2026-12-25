@@ -1,5 +1,6 @@
 //! KEO Studio's engine: one open project, its history, preview and background work.
 //! The desktop shell calls [`dispatch`] and [`blob`]; it holds no editing logic itself.
+#![recursion_limit = "256"]
 mod assistant;
 /// Whether a path is an existing media file, for the window to hand to another app.
 pub fn is_media(path: &str) -> bool { let p = std::path::Path::new(path); p.is_absolute() && p.is_file() && keo_media::probe::supported(path) }
@@ -10,6 +11,7 @@ mod record;
 mod settings;
 mod tasks;
 pub mod tools;
+pub mod translate;
 mod view;
 
 use keo_core::{invalid, new_id, projects_dir, KeoError, Rational, Result};
@@ -55,11 +57,14 @@ fn ids(a: &Value, k: &str) -> Vec<String> { serde_json::from_value(a[k].clone())
 fn generated(name: &str, ext: &str) -> Result<PathBuf> { made("Generated Media", name, ext) }
 /// A free file name in one of KEO Studio's own folders.
 fn made(folder: &str, name: &str, ext: &str) -> Result<PathBuf> {
-    let d = projects_dir().join(folder);
+    let own = if folder == "Exports" { settings::get("export_folder").as_str().filter(|s| !s.is_empty()).map(PathBuf::from) } else { None };
+    let d = own.unwrap_or_else(|| projects_dir().join(folder));
     std::fs::create_dir_all(&d)?;
     let n = keo_core::safe_name(name);
     let n = if n.is_empty() { "Clip".into() } else { n.chars().take(48).collect::<String>() };
-    Ok((1..).map(|i| d.join(if i == 1 { format!("{n}.{ext}") } else { format!("{n} {i}.{ext}") })).find(|p| !p.exists()).unwrap())
+    // Files still in the queue do not exist yet, but their names are taken.
+    let waiting: Vec<PathBuf> = keo_export::queue().list().into_iter().map(|j| j.options.path.into()).collect();
+    Ok((1..).map(|i| d.join(if i == 1 { format!("{n}.{ext}") } else { format!("{n} {i}.{ext}") })).find(|p| !p.exists() && !waiting.iter().any(|w| w == p)).unwrap())
 }
 
 impl Engine {
@@ -449,6 +454,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
                 Ok(json!({"message": m}))
             })
         }
+        "translate_captions" => translate::start(e, a)?,
         "srt_import" => { let t = std::fs::read_to_string(s("path")?).map_err(|_| KeoError::Invalid("That file is not a text subtitle file".into()))?; let l = tools::read_srt(&t); let st = caption_style(a["style"].as_str().unwrap_or("subtitle")); let m = e.commit("Import subtitles", "", |p| tools::add_captions(p, &l, 0, &st.0, st.1))?; let mut v = e.state()?; v["message"] = json!(m); v }
         "srt_export" => { let t = tools::write_srt(&*e.project()?, s("track")?)?; keo_project::write_atomic(Path::new(s("path")?), t.as_bytes())?; Value::Null }
 
@@ -476,7 +482,8 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
 
         // Export
         "export_formats" => { let p = e.project()?; json!({"formats": keo_export::formats(), "sizes": ([480, 720, 1080, 1440, 2160, 4320].map(|h| { let (w, x) = keo_export::output_size(&p, h); json!({"height": h, "width": w, "h": x}) }))}) }
-        "export_estimate" => { let p = e.project()?; let o: keo_export::Options = arg(a, "options")?; let (w, h) = keo_export::output_size(&p, o.height); json!({"bytes": keo_export::estimate(&p, &p.active_sequence, &o), "width": w, "height": h, "bitrate": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "problem": keo_export::check_settings(&p, &p.active_sequence, &o).err().map(|e| e.to_string())}) }
+        "export_estimate" => { let p = e.project()?; let o: keo_export::Options = arg(a, "options")?; let (w, h) = keo_export::output_size(&p, o.height); json!({"bytes": keo_export::estimate(&p, &p.active_sequence, &o), "width": w, "height": h, "auto": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "bitrate": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "problem": keo_export::check_settings(&p, &p.active_sequence, &o).err().map(|e| e.to_string())}) }
+        "export_place" => json!(made("Exports", &keo_core::safe_name(s("name")?), if a["ext"] == "mov" { "mov" } else { "mp4" })?),
         "export" => {
             let (p, o) = e.with(|o| if o.draft.is_some() { invalid("Accept or reject the AI draft before exporting") } else { Ok(o.project.clone()) }).and_then(|p| Ok((p, arg::<keo_export::Options>(a, "options")?)))?;
             let mut keep = json!(o); keep["path"] = Value::Null;
@@ -511,6 +518,8 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "task_pause" => { tasks::pause(s("id")?, a["on"].as_bool().unwrap_or(true)); Value::Null }
         "task_cancel" => { tasks::cancel(s("id")?); Value::Null }
         "task_dismiss" => { tasks::dismiss(s("id")?); Value::Null }
+        // Before the question whether to save, so the newest edits can be recovered even if the computer does not wait for the answer.
+        "keep" => { e.autosave(); Value::Null }
         "busy" => json!({"dirty": e.open.lock().as_ref().is_some_and(|o| o.saved != o.revision()), "exporting": keo_export::queue().busy(), "recording": record::going()}),
         _ if cmd.starts_with("record_") => record::run(e, cmd, a)?,
         _ if ["media_", "import_", "source_"].iter().any(|p| cmd.starts_with(p)) => media::run(e, cmd, a)?,
@@ -544,6 +553,7 @@ fn bytes(e: &'static Engine, cmd: &str, a: &Value) -> Result<Vec<u8>> {
     let media = || -> Result<MediaAsset> { let p = e.with(|o| Ok(o.shown()))?; p.media(text(a, "media")?).cloned().ok_or_else(|| KeoError::NotFound("media".into())) };
     Ok(match cmd {
         "frame" => view().picture(a["after"].as_u64().unwrap_or(0) as u32, Duration::from_millis(a["wait"].as_u64().unwrap_or(120).min(1000))),
+        "still" => { let p = e.with(|o| Ok(o.shown()))?; let (w, h) = keo_render::preview_size(&p.settings, a["size"].as_u64().unwrap_or(640).clamp(64, 1920) as u32); keo_render::jpeg(&view::still(&p, a["frame"].as_i64().unwrap_or(0).clamp(0, (p.seq().duration() - 1).max(0)), w, h)?, w, h, 82)? }
         "picture" => library::picture(text(a, "kind")?, text(a, "id")?, a["moving"] == json!(true))?,
         "thumb" => { let m = media()?; library::media_thumb(&m, a["seconds"].as_f64().or(m.poster).unwrap_or(0.0))? }
         "compare" => { let m = media()?; let t = a["seconds"].as_f64().unwrap_or(0.0); let mut s = library::source(&m); if a["proxy"] == json!(true) { s.path = m.proxy.clone().ok_or_else(|| KeoError::NotFound("proxy".into()))?; s.seq = None; } std::fs::read(keo_media::thumbs::thumb_at(&s, t, 960)?)? }

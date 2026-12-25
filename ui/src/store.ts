@@ -4,7 +4,7 @@ import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, Show, Stat
 import { loadIndex, mediaDone, MEDIA_TASKS, showNew } from "./modules/media/store";
 import { fps } from "./types";
 
-export type Tab = "media" | "templates" | "effects" | "filters" | "transitions" | "text" | "elements" | "audio" | "colour" | "layers" | "motion" | "ai";
+export type Tab = "media" | "templates" | "effects" | "filters" | "transitions" | "text" | "elements" | "audio" | "colour" | "layers" | "motion" | "keyframes" | "ai";
 export type Toast = { id: number; text: string; kind: "info" | "error" | "good"; action?: { label: string; run: () => void } };
 export type Overlay = null | { mode: "track"; how: "point" | "object" | "planar" | "face" } | { mode: "mask"; id: string } | { mode: "path" };
 export type DragItem = { kind: "media" | "sound" | "scene" | "effect" | "transition" | "text" | "element" | "look"; id: string; label: string; seconds?: number; /** Everything being dragged, when it is more than one file or part of one. */ items?: Placed[] };
@@ -18,18 +18,22 @@ type App = {
   focus: "clip" | "media"; source: Viewed | null;
   /** The cut being given a transition, and whether effects go on the clip or on a layer over everything. */
   cut: Cut | null; fxTo: "clip" | "layer";
+  /** Keyframes chosen on the timeline, the marker whose card is open, and the two helpers beside the work. */
+  keysel: { clip: string; frames: number[] } | null; marking: string | null; custom: boolean; helper: boolean;
+  /** The file in the small media monitor. It stays there when the timeline plays. */
+  watch: Viewed | null;
   set: (p: Partial<App>) => void;
 };
 export type MenuItem = null | { label: string; key?: string; run?: () => void; off?: boolean; on?: boolean; items?: MenuItem[] };
 export const useApp = create<App>((set) => ({
-  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip",
+  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip", keysel: null, marking: null, custom: false, helper: false, watch: null,
   set,
 }));
 export const app = () => useApp.getState();
 /** Selecting clips also turns the right panel to them. */
 export const put = (p: Partial<App>) => {
   const o = { ...p };
-  if (p.sel) { if (p.sel.length && !p.focus) o.focus = "clip"; if (!p.cut) o.cut = null; }
+  if (p.sel) { if (p.sel.length && !p.focus) o.focus = "clip"; if (!p.cut) o.cut = null; if (!("keysel" in p)) o.keysel = null; }
   // A question asked from Settings goes back to Settings.
   if (p.modal?.kind === "confirm" && app().modal?.kind === "settings") o.modal = { ...p.modal, back: app().modal };
   useApp.setState(o);
@@ -58,14 +62,31 @@ export const mediaOf = (p: Project | null, c?: Clip | null): Media | undefined =
 export const length = (p: Project | null) => (p ? Math.max(0, ...seqOf(p).tracks.map((t) => (t.clips.length ? t.clips[t.clips.length - 1].start + t.clips[t.clips.length - 1].duration : 0))) : 0);
 export const rate = () => { const p = project(); return p ? fps(p.settings.fps) : 30; };
 
+/** Every answer from the engine is a new copy of the project. Parts that did not change keep the old object, so only what did change is drawn again. */
+function share(a: any, b: any): any {
+  if (a === b || !a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return a === b ? a : b;
+  if (Array.isArray(b)) {
+    let same = a.length === b.length; const by = !same && b[0]?.id ? new Map(a.map((x: any) => [x?.id, x])) : null;
+    for (let i = 0; i < b.length; i++) { b[i] = share(by ? by.get(b[i].id) : a[i]?.id === b[i]?.id ? a[i] : (a.find?.((x: any) => x?.id !== undefined && x.id === b[i]?.id)), b[i]); if (b[i] !== a[i]) same = false; }
+    return same ? a : b;
+  }
+  const k = Object.keys(b); let same = k.length === Object.keys(a).length;
+  for (const x of k) { b[x] = share(a[x], b[x]); if (b[x] !== a[x]) same = false; }
+  return same ? a : b;
+}
 export function accept(v: State) {
+  const old = app().st; if (old?.open && v.open && old !== v && old.project.id === v.project.id) v.project = share(old.project, v.project);
   const ids = new Set(v.open ? v.project.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips.map((c) => c.id))) : []);
   const same = app().st?.open && v.open && app().st!.project.id === v.project.id;
-  put({ st: v, sel: same ? app().sel.filter((i) => ids.has(i)) : [], ...(same ? {} : { range: null, media: [], overlay: null, source: null, focus: "clip" as const }) });
+  put({ st: v, sel: same ? app().sel.filter((i) => ids.has(i)) : [], ...(same ? {} : { range: null, media: [], overlay: null, source: null, watch: null, keysel: null, marking: null, focus: "clip" as const }) });
   return v;
 }
+/** With a media monitor beside it, the main player always belongs to the timeline. A change to the timeline is shown there at once. */
+export const beside = () => (app().settings.workspace?.monitor ?? "right") !== "off";
+const keeps = (cmd: string, args: any) => !beside() || !(cmd === "undo" || cmd === "redo" || cmd === "paste" || cmd === "freeze" || cmd === "media_place" || (cmd === "edit" && args.commands?.some((c: Cmd) => !/media|bin|tag|subclip|collection/.test(String(c.operation)))));
+export async function release() { if (!app().source) return; setSource(null); usePlay.setState({ playing: false }); await call("source_close").catch(() => {}); }
 export async function act(cmd: string, args: object = {}): Promise<State | null> {
-  try { const v = await call<State>(cmd, args); if (v && typeof v === "object" && "open" in v) { accept(v); if (v.message && cmd !== "edit") toast(v.message); } return v; } catch (e) { fail(e); return null; }
+  try { const v = await call<State>(cmd, args); if (v && typeof v === "object" && "open" in v) { accept(v); if (app().source && !keeps(cmd, args)) await release(); if (v.message && cmd !== "edit") toast(v.message); } return v; } catch (e) { fail(e); return null; }
 }
 export async function edit(commands: Cmd[], label?: string, key?: string): Promise<State | null> { return act("edit", { commands, label, key }); }
 /** For sliders: only the newest value is sent, and a whole drag is one undo step. */
@@ -91,9 +112,10 @@ export async function poll() {
     const asked = performance.now(), s = await call<Status>("status");
     // The same answer as last time is not news, and nothing needs to redraw.
     if (JSON.stringify(s) !== JSON.stringify(app().status)) put({ status: s });
-    if (asked > sourceAt && JSON.stringify(s.source) !== JSON.stringify(app().source)) put({ source: s.source });
+    if (asked > sourceAt && JSON.stringify(s.source) !== JSON.stringify(app().source)) put({ source: s.source, ...(s.source && beside() ? { watch: s.source } : {}) });
     loadIndex(`${s.media_rev}:${s.revision}`);
-    if (app().st?.open !== undefined && s.revision !== app().st!.revision) accept(await call<State>("state"));
+    if (app().st?.open !== undefined && s.revision !== app().st!.revision) { accept(await call<State>("state")); if (!first && s.source && beside()) release(); }
+    if (first && s.source && beside()) release();
     if (s.show && s.show.n !== shown) { const old = first; shown = s.show.n; if (!old) show(s.show); }
     if (s.changes !== changes) { changes = s.changes; if (!first) { await refreshSettings(); refreshLibrary(); } }
     for (const t of s.tasks) if (t.state !== "running" && !seen.has(t.id)) { seen.add(t.id); if (first) continue; await finished(t); }
@@ -126,7 +148,7 @@ if (typeof document !== "undefined") useApp.subscribe((s) => {
 });
 /** When the player last changed file, so an older answer cannot undo it. */
 let sourceAt = 0;
-export const setSource = (source: Viewed | null) => { sourceAt = performance.now(); put({ source }); };
+export const setSource = (source: Viewed | null) => { sourceAt = performance.now(); put({ source, ...(source && beside() ? { watch: source } : {}) }); };
 async function finished(t: Status["tasks"][number]) {
   if (t.kind === "ai") return aiDone(t);
   if (t.state === "failed") return fail(t.error);
@@ -155,7 +177,7 @@ export const seek = (f: number) => { if (app().source) setSource(null); const e 
 let wanted: number | null = null, seeking = false;
 async function pump() { if (seeking) return; seeking = true; while (wanted !== null) { const f = wanted; wanted = null; await call("seek", { frame: f }).catch(() => {}); } seeking = false; }
 export const seekPending = () => seeking || wanted !== null;
-export const play = (on = !usePlay.getState().playing) => { usePlay.setState({ playing: on }); call("play", { on }).catch(fail); };
+export const play = async (on = !usePlay.getState().playing || (!!app().source && beside())) => { if (beside()) await release(); usePlay.setState({ playing: on }); call("play", { on }).catch(fail); };
 
 /** Pictures are fetched a few at a time and kept as object URLs. */
 const urls = new Map<string, Promise<string>>();

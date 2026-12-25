@@ -3,8 +3,8 @@
 use serde_json::Value;
 use std::{path::Path, process::Command, sync::Mutex};
 use tauri::{ipc::Response, menu::{Menu, MenuItem, PredefinedMenuItem, Submenu}, AppHandle, Emitter, RunEvent, WindowEvent};
-#[cfg(target_os = "macos")]
 use tauri::Manager;
+use std::sync::{atomic::{AtomicBool, Ordering::SeqCst}, OnceLock};
 
 /// A project the system asked to open before the interface was ready.
 struct Pending(Mutex<Option<String>>);
@@ -37,7 +37,7 @@ fn link(url: String) -> Result<(), String> {
     c.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn quit(app: AppHandle) { app.exit(0); }
+fn quit(app: AppHandle) { LEAVING.store(true, SeqCst); app.exit(0); }
 #[tauri::command]
 fn pending(state: tauri::State<Pending>) -> Option<String> { state.0.lock().unwrap().take() }
 
@@ -53,8 +53,64 @@ fn privacy(what: String) -> Result<(), String> {
     c.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The user has answered the question whether to save, so nothing may ask again.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+static APP: OnceLock<AppHandle> = OnceLock::new();
 /// True when closing now would lose work.
-fn busy() -> bool { keo_studio_engine::dispatch("busy", Value::Null).is_ok_and(|b| b["dirty"] == true || b["exporting"] == true || b["recording"] == true) }
+fn busy() -> bool { !LEAVING.load(SeqCst) && keo_studio_engine::dispatch("busy", Value::Null).is_ok_and(|b| b["dirty"] == true || b["exporting"] == true || b["recording"] == true) }
+
+/// Bring the window forward and let the interface ask whether to save.
+fn ask(app: &AppHandle) {
+    let _ = keo_studio_engine::dispatch("keep", Value::Null);
+    if let Some(w) = app.webview_windows().values().next() { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+    let _ = app.emit("keo-close", ());
+}
+/// Quit in the Dock, shutting down, logging out and other apps ask the system to end KEO Studio.
+/// The window library does not pass that on, so it is answered here. "Not now" is what any app with unsaved work says.
+#[cfg(target_os = "macos")]
+fn guard(app: &tauri::App) {
+    use objc2::{class, ffi, msg_send, runtime::{AnyObject, Imp, Sel}, sel};
+    extern "C-unwind" fn should(_: *mut AnyObject, _: Sel, _: *mut AnyObject) -> usize {
+        match APP.get() { Some(a) if busy() => { ask(a); 0 } _ => 1 }
+    }
+    let _ = APP.set(app.handle().clone());
+    // SAFETY: runs on the main thread; the added method has exactly the signature AppKit documents for this selector.
+    unsafe {
+        let ns: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let d: *mut AnyObject = msg_send![ns, delegate];
+        if d.is_null() { return; }
+        let imp: Imp = std::mem::transmute(should as extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize);
+        ffi::class_addMethod(ffi::object_getClass(d).cast_mut(), sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr());
+    }
+}
+/// Shutting down or signing out of Windows. Windows shows the reason and lets the user go back or continue anyway.
+#[cfg(windows)]
+fn guard(app: &tauri::App) {
+    use windows_sys::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy}, UI::{Shell::{DefSubclassProc, SetWindowSubclass}, WindowsAndMessaging::{WM_ENDSESSION, WM_QUERYENDSESSION}}};
+    unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+        // SAFETY: called by Windows with the window it was set on.
+        unsafe {
+            if m == WM_QUERYENDSESSION {
+                if let Some(a) = APP.get().filter(|_| busy()) {
+                    let why: Vec<u16> = "This project has changes that are not saved yet.\0".encode_utf16().collect();
+                    ShutdownBlockReasonCreate(h, why.as_ptr());
+                    ask(a);
+                    return 0;
+                }
+                ShutdownBlockReasonDestroy(h);
+            }
+            if m == WM_ENDSESSION && w == 0 { ShutdownBlockReasonDestroy(h); }
+            DefSubclassProc(h, m, w, l)
+        }
+    }
+    let _ = APP.set(app.handle().clone());
+    if let Some(h) = app.webview_windows().values().next().and_then(|w| w.hwnd().ok()) {
+        // SAFETY: the window belongs to this thread and the procedure lives as long as the program.
+        unsafe { SetWindowSubclass(h.0, Some(proc), 0x4b45_4f01, 0); }
+    }
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+fn guard(app: &tauri::App) { let _ = APP.set(app.handle().clone()); }
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, t: &str, k: Option<&str>| MenuItem::with_id(app, id, t, true, k);
@@ -75,13 +131,13 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Pending(Mutex::new(first)))
         .invoke_handler(tauri::generate_handler![call, blob, reveal, open_media, link, quit, pending, minimize, privacy])
-        .setup(|app| { if cfg!(target_os = "macos") { let m = menu(app.handle())?; app.set_menu(m)?; } Ok(()) })
-        .on_menu_event(|app, e| if e.id() == "quit" { if busy() { let _ = app.emit("keo-close", ()); } else { app.exit(0); } } else { let _ = app.emit("keo-menu", e.id().0.clone()); })
-        .on_window_event(|w, e| if let WindowEvent::CloseRequested { api, .. } = e { if busy() { api.prevent_close(); let _ = w.emit("keo-close", ()); } })
+        .setup(|app| { if cfg!(target_os = "macos") { let m = menu(app.handle())?; app.set_menu(m)?; } guard(app); Ok(()) })
+        .on_menu_event(|app, e| if e.id() == "quit" { if busy() { ask(app); } else { LEAVING.store(true, SeqCst); app.exit(0); } } else { let _ = app.emit("keo-menu", e.id().0.clone()); })
+        .on_window_event(|w, e| if let WindowEvent::CloseRequested { api, .. } = e { if busy() { api.prevent_close(); ask(w.app_handle()); } })
         .build(tauri::generate_context!())
         .expect("KEO Studio could not start");
     app.run(|app, e| match e {
-        RunEvent::ExitRequested { code: None, api, .. } if busy() => { api.prevent_exit(); let _ = app.emit("keo-close", ()); }
+        RunEvent::ExitRequested { code: None, api, .. } if busy() => { api.prevent_exit(); ask(app); }
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => if let Some(p) = urls.iter().filter_map(|u| u.to_file_path().ok()).next() { let p = p.to_string_lossy().into_owned(); *app.state::<Pending>().0.lock().unwrap() = Some(p.clone()); let _ = app.emit("keo-open", p); },
         RunEvent::Exit => keo_studio_engine::mcp::close(),

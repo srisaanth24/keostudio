@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 mod library;
 mod extra;
+mod fresh;
 mod more;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,7 +64,16 @@ fn yes() -> bool { true }
 
 fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<EffectDef>>>> = OnceLock::new();
-    R.get_or_init(|| RwLock::new(library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(more::filters()).chain(extra::filters()).map(Arc::new).collect()))
+    // Families in the order people look for them; within one the order stays as written.
+    const ORDER: &[&str] = &["Shake", "Motion Shake", "Zoom", "Motion", "Light", "Glitch", "Blur", "Distortion", "Split", "Weather", "Retro", "Film", "Overlay", "Stylize", "Color", "Keying"];
+    R.get_or_init(|| {
+        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).collect();
+        l.sort_by_key(|e| if e.group == "filter" { ORDER.len() + 1 } else { ORDER.iter().position(|c| *c == e.category).unwrap_or(ORDER.len()) });
+        // Filters keep their own families together too.
+        let first: Vec<String> = l.iter().filter(|e| e.group == "filter").map(|e| e.category.clone()).collect();
+        l.sort_by_key(|e| if e.group == "filter" { 100 + first.iter().position(|c| *c == e.category).unwrap_or(0) } else { 0 });
+        RwLock::new(l.into_iter().map(Arc::new).collect())
+    })
 }
 pub fn all() -> Vec<Arc<EffectDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<EffectDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

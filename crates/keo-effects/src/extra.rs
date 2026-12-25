@@ -14,11 +14,11 @@ pub fn effects() -> Vec<EffectDef> {
     let cells = |body: &str| format!("{CELLS}{body}");
     vec![
         // Shake
-        m("handheld", "Handheld", "Shake", "Small natural movement, as if someone holds the camera", vec![amount(0.5), speed(0.8)],
+        m("handheld", "Handheld", "Motion Shake", "Small natural movement, as if someone holds the camera", vec![amount(0.5), speed(0.8)],
           "fn fx(uv: vec2f) -> vec4f { let q = u.time * P(1); let k = P(0); let o = vec2f(wob(q * 1.1, 1.0) + 0.4 * wob(q * 2.7, 2.0), wob(q * 0.9, 5.0) + 0.4 * wob(q * 2.3, 6.0)) * 0.035 * k; return tex(turned(uv + o, wob(q * 0.8, 9.0) * 0.045 * k, 1.0 + 0.17 * k)); }"),
         m("beat_bounce", "Beat Bounce", "Shake", "The picture jumps up on every beat", vec![amount(0.5), bpm(110.0)],
           "fn fx(uv: vec2f) -> vec4f { let b = fract(u.time * P(1) / 60.0); let y = exp(-b * 5.0) * sin(b * 16.0) * 0.12 * P(0); let q = (uv - 0.5) / vec2f(1.0 + 0.26 * P(0) - abs(y) * 0.6, 1.0 + 0.26 * P(0) + abs(y) * 0.6) + 0.5; return tex(q + vec2f(0.0, y)); }"),
-        m("pendulum", "Pendulum", "Shake", "Swings from a point above the picture", vec![amount(0.4), speed(0.8)],
+        m("pendulum", "Pendulum", "Motion Shake", "Swings from a point above the picture", vec![amount(0.4), speed(0.8)],
           "fn fx(uv: vec2f) -> vec4f { let a = sin(u.time * P(1) * 3.0) * 0.17 * P(0); let c = vec2f(0.5, -0.35); let d = (uv - c) * asp(); let q = vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) / asp() + c; return tex((q - 0.5) / (1.0 + 0.55 * P(0)) + 0.5); }"),
         // Zoom
         m("step_zoom", "Step Zoom", "Zoom", "Jumps one step closer on each beat, then starts again", vec![amount(0.5), bpm(120.0), s("steps", "Steps", 2.0, 8.0, 4.0, "")],

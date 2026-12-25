@@ -50,14 +50,14 @@ impl EditCommand {
         match self {
             RemoveClips { clip_ids, .. } | MoveClips { clip_ids, .. } | DuplicateClips { clip_ids, .. } | NestClips { clip_ids, .. } | GroupClips { clip_ids } | UngroupClips { clip_ids } | LinkClips { clip_ids } | UnlinkClips { clip_ids } => clip_ids.clone(),
             MoveClip { clip_id, .. } | TrimClip { clip_id, .. } | SlipClip { clip_id, .. } | SplitClip { clip_id, .. } | SetTransition { clip_id, .. } | SetAnimation { clip_id, .. } | AddEffect { clip_id, .. } | UpdateEffect { clip_id, .. } | RemoveEffect { clip_id, .. }
-            | SetProperty { clip_id, .. } | SetKeyframes { clip_id, .. } | AddKeyframe { clip_id, .. } | RemoveKeyframe { clip_id, .. } | ApplyCameraMove { clip_id, .. } | SetGrade { clip_id, .. } | ResetGrade { clip_id } | SetText { clip_id, .. } | SetShape { clip_id, .. }
+            | SetProperty { clip_id, .. } | SetKeyframes { clip_id, .. } | AddKeyframe { clip_id, .. } | RemoveKeyframe { clip_id, .. } | MoveKeyframes { clip_id, .. } | RemoveKeyframes { clip_id, .. } | ApplyCameraMove { clip_id, .. } | SetGrade { clip_id, .. } | ResetGrade { clip_id } | SetText { clip_id, .. } | SetShape { clip_id, .. }
             | SetSpeed { clip_id, .. } | ApplySpeedRamp { clip_id, .. } | SetAudio { clip_id, .. } | DetachAudio { clip_id } | AddMask { clip_id, .. } | UpdateMask { clip_id, .. } | RemoveMask { clip_id, .. } | SetClip { clip_id, .. } | ReplaceMedia { clip_id, .. } | SetTracking { clip_id, .. } => vec![clip_id.clone()],
             _ => vec![],
         }
     }
     fn is_global(&self) -> bool {
         use EditCommand::*;
-        matches!(self, SetTrack { .. } | RemoveTrack { .. } | CloseGaps { .. } | SetProject { .. } | RemoveMedia { .. } | OpenSequence { .. } | RemoveMarker { .. } | NestClips { .. })
+        matches!(self, SetTrack { .. } | RemoveTrack { .. } | MoveTrack { .. } | CloseGaps { .. } | SetProject { .. } | RemoveMedia { .. } | OpenSequence { .. } | RemoveMarker { .. } | UpdateMarker { .. } | NestClips { .. })
     }
 }
 
@@ -292,7 +292,26 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             if let Some(l) = &mut r.link { *l = format!("{l}_{frame}"); }
             tr.clips.insert(i + 1, r);
         }
-        DuplicateClips { clip_ids, start } => {
+        DuplicateClips { clip_ids, start, above: true } => {
+            let mut items = vec![];
+            for id in &clip_ids { let (t, c) = locate(p, id)?; let tr = &p.seq().tracks[t]; items.push((t, tr.kind, tr.clips[c].clone())); }
+            // An overlay is a picture. Sound is only copied when nothing else was chosen.
+            if items.iter().any(|x| x.1 == TrackKind::Video) { items.retain(|x| x.1 == TrackKind::Video); }
+            items.sort_by_key(|x| (x.0, x.2.start));
+            let delta = start.map(|s| s.max(0) - items.iter().map(|x| x.2.start).min().unwrap_or(0)).unwrap_or(0);
+            let (mut sets, mut on) = (Sets::default(), std::collections::HashMap::<usize, Id>::new());
+            for (t, kind, mut c) in items {
+                c.id = new_id("clip"); sets.renew(&mut c); c.start += delta;
+                if kind == TrackKind::Video { c.audio.muted = true; c.transition_in = None; c.transition_out = None; }
+                // Copies from one track stay together on one track.
+                let same = on.get(&t).cloned().filter(|id| p.seq().track(id).is_some_and(|q| !q.clips.iter().any(|x| x.start < c.end() && x.end() > c.start)));
+                let i = pick_track(p, same.as_ref(), kind, c.start, c.end(), true)?;
+                on.insert(t, p.seq().tracks[i].id.clone());
+                out.created.push(c.id.clone());
+                insert_sorted(&mut p.seq_mut().tracks[i], c);
+            }
+        }
+        DuplicateClips { clip_ids, start, .. } => {
             let mut items = vec![];
             for id in &clip_ids { let (t, c) = locate(p, id)?; items.push((t, p.seq().tracks[t].clips[c].clone())); }
             let (a, b) = (items.iter().map(|x| x.1.start).min().unwrap_or(0), items.iter().map(|x| x.1.end()).max().unwrap_or(0));
@@ -353,6 +372,24 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
         }
         AddKeyframe { clip_id, property, keyframe } => { finite(keyframe.value, &property)?; clip_mut(p, &clip_id)?.param_mut(&property)?.set_key(keyframe); }
         RemoveKeyframe { clip_id, property, frame } => { if !clip_mut(p, &clip_id)?.param_mut(&property)?.remove_key(frame) { return Err(KeoError::NotFound(format!("keyframe at {frame}"))); } }
+        MoveKeyframes { clip_id, frames, delta, property } => {
+            let c = clip_mut(p, &clip_id)?;
+            let last = c.duration - 1;
+            let mut list = match &property { Some(k) => vec![c.param_mut(k)?], None => c.all_params_mut() };
+            let mine = |k: &Keyframe| frames.contains(&k.frame);
+            let all: Vec<i64> = list.iter().flat_map(|q| q.keyframes.iter().filter(|k| mine(k)).map(|k| k.frame)).collect();
+            let (Some(a), Some(b)) = (all.iter().min().copied(), all.iter().max().copied()) else { return Err(KeoError::NotFound("keyframe there".into())); };
+            let d = delta.clamp((-a).min(0), (last - b).max(0));
+            for q in &mut list {
+                if !q.keyframes.iter().any(mine) { continue; }
+                let (mut go, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut q.keyframes).into_iter().partition(mine);
+                for k in &mut go { k.frame += d; }
+                let at: Vec<i64> = go.iter().map(|k| k.frame).collect();
+                go.extend(stay.into_iter().filter(|k| !at.contains(&k.frame)));
+                q.set_keys(go);
+            }
+        }
+        RemoveKeyframes { clip_id, frames } => { let c = clip_mut(p, &clip_id)?; let mut n = 0; for q in c.all_params_mut() { for f in &frames { n += q.remove_key(*f) as usize; } } if n == 0 { return Err(KeoError::NotFound("keyframe there".into())); } }
         ApplyCameraMove { clip_id, movement, amount, easing, motion_blur } => {
             let a = finite(amount, "amount")?.clamp(0.0, 1.0);
             let (w, h) = (p.settings.width as f64, p.settings.height as f64);
@@ -467,6 +504,14 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             if let Some(v) = o.name { t.name = v; } if let Some(v) = o.locked { t.locked = v; } if let Some(v) = o.hidden { t.hidden = v; } if let Some(v) = o.muted { t.muted = v; } if let Some(v) = o.solo { t.solo = v; }
             if let Some(v) = o.volume_db { t.volume_db = finite(v, "volume")?.clamp(-60.0, 12.0); } if let Some(v) = o.ducking_db { t.ducking_db = finite(v, "ducking")?.abs().min(40.0); }
         }
+        MoveTrack { track_id, position } => {
+            let s = p.seq_mut();
+            let i = s.tracks.iter().position(|t| t.id == track_id).ok_or_else(|| KeoError::NotFound(format!("track {track_id}")))?;
+            let t = s.tracks.remove(i);
+            let same: Vec<usize> = s.tracks.iter().enumerate().filter(|x| x.1.kind == t.kind).map(|x| x.0).collect();
+            let to = same.get(position).copied().or(same.last().map(|l| l + 1)).unwrap_or(i);
+            s.tracks.insert(to, t);
+        }
         RemoveTrack { track_id } => {
             let s = p.seq_mut();
             let t = s.track(&track_id).ok_or_else(|| KeoError::NotFound(format!("track {track_id}")))?;
@@ -503,6 +548,13 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             place(&mut p.seq_mut().tracks[ti], c, PlaceMode::Overwrite);
         }
         AddMarker { frame, name, color } => { let s = p.seq_mut(); s.markers.push(Marker { id: new_id("mark"), frame: frame.max(0), name, color: if color.is_empty() { "#f5b524".into() } else { color } }); s.markers.sort_by_key(|m| m.frame); }
+        UpdateMarker { marker_id, frame, name, color } => {
+            let s = p.seq_mut();
+            let m = s.markers.iter_mut().find(|m| m.id == marker_id).ok_or_else(|| KeoError::NotFound(format!("marker {marker_id}")))?;
+            if let Some(v) = frame { m.frame = v.max(0); } if let Some(v) = name { m.name = v.trim().chars().take(80).collect(); }
+            if let Some(v) = color { if v.len() != 7 || !v.starts_with('#') || !v[1..].bytes().all(|b| b.is_ascii_hexdigit()) { return invalid("A colour looks like #2f7cf6"); } m.color = v; }
+            s.markers.sort_by_key(|m| m.frame);
+        }
         RemoveMarker { marker_id } => p.seq_mut().markers.retain(|m| m.id != marker_id),
         AddMedia { asset } => { if p.media(&asset.id).is_some() { return invalid("Media already imported"); } out.created.push(asset.id.clone()); p.media.push(*asset); }
         UpdateMedia { media_id, name, bin, favorite, label, rating, notes, poster, marks, proxy_off } => {

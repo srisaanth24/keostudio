@@ -33,7 +33,7 @@ pub fn effects() -> Vec<EffectDef> {
           "fn fx(uv: vec2f) -> vec4f { let x = wob(u.time * P(1) * 9.0, 4.0) * 0.07 * P(0); return tex((uv - 0.5) / (1.0 + 0.16 * P(0)) + 0.5 + vec2f(x, 0.0)); }"),
         m("shake_zoom", "Zoom Shake", "Shake", "Jolts closer and back", vec![amount(0.5), speed(1.5)],
           "fn fx(uv: vec2f) -> vec4f { let q = u.time * P(1) * 8.0; let z = 1.0 + 0.3 * P(0) * noise(vec2f(q, 3.0)); return tex((uv - 0.5) / z + 0.5 + vec2f(wob(q, 6.0), wob(q, 8.0)) * 0.012 * P(0)); }"),
-        m("shake_blur", "Blur Shake", "Shake", "Shaking with streaks, like a real camera", vec![amount(0.5), speed(1.5)],
+        m("shake_blur", "Blur Shake", "Motion Shake", "Shaking with streaks, like a real camera", vec![amount(0.5), speed(1.5)],
           "fn fx(uv: vec2f) -> vec4f { let q = u.time * P(1) * 7.0; let o = vec2f(wob(q, 1.0), wob(q, 5.0)) * 0.05 * P(0); let d = vec2f(wob(q + 0.35, 1.0), wob(q + 0.35, 5.0)) * 0.05 * P(0) - o; var r = vec4f(0.0); let v = (uv - 0.5) / (1.0 + 0.22 * P(0)) + 0.5; for (var i = 0; i < 16; i++) { r += tex(v + o + d * (f32(i) / 15.0)); } return r / 16.0; }"),
         m("shake_colour", "Colour Shake", "Shake", "The colours shake apart", vec![amount(0.5), speed(1.5)],
           "fn fx(uv: vec2f) -> vec4f { let q = u.time * P(1) * 8.0; let k = 0.045 * P(0); let v = (uv - 0.5) / (1.0 + 0.14 * P(0)) + 0.5; let r = tex(v + vec2f(wob(q, 1.0), wob(q, 2.0)) * k); let g = tex(v + vec2f(wob(q, 3.0), wob(q, 4.0)) * k * 0.5); let b = tex(v + vec2f(wob(q, 5.0), wob(q, 6.0)) * k); return vec4f(r.r, g.g, b.b, max(g.a, max(r.a, b.a))); }"),

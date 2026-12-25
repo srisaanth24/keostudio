@@ -97,7 +97,7 @@ pub fn all() -> Vec<EffectDef> {
         e("kaleidoscope", "Kaleidoscope", "Distortion", "Repeating radial segments", vec![s("segments", "Segments", 2.0, 24.0, 6.0, ""), s("rotation", "Rotation", -180.0, 180.0, 0.0, "°")],
           &["fn fx(uv: vec2f) -> vec4f { let asp = vec2f(u.res.x / u.res.y, 1.0); let d = (uv - 0.5) * asp; let n = 6.28318 / floor(P(0)); var a = atan2(d.y, d.x) + radians(P(1)); a = abs((a - n * floor(a / n)) - n * 0.5); return tex(abs(fract((vec2f(cos(a), sin(a)) * length(d) / asp + 0.5) * 0.5) * 2.0 - 1.0 + 1e-4)); }"]),
         // Motion
-        e("camera_shake", "Camera Shake", "Motion", "Handheld movement", vec![s("amount", "Amount", 0.0, 100.0, 16.0, "px"), s("speed", "Speed", 0.1, 12.0, 3.0, ""), s("rotation", "Rotation", 0.0, 8.0, 0.6, "°")],
+        e("camera_shake", "Camera Shake", "Motion Shake", "Handheld movement", vec![s("amount", "Amount", 0.0, 100.0, 16.0, "px"), s("speed", "Speed", 0.1, 12.0, 3.0, ""), s("rotation", "Rotation", 0.0, 8.0, 0.6, "°")],
           &["fn fx(uv: vec2f) -> vec4f { let t = u.time * P(1); let o = vec2f(noise(vec2f(t, 1.3)) - 0.5, noise(vec2f(t, 7.9)) - 0.5) * 2.0 * px(P(0)); let a = radians((noise(vec2f(t, 4.4)) - 0.5) * 2.0 * P(2)); let asp = vec2f(u.res.x / u.res.y, 1.0); let z = 1.0 + 2.2 * max(px(P(0)).x, px(P(0)).y) + radians(P(2)) * 0.9; let d = (uv - 0.5) * asp / z; return tex(vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) / asp + 0.5 + o); }"]),
         e("pulse", "Beat Pulse", "Motion", "Rhythmic zoom punch", vec![s("amount", "Amount", 0.0, 0.5, 0.08, ""), s("bpm", "Tempo", 40.0, 220.0, 120.0, "bpm")],
           &["fn fx(uv: vec2f) -> vec4f { let b = fract(u.time * P(1) / 60.0); let z = 1.0 + P(0) * exp(-b * 6.0); return tex((uv - 0.5) / z + 0.5); }"]),

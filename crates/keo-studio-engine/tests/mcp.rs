@@ -155,6 +155,12 @@ fn every_tool_works() {
     a.no("import_captions", json!({"path": film}));
     let v = a.go("get_project", json!({}));
     let words = v["timeline"]["tracks"].as_array().unwrap().iter().filter(|t| t["name"].as_str().unwrap_or("").to_lowercase().contains("caption") || t["name"].as_str().unwrap_or("").to_lowercase().contains("subtitle")).map(|t| t["id"].clone()).next().unwrap_or_else(|| panic!("{v}"));
+    let said = a.go("translate_captions", json!({"track_id": words}));
+    let put: Vec<Value> = said["lines"].as_array().unwrap().iter().map(|l| json!({"id": l["id"], "text": "வணக்கம்"})).collect();
+    a.no("translate_captions", json!({"track_id": words, "language": "Klingon", "lines": put}));
+    a.no("translate_captions", json!({"track_id": words, "language": "Tamil", "lines": [{"id": "clip_none", "text": "x"}]}));
+    a.go("translate_captions", json!({"track_id": words, "language": "Tamil", "lines": put}));
+    a.go("undo", json!({}));
     let f = a.go("export_captions", json!({"track_id": words, "name": "Words"}))["file"].as_str().unwrap().to_string();
     assert!(std::fs::read_to_string(f).unwrap().contains("-->"));
 

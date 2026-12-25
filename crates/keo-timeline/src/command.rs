@@ -52,8 +52,8 @@ pub enum EditCommand {
     SlipClip { clip_id: Id, source_in: i64 },
     /// Cut a clip in two at a timeline frame. The right half gets a new id, returned in the result.
     SplitClip { clip_id: Id, frame: i64 },
-    /// Copy clips, placing the copies after the originals or at a given frame.
-    DuplicateClips { clip_ids: Vec<Id>, #[serde(default)] start: Option<i64> },
+    /// Copy clips, placing the copies after the originals or at a given frame. With `above` the copies stay at the same time on tracks over the originals, as an overlay, and their sound is off so it is not heard twice.
+    DuplicateClips { clip_ids: Vec<Id>, #[serde(default)] start: Option<i64>, #[serde(default)] above: bool },
     /// Set or clear a transition. "in" blends from the previous adjacent clip, or from nothing if there is none; "out" fades to nothing at the end.
     SetTransition { clip_id: Id, edge: Edge, #[serde(default)] transition: Option<Transition> },
     /// Set or clear a clip animation. "in" plays as the clip arrives, "out" as it leaves, "combo" repeats for the whole clip. All three can be used together. Use list_library with kind "animations" for ids.
@@ -74,6 +74,10 @@ pub enum EditCommand {
     AddKeyframe { clip_id: Id, property: String, keyframe: Keyframe },
     /// Delete one keyframe.
     RemoveKeyframe { clip_id: Id, property: String, frame: i64 },
+    /// Move every keyframe of a clip that sits on one of `frames` by `delta` frames. With `property` only that setting's keyframes move. A keyframe already at the new place is replaced.
+    MoveKeyframes { clip_id: Id, frames: Vec<i64>, delta: i64, #[serde(default)] property: Option<String> },
+    /// Remove every keyframe of a clip that sits on one of `frames`, whichever setting it belongs to.
+    RemoveKeyframes { clip_id: Id, frames: Vec<i64> },
     /// Animate a camera move across the whole clip using position, scale and rotation keyframes.
     ApplyCameraMove { clip_id: Id, movement: CameraMove, /// 0.02 subtle .. 0.5 strong; 0.15 is a good default.
         amount: f64, #[serde(default)] easing: Easing, /// 0..1.
@@ -114,12 +118,16 @@ pub enum EditCommand {
     /// Change track options. Only the listed fields change.
     SetTrack { track_id: Id, options: TrackPatch },
     /// Remove a track and its clips.
+    /// Put a track in another place among the tracks of its kind. 0 is the back for video tracks and the first for audio tracks.
+    MoveTrack { track_id: Id, position: usize },
     RemoveTrack { track_id: Id },
     /// Close empty space between clips on a track.
     CloseGaps { track_id: Id },
     /// Combine clips into a nested sequence.
     NestClips { clip_ids: Vec<Id>, name: String },
     AddMarker { frame: i64, #[serde(default)] name: String, #[serde(default)] color: String },
+    /// Rename, move or recolour a marker. Colours are "#rrggbb".
+    UpdateMarker { marker_id: Id, #[serde(default)] frame: Option<i64>, #[serde(default)] name: Option<String>, #[serde(default)] color: Option<String> },
     RemoveMarker { marker_id: Id },
 
     // Operations below are for the application itself and are not offered to AI.

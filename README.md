@@ -18,9 +18,13 @@ Background removal and blur, motion tracking, face hiding, follow a person, auto
 
 - Cut blocks between clips: click one to choose a transition, right-click to use it on every cut
 - Layers, split-screen layouts, blend modes and ten ready-made masks
-- 147 effects, 66 filters, 99 transitions and 112 animations, each with a moving preview of what it does
+- 190 effects, 95 filters, 99 transitions and 112 animations, each with a moving preview. A whole family shares one picture, so they are easy to compare
 - Effects on one clip or on the whole picture, and colour wheels for shadows, midtones and highlights
-- Titles, automatic captions and a caption list, all under Text
+- Titles, automatic captions, a caption list and translation into 29 languages, all under Text
+- A Keyframes panel with twenty moves, twenty curves and your own curves; keyframes can be dragged on the timeline
+- Named markers in eight colours, a button for everything a clip can do, and duplicates after a clip or above it
+- Safe zones for 9:16, 4:5, 1:1 and 16:9, in the player and in the export window
+- A workspace you can reorder, resize and save, a small media monitor, and a guide that explains any button you point at
 - A dark grey workspace; the button colour in Settings changes only buttons and choices
 
 ## KEO MCP
@@ -31,7 +35,7 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 81 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 82 tools cover editing, media, settings, panels, versions, captions, templates and exports.
 They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops

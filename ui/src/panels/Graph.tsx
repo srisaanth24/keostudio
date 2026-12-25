@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, Diamond, Maximize, MousePointer2, PenTool, RotateCcw, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { act, app, edit, put, seek, toast, useApp, useClip, usePlay } from "../hooks";
+import { act, app, edit, put, seek, setting, toast, useApp, useClip, usePlay } from "../hooks";
+import { CURVES } from "../curves";
 import { easeList, fromEase, toEase } from "../Inspector";
 import { touch } from "../Preview";
 import { at, ease, nice, type Clip, type Easing, type Key, type Param } from "../types";
-import { cx, Empty, Icon, Num, Row, Select } from "../ui";
+import { Btn, cx, Empty, Icon, menu, Num, Row, Select } from "../ui";
 
 /** Every number on a clip that can be animated. */
 export type Animated = { path: string; name: string; p: Param; scale: number };
@@ -54,12 +55,25 @@ export function setCurve(c: Clip, a: Animated, e: Easing) {
   if (keys.length < 2) return toast(`Add two or more keyframes to ${a.name} first`);
   return saveKeys(c, a.path, keys.map((k) => (!on || k.frame === s ? { ...k, easing: e } : k)), "Change easing");
 }
-export const PRESETS: [string, string][] = [["linear", "Linear"], ["ease_in", "Ease In"], ["ease_out", "Ease Out"], ["ease_in_out", "Ease In Out"], ["bounce", "Bounce"], ["elastic", "Elastic"], ["overshoot", "Back"], ["custom", "Custom"]];
-const drawn = (v: string) => { const e = v === "custom" ? ({ bezier: [0.75, 0.1, 0.2, 0.95] } as Easing) : toEase(v); return Array.from({ length: 41 }, (_, i) => `${i ? "L" : "M"}${(5 + (i / 40) * 40).toFixed(1)} ${(27 - ease(e, i / 40) * 19).toFixed(1)}`).join(""); };
+/** The line of a curve in a small picture. */
+export const drawn = (e: Easing, w = 50, h = 34) => Array.from({ length: 41 }, (_, i) => `${i ? "L" : "M"}${(w * 0.1 + (i / 40) * w * 0.8).toFixed(1)} ${(h * 0.76 - ease(e, i / 40) * h * 0.52).toFixed(1)}`).join("");
+type Mine = { name: string; bezier: [number, number, number, number] };
+const same = (a: number[], b: number[]) => a.every((x, i) => Math.abs(x - b[i]) < 0.006);
+/** Twenty ready curves, and the ones you saved. */
 export function Presets({ c, a }: { c: Clip; a: Animated }) {
-  const s = useGraph((g) => g.sel), keys = a.p.keyframes ?? [], k = keys.find((k) => k.frame === s), cur = (k ? [k] : keys).map((k) => fromEase(k.easing)), one = cur.length && cur.every((x) => x === cur[0]) ? cur[0] : "";
-  const pick = (v: string) => { if (v !== "custom") return setCurve(c, a, toEase(v)); const n = k && k !== keys.at(-1) ? k : keys[0]; if (keys.length < 2) return setCurve(c, a, "linear"); useGraph.setState({ sel: n.frame }); put({ dock: true }); if (typeof n.easing !== "object") setCurve(c, a, { bezier: BZ[n.easing as string] ?? [0.33, 0, 0.67, 1] }); toast("Drag the two round handles in the graph to shape the curve"); };
-  return <div className="curves">{PRESETS.map(([v, l]) => <button key={v} className={cx(one === v && "on")} aria-pressed={one === v} onClick={() => pick(v)}><svg viewBox="0 0 50 34" aria-hidden><path d={drawn(v)} /></svg>{l}</button>)}</div>;
+  const s = useGraph((g) => g.sel), mine = (useApp((x) => x.settings.curves) ?? []) as Mine[], keys = a.p.keyframes ?? [], k = keys.find((k) => k.frame === s), used = k ? [k] : keys, cur = used.map((k) => fromEase(k.easing)), one = cur.length && cur.every((x) => x === cur[0]) ? cur[0] : "", own = used[0] && typeof used[0].easing === "object" ? used[0].easing.bezier : null;
+  return <div className="curves">{CURVES.map((q) => <button key={q.id} title={q.about} className={cx(one === q.id && "on")} aria-pressed={one === q.id} onClick={() => setCurve(c, a, q.ease)}><svg viewBox="0 0 50 34" aria-hidden><path d={drawn(q.ease)} /></svg>{q.name}</button>)}
+    {mine.map((q) => <button key={"m" + q.name} title="Your curve. Right-click to delete it." className={cx("mine", one === "custom" && own && same(own, q.bezier) && "on")} onClick={() => setCurve(c, a, { bezier: q.bezier })} onContextMenu={(e) => menu(e, [{ label: "Delete this curve", run: () => setting("curves", mine.filter((x) => x.name !== q.name)) }])}><svg viewBox="0 0 50 34" aria-hidden><path d={drawn({ bezier: q.bezier })} /></svg>{q.name}</button>)}</div>;
+}
+/** A square where any curve can be drawn with two handles, then used and saved. */
+export function CurveBox({ c, a }: { c: Clip; a: Animated }) {
+  const sel = useGraph((g) => g.sel), keys = a.p.keyframes ?? [], k = keys.find((k) => k.frame === sel) ?? keys[0], from = k && typeof k.easing === "object" ? k.easing.bezier : k ? BZ[k.easing as string] ?? [0.33, 0, 0.67, 1] : [0.33, 0, 0.67, 1], [d, setD] = useState<number[] | null>(null), b = (d ?? from) as [number, number, number, number], el = useRef<SVGSVGElement>(null), mine = (useApp((x) => x.settings.curves) ?? []) as Mine[];
+  const [w, h, L, T, B] = [240, 170, 20, 45, 125], X = (v: number) => L + v * (w - L * 2), Y = (v: number) => B - v * (B - T);
+  useEffect(() => { setD(null); }, [c.id, a.path, sel, JSON.stringify(from)]);
+  const grab = (n: 0 | 1) => (e: React.PointerEvent) => { e.preventDefault(); const t = el.current!; t.setPointerCapture(e.pointerId); let v = [...b]; const m = (q: PointerEvent) => { const r = t.getBoundingClientRect(), x = ((q.clientX - r.left) / r.width) * w, y = ((q.clientY - r.top) / r.height) * h; v = [...v]; v[n * 2] = Math.round(Math.min(1, Math.max(0, (x - L) / (w - L * 2))) * 100) / 100; v[n * 2 + 1] = Math.round(Math.min(1.5, Math.max(-0.5, (B - y) / (B - T))) * 100) / 100; setD(v); }, u = () => { t.removeEventListener("pointermove", m); t.removeEventListener("pointerup", u); t.removeEventListener("pointercancel", u); if (keys.length > 1) setCurve(c, a, { bezier: v as Mine["bezier"] }); }; t.addEventListener("pointermove", m); t.addEventListener("pointerup", u); t.addEventListener("pointercancel", u); };
+  const keep = () => put({ modal: { kind: "rename", title: "Save curve", value: `My curve ${mine.length + 1}`, done: (name: string) => setting("curves", [...mine.filter((x) => x.name !== name), { name, bezier: b }]) } });
+  return <div className="cbox"><svg ref={el} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Curve editor"><path className="g" d={`M${X(0)} ${Y(0)}H${X(1)}M${X(0)} ${Y(1)}H${X(1)}M${X(0)} ${Y(0)}V${Y(1)}M${X(1)} ${Y(0)}V${Y(1)}`} /><path className="arm" d={`M${X(0)} ${Y(0)}L${X(b[0])} ${Y(b[1])}M${X(1)} ${Y(1)}L${X(b[2])} ${Y(b[3])}`} /><path className="line" d={`M${X(0)} ${Y(0)}C${X(b[0])} ${Y(b[1])} ${X(b[2])} ${Y(b[3])} ${X(1)} ${Y(1)}`} />{([0, 1] as const).map((n) => <circle key={n} className="hand" cx={X(b[n * 2])} cy={Y(b[n * 2 + 1])} r={6.5} onPointerDown={grab(n)} />)}</svg>
+    <p className="mute">{keys.length > 1 ? "Drag the two handles. The clip changes when you let go." : `Add two keyframes to ${a.name} to use a curve. You can already draw and save one.`}</p><div className="chips"><Btn onClick={keep}>Save this curve…</Btn></div></div>;
 }
 /** Frame, value and easing of the keyframe that is selected in the graph. */
 export function KeyFields({ c, a }: { c: Clip; a: Animated }) {
@@ -75,7 +89,7 @@ export function GraphDock({ onAdd, onJump }: { onAdd: () => void; onJump: (d: nu
   return <section className="dock" aria-label="Graph editor"><header><b>Graph Editor{a && <em> – {a.name}</em>}</b>
     <Icon label="Select and move" on={!g.add} onClick={() => useGraph.setState({ add: false })}><MousePointer2 size={13} /></Icon><Icon label="Add keyframes by clicking" on={g.add} onClick={() => useGraph.setState({ add: true })}><PenTool size={13} /></Icon><s /><Icon label="Previous keyframe (J)" onClick={() => onJump(-1)}><ChevronLeft size={14} /></Icon><Icon label="Add or remove a keyframe (K)" onClick={onAdd}><Diamond size={12} /></Icon><Icon label="Next keyframe (L)" onClick={() => onJump(1)}><ChevronRight size={14} /></Icon><s />
     {c && a && <div className="easer"><Select label="Easing" value={fromEase((k ?? a.p.keyframes?.[0])?.easing)} options={easeList((k ?? a.p.keyframes?.[0])?.easing)} onChange={(v) => v !== "custom" && setCurve(c, a, toEase(v))} /></div>}
-    <Icon label="Fit the graph" onClick={() => window.dispatchEvent(new Event("keo-graph-fit"))}><Maximize size={12} /></Icon><Icon label="Clear this animation" disabled={!a?.p.keyframes?.length} onClick={() => c && a && saveKeys(c, a.path, [], "Clear animation")}><RotateCcw size={12} /></Icon><Icon label="Undo" disabled={!undo} onClick={() => act("undo")}><Undo2 size={13} /></Icon><span className="grow" /><b className="pt">Keyframe Presets</b><Icon label="Close the graph editor" onClick={() => put({ dock: false })}><X size={13} /></Icon></header>
+    <Icon label="Fit the graph" onClick={() => window.dispatchEvent(new Event("keo-graph-fit"))}><Maximize size={12} /></Icon><Icon label="Clear this animation" disabled={!a?.p.keyframes?.length} onClick={() => c && a && saveKeys(c, a.path, [], "Clear animation")}><RotateCcw size={12} /></Icon><Icon label="Undo" disabled={!undo} onClick={() => act("undo")}><Undo2 size={13} /></Icon><span className="grow" /><b className="pt">Curves</b><Icon label="Close the graph editor" onClick={() => put({ dock: false })}><X size={13} /></Icon></header>
     {c && a ? <div className="dockin"><nav>{main.length > 0 && <small>Transform</small>}{main.map(item)}{more.length > 0 && <small>More</small>}{more.map(item)}</nav><Graph key={c.id + a.path} c={c} a={a} /><Presets c={c} a={a} /></div> : <Empty title="Select a clip">Its movement, size and other settings can be animated here.</Empty>}</section>;
 }
 export const selOne = () => app().sel[0];

@@ -10,7 +10,7 @@ import { moving, useEntry } from "../store";
 import { volume } from "../../../Preview";
 
 export type Look = { zoom: number; guides: string[]; compare: boolean };
-const GUIDES: [string, string][] = [["safe", "Safe areas"], ["thirds", "Thirds"], ["centre", "Centre cross"], ["16:9", "16:9 frame"], ["9:16", "9:16 frame"], ["1:1", "Square frame"], ["4:5", "4:5 frame"], ["2.39:1", "2.39:1 frame"]];
+export const GUIDES: [string, string][] = [["safe", "Safe areas"], ["thirds", "Thirds"], ["centre", "Centre cross"], ["16:9", "16:9 frame"], ["9:16", "9:16 frame"], ["1:1", "Square frame"], ["4:5", "4:5 frame"], ["2.39:1", "2.39:1 frame"]];
 const speeds: [string, string][] = [["0.25", "0.25×"], ["0.5", "0.5×"], ["1", "1×"], ["1.5", "1.5×"], ["2", "2×"], ["4", "4×"], ["8", "8×"]];
 export const useSource = (): { s: Viewed; m: Media } | null => { const s = useApp((s) => s.source), p = useProject(), m = p?.media.find((m) => m.id === s?.media); return s && m ? { s, m } : null; };
 
@@ -37,7 +37,7 @@ function Compare({ s, m }: { s: Viewed; m: Media }) {
   if (playing) return <p className="hint">Pause to compare</p>;
   return <div ref={el} className="compare" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); go(e); }} onPointerMove={(e) => e.buttons & 1 && go(e)}>{u && <><img src={u[1]} alt="Proxy" /><img src={u[0]} alt="Original" style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }} /></>}<b style={{ left: at + "%" }} /><em>Original</em><em>Proxy</em></div>;
 }
-function Bar({ s, m }: { s: Viewed; m: Media }) {
+export function Bar({ s, m }: { s: Viewed; m: Media }) {
   const t = srcTime(s, usePlay((x) => x.at)), n = Math.max(1 / srcFps(s), m.duration), el = useRef<HTMLDivElement>(null), pc = (v: number) => `${Math.min(100, Math.max(0, (v / n) * 100))}%`;
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return Math.min(n, Math.max(0, ((x - b.left) / b.width) * n)); };
   const edge = (i: 0 | 1) => (e: React.PointerEvent) => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; el.setPointerCapture(e.pointerId); const go = (q: PointerEvent) => { const v: [number, number] = [...m.marks!]; v[i] = i ? Math.max(v[0] + 0.05, at(q.clientX)) : Math.min(v[1] - 0.05, at(q.clientX)); setMarks(m, v); seekSource(i ? v[1] - 1 / srcFps(s) : v[0]); }, up = () => { el.removeEventListener("pointermove", go); el.removeEventListener("pointerup", up); }; el.addEventListener("pointermove", go); el.addEventListener("pointerup", up); };

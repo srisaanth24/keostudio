@@ -213,3 +213,56 @@ fn crops_leave_a_picture() {
     assert_eq!(set(json!([0.1, 0.2, 0.3, 0.0])).unwrap().0.seq().tracks[0].clips[0].crop, [0.1, 0.2, 0.3, 0.0]);
     assert!(set(json!([0.6, 0.0, 0.4, 0.0])).is_err() && set(json!([-0.1, 0.0, 0.0, 0.0])).is_err());
 }
+
+#[test]
+fn copies_can_go_above_as_an_overlay() {
+    let (p, a, b) = with_clips();
+    let (q, n) = go(&p, json!({"operation":"duplicate_clips","clip_ids":[a, b],"above":true}));
+    let track = |id: &str| q.seq().tracks.iter().position(|t| t.clips.iter().any(|c| c.id == id)).unwrap();
+    let clip = |id: &str| q.seq().clip(id).unwrap();
+    assert_eq!(n.created.len(), 2);
+    assert_eq!(track(&n.created[0]), track(&n.created[1]), "copies of one track share a track");
+    assert!(track(&n.created[0]) > track(&a));
+    assert_eq!((clip(&n.created[0]).start, clip(&n.created[1]).start), (clip(&a).start, clip(&b).start));
+    assert!(clip(&n.created[0]).audio.muted && !clip(&a).audio.muted);
+    // The originals have not moved, and doing it again goes higher still.
+    assert_eq!(clip(&b), p.seq().clip(&b).unwrap());
+    let (r, m) = go(&q, json!({"operation":"duplicate_clips","clip_ids":[a],"above":true}));
+    assert!(r.seq().tracks.iter().position(|t| t.clips.iter().any(|c| c.id == m.created[0])).unwrap() > track(&n.created[0]));
+}
+#[test]
+fn keyframes_move_together() {
+    let (p, a, _) = with_clips();
+    let k = |v: serde_json::Value| cmd(json!({"operation":"set_keyframes","clip_id":a,"property":v[0],"keyframes":v[1]}));
+    let p = apply(&p, &[k(json!(["transform.x", [{"frame":0,"value":0},{"frame":10,"value":5},{"frame":20,"value":9}]])), k(json!(["transform.opacity", [{"frame":10,"value":0.5},{"frame":30,"value":1}]]))]).unwrap().0;
+    let at = |p: &Project| { let t = &p.seq().clip(&a).unwrap().transform; (t.x.keyframes.iter().map(|k| k.frame).collect::<Vec<_>>(), t.opacity.keyframes.iter().map(|k| k.frame).collect::<Vec<_>>()) };
+    assert_eq!(at(&go(&p, json!({"operation":"move_keyframes","clip_id":a,"frames":[10],"delta":4})).0), (vec![0, 14, 20], vec![14, 30]));
+    // Onto another keyframe, it takes that place. One setting can move alone, and nothing leaves the clip.
+    let q = go(&p, json!({"operation":"move_keyframes","clip_id":a,"frames":[10],"delta":10})).0;
+    assert_eq!(at(&q), (vec![0, 20], vec![20, 30])); assert_eq!(q.seq().clip(&a).unwrap().transform.x.keyframes[1].value, 5.0);
+    assert_eq!(at(&go(&p, json!({"operation":"move_keyframes","clip_id":a,"frames":[10],"delta":3,"property":"transform.x"})).0), (vec![0, 13, 20], vec![10, 30]));
+    assert_eq!(at(&go(&p, json!({"operation":"move_keyframes","clip_id":a,"frames":[0, 10],"delta":-50})).0).0, vec![0, 10, 20]);
+    assert_eq!(at(&go(&p, json!({"operation":"remove_keyframes","clip_id":a,"frames":[10]})).0), (vec![0, 20], vec![30]));
+    assert!(apply(&p, &[cmd(json!({"operation":"move_keyframes","clip_id":a,"frames":[7],"delta":1}))]).is_err());
+}
+#[test]
+fn markers_can_be_renamed_moved_and_coloured() {
+    let (p, _, _) = with_clips();
+    let p = apply(&p, &[cmd(json!({"operation":"add_marker","frame":5,"name":"One"})), cmd(json!({"operation":"add_marker","frame":9,"name":"Two"}))]).unwrap().0;
+    let id = p.seq().markers[0].id.clone();
+    let q = go(&p, json!({"operation":"update_marker","marker_id":id,"frame":30,"name":"Drop","color":"#ff0044"})).0;
+    let m = q.seq().markers.last().unwrap(); assert_eq!((m.id.as_str(), m.frame, m.name.as_str(), m.color.as_str()), (id.as_str(), 30, "Drop", "#ff0044"));
+    assert!(apply(&p, &[cmd(json!({"operation":"update_marker","marker_id":id,"color":"red"}))]).is_err());
+}
+
+#[test]
+fn tracks_can_change_places() {
+    let (p, _, _) = with_clips();
+    let p = go(&go(&p, json!({"operation":"add_track","kind":"video"})).0, json!({"operation":"add_track","kind":"video"})).0;
+    let order = |p: &Project| p.seq().tracks.iter().map(|t| (t.kind, t.id.clone())).collect::<Vec<_>>();
+    let (old, n) = (order(&p), p.seq().tracks.iter().filter(|t| t.kind == TrackKind::Video).count());
+    let q = go(&p, json!({"operation":"move_track","track_id":old[0].1,"position":99})).0;
+    assert_eq!(order(&q)[n - 1], old[0]); assert_eq!(order(&q)[n..], old[n..], "sound tracks stay below the pictures");
+    let r = go(&q, json!({"operation":"move_track","track_id":old[0].1,"position":0})).0;
+    assert_eq!(order(&r), old);
+}

@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Eye, EyeOff, Focus, Trash2 } from "lucide-react";
 import { openSettings, act, app, cutAll, edit, findClip, joins, live, type Cut, mediaOf, now, put, refreshSettings, settle, task, useApp, useClip, useProject } from "./hooks";
 import { background, canCrop, crop } from "./actions";
+import { CURVES, curveOf } from "./curves";
 import { AnimationSection } from "./panels/Animations";
 import { Keyframes } from "./panels/Keyframes";
 import { ClipTools } from "./panels/Mcp";
@@ -10,10 +11,9 @@ import { Btn, Color, cx, Empty, Icon, Num, Prop, Row, Section, Select, Slider, T
 import { MediaInspector } from "./modules/media/components/MediaInspector";
 import { openSource } from "./modules/media/services";
 
-export const EASE: [string, string][] = [["linear", "Linear"], ["ease_in", "Ease in"], ["ease_out", "Ease out"], ["ease_in_out", "Ease in and out"], ["hold", "Hold"], ["bounce", "Bounce"], ["elastic", "Elastic"], ["snappy", "Snappy"], ["overshoot", "Back"]];
-const CURVE: Record<string, Easing> = { snappy: { bezier: [0.16, 1, 0.3, 1] }, overshoot: { bezier: [0.34, 1.56, 0.64, 1] } };
-export const toEase = (v: string): Easing => CURVE[v] ?? (v as Easing);
-export const fromEase = (e: Easing | undefined): string => (typeof e === "object" ? Object.keys(CURVE).find((k) => JSON.stringify((CURVE[k] as any).bezier) === JSON.stringify(e.bezier.map((x) => Math.round(x * 100) / 100))) ?? "custom" : e ?? "linear");
+export const EASE: [string, string][] = CURVES.map((c) => [c.id, c.name]);
+export const toEase = (v: string): Easing => CURVES.find((c) => c.id === v)?.ease ?? (v as Easing);
+export const fromEase = (e: Easing | undefined): string => curveOf(e)?.id ?? "custom";
 export const easeList = (e?: Easing): [string, string][] => (fromEase(e) === "custom" ? [...EASE, ["custom", "Custom curve"]] : EASE);
 const ANIM = ["none", "fade", "slide_up", "slide_down", "slide_left", "slide_right", "pop", "typewriter", "word_by_word", "letter_fade", "blur_in", "tracking", "karaoke", "wave"].map((a) => [a, nice(a)] as [string, string]);
 export const BLEND = ["normal", "add", "screen", "multiply", "overlay", "soft_light", "darken", "lighten", "difference"].map((a) => [a, nice(a)] as [string, string]);

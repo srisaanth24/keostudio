@@ -1,16 +1,20 @@
-import { ArrowRightToLine, ChevronLeft, ChevronRight, Copy, CopyPlus, Crop, Diamond, FoldHorizontal, Group, Layers, LayoutPanelTop, Link2, Spline, Ungroup, Unlink, Mic, AudioLines, Flag, Lock, LockOpen, Magnet, Maximize, Minus, MousePointer2, Plus, Redo2, Scissors, Slice, Trash2, Undo2, Eye, EyeOff, ArrowLeftToLine, Volume2, VolumeX } from "lucide-react";
-import { openRecord } from "./Record";
-import { addKey, canCrop, crop, detach, duplicate, jumpKey, layoutMenu, linked, mates, openGraph, toggleGroup, toggleLink, trimTo } from "./actions";
+import { AudioLines, ChevronDown, Lock, LockOpen, LayoutPanelTop, Maximize, Minus, Plus, Eye, EyeOff, Volume2, VolumeX } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { act, allClips, app, call_edit_key, cutAll, cutTo, edit, fail, findClip, image, length, mediaOf, now, overAll, place, project, put, rate, seek, setting, toast, useApp, usePlay, useProject, wave, type DragItem, type MenuItem } from "./hooks";
+import { canCrop, crop, duplicateMenu, layoutMenu, linked, mates, raise, together, toggleGroup, toggleLink } from "./actions";
+import { act, allClips, app, call_edit_key, cutAll, cutTo, edit, fail, findClip, image, length, mediaOf, now, overAll, place, project, put, rate, seek, toast, useApp, usePlay, useProject, wave, type DragItem, type MenuItem } from "./hooks";
 import { call } from "./api";
 import { addLayer } from "./panels/Layers";
 import { touch } from "./Preview";
+import { removeSel, splitAt } from "./timeline/edits";
+import { Keys } from "./timeline/Keys";
+import { FlagLines, Flags, MarkerCard } from "./timeline/Markers";
+import { ClipBar, ToolBar } from "./timeline/tools";
 import { at, fps, timecode, type Clip, type Media, type Project, type Track } from "./types";
 import { cx, Icon, menu, Slider } from "./ui";
+import { ROWS, setWs, useWs } from "./workspace";
 
-const HEAD = 176, RULER = 26, VH = 56, AH = 46;
-const rowH = (t: Track) => (t.kind === "video" ? VH : AH);
+export { removeSel, splitAt };
+export const HEAD = 176; const TICKS = 26, FLAGS = 18;
 const rows = (tracks: Track[]) => [...tracks.filter((t) => t.kind === "video").reverse(), ...tracks.filter((t) => t.kind === "audio")];
 type Drag = { mode: "move" | "start" | "end"; ids: string[]; delta: number; row: number; line: number | null; fresh: boolean; main: string; lone: boolean };
 
@@ -45,10 +49,9 @@ const Picture = memo(function Picture({ c, m, zoom, a, b, h, r, audio }: { c: Cl
   }, [c.source_in, c.duration, c.reverse, c.speed, c.audio.volume_db, c.audio.muted, m.path, zoom, a, b, h]);
   return <canvas ref={el} style={{ left: a, width: w, height: h }} />;
 });
-function keysOf(c: Clip) { const s = new Set<number>(); const add = (p: any) => p?.keyframes?.forEach((k: any) => s.add(k.frame)); Object.values(c.transform).forEach((v) => typeof v === "object" && add(v)); add(c.audio.volume_db); add(c.speed); add(c.grade.intensity); c.effects.forEach((e) => Object.values(e.params).forEach(add)); c.masks.forEach((m) => [m.x, m.y, m.width, m.opacity].forEach(add)); return [...s]; }
 
-const ClipView = memo(function ClipView({ c, t, m, zoom, on, dx, dy, trim, alt, x0, x1, down, ctx, fpsv, shade, tint }: { c: Clip; t: Track; m?: Media; zoom: number; on: boolean; dx: number; dy: number; trim: [number, number]; alt: boolean; x0: number; x1: number; down: (e: React.PointerEvent, c: Clip, t: Track) => void; ctx: (e: React.MouseEvent, c: Clip) => void; fpsv: number; shade: boolean; tint: string }) {
-  const s = c.start + trim[0], d = Math.max(1, c.duration - trim[0] + trim[1]), left = s * zoom, wide = d * zoom, width = Math.max(2, wide > 9 ? wide - 2 : wide), h = rowH(t) - 6;
+const ClipView = memo(function ClipView({ c, t, m, h, zoom, on, dx, dy, trim, alt, x0, x1, down, ctx, fpsv, shade, tint }: { c: Clip; t: Track; m?: Media; h: number; zoom: number; on: boolean; dx: number; dy: number; trim: [number, number]; alt: boolean; x0: number; x1: number; down: (e: React.PointerEvent, c: Clip, t: Track) => void; ctx: (e: React.MouseEvent, c: Clip) => void; fpsv: number; shade: boolean; tint: string }) {
+  const s = c.start + trim[0], d = Math.max(1, c.duration - trim[0] + trim[1]), left = s * zoom, wide = d * zoom, width = Math.max(2, wide > 9 ? wide - 2 : wide);
   const a = Math.max(0, Math.floor((x0 - left - 300) / 200) * 200), b = Math.min(width, Math.ceil((x1 - left + 300) / 200) * 200);
   const kind = c.source.type === "media" ? (t.kind === "audio" ? "audio" + tint : m?.offline ? "gone" : "video") : c.source.type;
   return <div data-clip={c.id} className={cx("clip", kind, width > 22 && "caps", alt && "alt", on && "on", !c.enabled && "off", shade && "shade")} style={{ left, width, height: h, transform: dx || dy ? `translate(${dx}px,${dy}px)` : undefined, zIndex: dx || dy ? 5 : undefined }} onPointerDown={(e) => down(e, c, t)} onContextMenu={(e) => ctx(e, c)} title={`${c.name}\n${timecode(c.duration, { num: Math.round(fpsv * 1000), den: 1000 })}`}>
@@ -57,25 +60,28 @@ const ClipView = memo(function ClipView({ c, t, m, zoom, on, dx, dy, trim, alt, 
     {c.transition_in && <i className="tr in" style={{ width: Math.min(width, c.transition_in.duration * zoom) }} />}{c.transition_out && <i className="tr out" style={{ width: Math.min(width, c.transition_out.duration * zoom) }} />}
     {c.animation_in && <i className="an" title="In animation" style={{ left: 0, width: Math.min(width, c.animation_in.duration * zoom) }} />}{c.animation_out && <i className="an" title="Out animation" style={{ right: 0, width: Math.min(width, c.animation_out.duration * zoom) }} />}{c.animation_combo && <i className="an all" title="Combo animation" />}
     {c.audio.fade_in > 0 && <i className="fade in" style={{ width: Math.min(width, c.audio.fade_in * zoom) }} />}{c.audio.fade_out > 0 && <i className="fade out" style={{ width: Math.min(width, c.audio.fade_out * zoom) }} />}
-    {zoom > 0.15 && keysOf(c).filter((k) => k >= 0 && k <= c.duration && k * zoom + left > x0 - 20 && k * zoom + left < x1 + 20).slice(0, 200).map((k) => <u key={k} style={{ left: k * zoom }} />)}</div>;
+    {zoom > 0.08 && <Keys c={c} zoom={zoom} a={x0 - left} b={x1 - left} on={on} locked={t.locked} />}</div>;
+}, (a, b) => {
+  // A track is a new object after any change on it. Only its kind and lock matter to a clip that stayed the same.
+  for (const k of Object.keys(b) as (keyof typeof b)[]) if (a[k] !== b[k] && !(k === "t" && a.t.id === b.t.id && a.t.kind === b.t.kind && a.t.locked === b.t.locked)) return false;
+  return true;
 });
 /** The block where one clip ends and the next begins. It shows the transition there, and a click chooses that place for one. */
-function Joint({ x, h, clip, edge, has, on, name }: { x: number; h: number; clip: string; edge: "in" | "out"; has: boolean; on: boolean; name: string }) {
+const Joint = memo(function Joint({ x, h, clip, edge, has, on, name }: { x: number; h: number; clip: string; edge: "in" | "out"; has: boolean; on: boolean; name: string }) {
   const pick = () => put({ cut: { clip, edge }, tab: "transitions", leftOpen: true, right: "props" });
   return <button className={cx("joint", edge, has && "has", on && "on")} style={{ left: x, top: 2 + h / 2 }} title={name} aria-label={name} onPointerDown={(e) => e.stopPropagation()} onClick={pick} onContextMenu={(e) => { e.stopPropagation(); const f = findClip(project(), clip)?.clip, t = edge === "in" ? f?.transition_in : f?.transition_out; menu(e, [{ label: has ? "Change transition…" : "Add transition…", run: pick }, { label: "Use on every cut", off: !t, run: () => cutAll(t!) }, null, { label: "Remove transition", off: !has, run: () => cutTo({ clip, edge }, null) }]); }}>{has ? <svg viewBox="0 0 10 10"><path d="M0 1L5 5L0 9ZM10 1L5 5L10 9Z" /></svg> : <svg viewBox="0 0 10 10"><path d="M4.2 1h1.6v3.2H9v1.6H5.8V9H4.2V5.8H1V4.2h3.2Z" /></svg>}</button>;
-}
+});
 function Playhead({ zoom, h, scroller }: { zoom: number; h: number; scroller: React.RefObject<HTMLDivElement | null> }) {
   const f = usePlay((s) => s.frame), playing = usePlay((s) => s.playing);
   useEffect(() => { const s = scroller.current; if (!playing || !s) return; const x = f * zoom, w = s.clientWidth - HEAD; if (x > s.scrollLeft + w - 30 || x < s.scrollLeft) s.scrollLeft = Math.max(0, x - 40); }, [f]);
   return <div className="playhead" style={{ transform: `translateX(${HEAD + f * zoom}px)`, height: h }}><b /></div>;
 }
-export const splitAt = (ids: string[], f: number) => { const p = project(); const v = ids.length ? mates(ids, p) : allClips(p).map((c) => c.id); const c = v.map((i) => findClip(p, i)).filter((x) => x && !x.track.locked && f > x.clip.start && f < x.clip.start + x.clip.duration); if (!c.length) return toast("Move the playhead over a clip to split it"); return edit(c.map((x) => ({ operation: "split_clip", clip_id: x!.clip.id, frame: f })), "Split"); };
-export const removeSel = (ripple = false) => { const s = app().sel; if (s.length) edit([{ operation: "remove_clips", clip_ids: s, ripple }], ripple ? "Ripple delete" : "Delete").then((r) => r && put({ sel: [] })); };
 export const fit = () => { const p = project(), el = document.querySelector(".tl .scroll"); if (!p || !el) return; const n = length(p); if (n) put({ zoom: Math.min(24, Math.max(0.01, (el.clientWidth - HEAD - 40) / n)) }); el.scrollLeft = 0; };
 export function clipMenu(c: Clip): MenuItem[] {
-  const p = project(), s = app().sel.includes(c.id) ? app().sel : mates([c.id]), m = mediaOf(p, c), on = (commands: any[], l: string) => edit(commands, l);
+  const p = project(), s = app().sel.includes(c.id) ? app().sel : [c.id], m = mediaOf(p, c), on = (commands: any[], l: string) => edit(commands, l);
   return [
-    { label: "Split at playhead", key: "S", run: () => splitAt(s, now()) }, { label: "Copy", key: "⌘C", run: () => call("copy", { clips: s }).catch(fail) }, { label: "Paste look (effects and colour)", run: () => act("paste_look", { clips: s }) }, { label: "Duplicate", key: "⌘D", run: () => on([{ operation: "duplicate_clips", clip_ids: s }], "Duplicate") }, null,
+    { label: "Split at playhead", key: "S", run: () => splitAt(s, now()) }, { label: "Copy", key: "⌘C", run: () => call("copy", { clips: s }).catch(fail) }, { label: "Paste look (effects and colour)", run: () => act("paste_look", { clips: s }) }, { label: "Duplicate", items: duplicateMenu() }, null,
+    { label: "Move to the track above", run: () => raise(1, c.id) }, { label: "Move to the track below", run: () => raise(-1, c.id) }, { label: "Select everything linked with it", off: !c.link && !c.group, run: () => put({ sel: mates([c.id]) }) },
     { label: c.enabled ? "Disable" : "Enable", run: () => on(s.map((i) => ({ operation: "set_clip", clip_id: i, options: { enabled: !c.enabled } })), c.enabled ? "Disable" : "Enable") },
     { label: "Animate…", off: c.source.type === "adjustment" || m?.kind === "audio", run: () => put({ sel: s, tab: "motion", motionTab: "animations" }) },
     { label: "Crop…", off: !canCrop(c), run: () => { put({ sel: s }); crop(); } }, { label: c.group ? "Ungroup" : "Group", off: !c.group && s.length < 2, run: () => { put({ sel: s }); toggleGroup(); } }, { label: c.link ? "Unlink" : "Link", off: !c.link && s.length < 2, run: () => { put({ sel: s }); toggleLink(); } },
@@ -89,11 +95,12 @@ export function clipMenu(c: Clip): MenuItem[] {
 }
 
 export function Timeline({ height }: { height: number }) {
-  const p = useProject()!, sel = useApp((s) => s.sel), zoom = useApp((s) => s.zoom), tool = useApp((s) => s.tool), settings = useApp((s) => s.settings), range = useApp((s) => s.range), st = useApp((s) => s.st)!, drag = useApp((s) => s.drag), cut = useApp((s) => s.cut);
-  const seq = p.sequences.find((s) => s.id === p.active_sequence)!, list = useMemo(() => rows(seq.tracks), [seq]), end = length(p), r = fps(p.settings.fps);
-  const scroller = useRef<HTMLDivElement>(null), [view, setView] = useState([0, 1200]), [dg, setDg] = useState<Drag | null>(null), [box, setBox] = useState<null | { x: number; y: number; w: number; h: number }>(null), [hover, setHover] = useState<null | { x: number; y: number; w: number; h: number }>(null);
-  const snapOn = settings.snapping !== false, ripple = !!settings.ripple_trim;
-  const tops = useMemo(() => { let y = RULER + 22; return list.map((t) => { const v = y; y += rowH(t); return v; }); }, [list]), total = (tops.at(-1) ?? RULER) + (list.length ? rowH(list.at(-1)!) : 0) + 34;
+  const p = useProject()!, sel = useApp((s) => s.sel), zoom = useApp((s) => s.zoom), tool = useApp((s) => s.tool), settings = useApp((s) => s.settings), range = useApp((s) => s.range), drag = useApp((s) => s.drag), cut = useApp((s) => s.cut), size = useWs().rows, bar = useWs().showBar;
+  const [VH, AH] = ROWS[size] ?? ROWS.normal, rowH = (t: Track) => (t.kind === "video" ? VH : AH);
+  const seq = p.sequences.find((s) => s.id === p.active_sequence)!, RULER = TICKS + (seq.markers.length ? FLAGS : 0), list = useMemo(() => rows(seq.tracks), [seq]), end = length(p), r = fps(p.settings.fps);
+  const scroller = useRef<HTMLDivElement>(null), [view, setView] = useState([0, 1200]), [dg, setDg] = useState<Drag | null>(null), [box, setBox] = useState<null | { x: number; y: number; w: number; h: number }>(null), [hover, setHover] = useState<null | { x: number; y: number; w: number; h: number }>(null), [lift, setLift] = useState<null | { id: string; y: number }>(null);
+  const snapOn = settings.snapping !== false, floor = height - 38 - (bar ? 30 : 0);
+  const tops = useMemo(() => { let y = RULER + 22; return list.map((t) => { const v = y; y += rowH(t); return v; }); }, [list, RULER, VH]), total = (tops.at(-1) ?? RULER) + (list.length ? rowH(list.at(-1)!) : 0) + 34;
   const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media]);
   const see = () => { const s = scroller.current; if (s) setView((v) => { const a = Math.floor(s.scrollLeft / 200) * 200, b = a + Math.ceil(s.clientWidth / 200) * 200 + 200; return v[0] === a && v[1] === b ? v : [a, b]; }); };
   useEffect(() => { see(); const o = new ResizeObserver(see); o.observe(scroller.current!); const f = () => fit(); addEventListener("keo-fit", f); return () => { o.disconnect(); removeEventListener("keo-fit", f); }; }, []);
@@ -110,10 +117,12 @@ export function Timeline({ height }: { height: number }) {
     e.stopPropagation(); if (cut) put({ cut: null });
     if (tool === "blade") { const f = Math.round(frameAt(e.clientX)); if (!t.locked && f > c.start && f < c.start + c.duration) edit(linked(c).filter((x) => f > x.start && f < x.start + x.duration).map((x) => ({ operation: "split_clip", clip_id: x.id, frame: f })), "Split"); return; }
     const multi = e.shiftKey || e.metaKey || e.ctrlKey, was = sel.includes(c.id);
-    if (multi) return put({ sel: was ? sel.filter((i) => !mates([c.id]).includes(i)) : [...new Set([...sel, ...mates([c.id])])] });
-    if (!was) put({ sel: mates([c.id]), right: app().right === "ai" && !app().st?.draft && app().aiMode === "selection" ? "ai" : "props" });
+    if (multi) return put({ sel: was ? sel.filter((i) => i !== c.id) : [...sel, c.id] });
+    if (!was) put({ sel: [c.id], right: app().right === "ai" && !app().st?.draft && app().aiMode === "selection" ? "ai" : "props" });
+    if (was && app().keysel) put({ keysel: null });
     if (t.locked) return;
-    const ids = was ? sel : mates([c.id]), el = e.currentTarget as HTMLElement, b = el.getBoundingClientRect(), edge = Math.min(8, b.width / 4), mode: Drag["mode"] = e.clientX - b.left < edge ? "start" : b.right - e.clientX < edge ? "end" : "move";
+    // One clip is selected, and what is linked with it comes along when it moves.
+    const ids = together(was ? sel : [c.id]), el = e.currentTarget as HTMLElement, b = el.getBoundingClientRect(), edge = Math.min(8, b.width / 4), mode: Drag["mode"] = e.clientX - b.left < edge ? "start" : b.right - e.clientX < edge ? "end" : "move";
     const x0 = e.clientX, y0 = e.clientY, copy = e.altKey, moving = ids.map((i) => findClip(p, i)!).filter(Boolean), row0 = list.findIndex((q) => q.id === t.id), twins = mode === "move" ? [] : linked(c).filter((x) => x.id === c.id || (mode === "start" ? x.start === c.start : x.start + x.duration === c.start + c.duration)), pts = points(mode === "move" ? ids : twins.map((x) => x.id)), lone = moving.filter((x) => x.track.kind === t.kind).length === 1;
     const m = mediaOf(p, c), still = !m || m.kind === "image" || m.kind === "svg";
     const src = still || c.speed.keyframes?.length ? Infinity : Math.floor((m!.duration * r - c.source_in) / c.speed.value);
@@ -131,7 +140,7 @@ export function Timeline({ height }: { height: number }) {
     };
     const up = async () => {
       removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      if (!g) { if (was && ids.length > 1) put({ sel: mates([c.id]) }); return; }
+      if (!g) { if (was && sel.length > 1) put({ sel: [c.id] }); return; }
       const { delta, row, fresh } = g, others = ids.filter((i) => i !== c.id), rest = others.length && delta ? [{ operation: "move_clips", clip_ids: others, delta, track_delta: 0 }] : [];
       if (mode === "move") {
         if (copy) await act("copy", { clips: ids }).then(() => act("paste", { start: Math.min(...moving.map((x) => x.clip.start)) + delta })).then((r) => r?.created && put({ sel: r.created }));
@@ -145,13 +154,14 @@ export function Timeline({ height }: { height: number }) {
   };
   // The clips keep the same two handlers for good, so moving one does not redraw the rest.
   const hands = useRef({ down, sel }); hands.current = { down, sel };
-  const press = useCallback((e: React.PointerEvent, c: Clip, t: Track) => hands.current.down(e, c, t), []), open = useCallback((e: React.MouseEvent, c: Clip) => { if (!hands.current.sel.includes(c.id)) put({ sel: [c.id] }); menu(e, clipMenu(c)); }, []);
+  const list0 = useRef(list); list0.current = list;
+  const press = useCallback((e: React.PointerEvent, c: Clip, t: Track) => hands.current.down(e, c, list0.current.find((x) => x.id === t.id) ?? t), []), open = useCallback((e: React.MouseEvent, c: Clip) => { if (!hands.current.sel.includes(c.id)) put({ sel: [c.id] }); menu(e, clipMenu(c)); }, []);
   const chosen = useMemo(() => new Set(sel), [sel]);
   const blank = (e: React.PointerEvent) => {
     if (e.button) return;
     const s = scroller.current!, b = s.getBoundingClientRect(), X = (x: number) => x - b.left + s.scrollLeft, Y = (y: number) => y - b.top + s.scrollTop, x0 = X(e.clientX), y0 = Y(e.clientY), keep = e.shiftKey ? sel : []; let moved = false;
     const move = (m: PointerEvent) => { const q = { x: Math.min(x0, X(m.clientX)), y: Math.min(y0, Y(m.clientY)), w: Math.abs(X(m.clientX) - x0), h: Math.abs(Y(m.clientY) - y0) }; if (!moved && q.w + q.h < 6) return; moved = true; setBox(q); const a = (q.x - HEAD) / zoom, z = (q.x + q.w - HEAD) / zoom; const got = [...new Set([...keep, ...list.flatMap((t, i) => (tops[i] < q.y + q.h && tops[i] + rowH(t) > q.y && !t.locked ? t.clips.filter((c) => c.start < z && c.start + c.duration > a).map((c) => c.id) : []))])]; put({ sel: got }); };
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); setBox(null); if (moved) put({ sel: mates(app().sel) }); if (!moved) { put({ sel: [] }); touch(); seek(frameAt(e.clientX)); } };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); setBox(null); if (!moved) { put({ sel: [] }); touch(); seek(frameAt(e.clientX)); } };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
   const scrub = (e: React.PointerEvent) => { if (e.button) return; e.stopPropagation(); const el = e.currentTarget; el.setPointerCapture(e.pointerId); const go = (x: number) => { let f = frameAt(x); const s = snap([f], [0, ...seq.markers.map((m) => m.frame), ...allClips(p).flatMap((c) => [c.start, c.start + c.duration])]); if (s) f += s[0]; touch(); seek(f); }; go(e.clientX); const move = (m: PointerEvent) => go(m.clientX), up = () => { el.removeEventListener("pointermove", move as any); el.removeEventListener("pointerup", up); }; el.addEventListener("pointermove", move as any); el.addEventListener("pointerup", up); };
@@ -177,39 +187,46 @@ export function Timeline({ height }: { height: number }) {
   const step = useMemo(() => { const o = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200].map((s) => s * r); const f = [1, 2, 5, 10].filter((v) => v < r / 2); return [...f, ...o].find((s) => s * zoom >= 84) ?? 7200 * r; }, [zoom, r]);
   const ticks = []; for (let f = Math.floor(view[0] / zoom / step) * step; f * zoom < view[1]; f += step) ticks.push(Math.round(f));
   const track = (t: Track, o: object, l: string) => edit([{ operation: "set_track", track_id: t.id, options: o }], l);
-  const audio = seq.tracks.filter((t) => t.kind === "audio"), first = findClip(p, sel[0])?.clip, grouped = !!first?.group, joined = !!first?.link, dock = useApp((s) => s.dock), tab = useApp((s) => (s.leftOpen ? s.tab : null));
+  const audio = seq.tracks.filter((t) => t.kind === "audio"), marks = useMemo(() => [...seq.markers].sort((a, b) => a.frame - b.frame), [seq.markers]);
+  const snapFlag = (f: number, skip: number) => { const s = snap([f], points([]).filter((x) => x !== skip)); return s ? f + s[0] : f; };
+  const spot = (f: number) => { const b = scroller.current!.getBoundingClientRect(); return { x: b.left + HEAD + f * app().zoom - scroller.current!.scrollLeft, y: b.top }; };
+  /** Tracks change places by dragging their heads. */
+  const carry = (e: React.PointerEvent, t: Track) => {
+    e.stopPropagation(); if (e.button || (e.target as HTMLElement).closest("button")) return;
+    const own = list.filter((x) => x.kind === t.kind), from = own.indexOf(t), y0 = e.clientY; let to = from, on = false; if (own.length < 2) return;
+    const move = (q: PointerEvent) => { if (!on && Math.abs(q.clientY - y0) < 5) return; on = true; const h = rowH(t); to = Math.min(own.length - 1, Math.max(0, from + Math.round((q.clientY - y0) / h))); const base = tops[list.indexOf(own[0])]; setLift({ id: t.id, y: base + (to > from ? to + 1 : to) * h }); };
+    const up = async () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); if (on && to !== from) await edit([{ operation: "move_track", track_id: t.id, position: t.kind === "video" ? own.length - 1 - to : to }], "Move track"); setLift(null); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  };
+  const trackMenu = (t: Track): MenuItem[] => { const own = seq.tracks.filter((x) => x.kind === t.kind), i = own.indexOf(t), up = t.kind === "video" ? 1 : -1; return [
+    { label: "Rename…", run: () => put({ modal: { kind: "rename", title: "Rename track", value: t.name, done: (v: string) => track(t, { name: v }, "Rename track") } }) }, { label: "Move track up", off: !own[i + up], run: () => edit([{ operation: "move_track", track_id: t.id, position: i + up }], "Move track") }, { label: "Move track down", off: !own[i - up], run: () => edit([{ operation: "move_track", track_id: t.id, position: i - up }], "Move track") }, { label: "Row height", items: (["small", "normal", "large"] as const).map((k) => ({ label: { small: "Small", normal: "Normal", large: "Large" }[k], on: size === k, run: () => setWs({ rows: k }) })) }, null,
+    { label: "Select all clips", run: () => put({ sel: t.clips.map((c) => c.id) }) }, { label: "Close gaps", run: () => edit([{ operation: "close_gaps", track_id: t.id }], "Close gaps") }, { label: "Track volume…", run: () => put({ modal: { kind: "track", id: t.id } }) }, { label: "Save as subtitles (SRT)…", off: !t.clips.some((c) => c.source.type === "text"), run: () => put({ modal: { kind: "srt", id: t.id } }) }, null, { label: "Delete track", run: () => edit([{ operation: "remove_track", track_id: t.id }], "Delete track") }]; };
+  const adds: MenuItem[] = [{ label: "Picture or video over this", run: () => put({ tab: "media", leftOpen: true }) }, { label: "Text", run: () => put({ tab: "text", leftOpen: true }) }, { label: "Sticker or shape", run: () => put({ tab: "elements", leftOpen: true }) }, { label: "Adjustment layer", run: () => addLayer("adjustment") }, { label: "Colour", run: () => addLayer("solid") }, null, { label: "Empty video track", run: () => edit([{ operation: "add_track", kind: "video" }], "Add video track") }, { label: "Empty audio track", run: () => edit([{ operation: "add_track", kind: "audio" }], "Add audio track") }];
   const width = Math.max((scroller.current?.clientWidth ?? 800) - HEAD, end * zoom + 400);
   return <section className={cx("tl", tool === "blade" && "blade")} style={{ height }} aria-label="Timeline">
     <header>
-      <Icon label={st.undo ? `Undo ${st.undo} (⌘Z)` : "Nothing to undo"} disabled={!st.undo} onClick={() => act("undo")}><Undo2 size={14} /></Icon><Icon label={st.redo ? `Redo ${st.redo} (⇧⌘Z)` : "Nothing to redo"} disabled={!st.redo} onClick={() => act("redo")}><Redo2 size={14} /></Icon><s />
-      <Icon label="Select tool (V)" on={tool === "select"} onClick={() => put({ tool: "select" })}><MousePointer2 size={14} /></Icon><Icon label="Blade tool (B)" on={tool === "blade"} onClick={() => put({ tool: "blade" })}><Slice size={14} /></Icon>
-      <Icon label="Split at playhead (S)" onClick={() => splitAt(sel, now())}><Scissors size={14} /></Icon><Icon label="Trim the start to the playhead (Q)" onClick={() => trimTo("start")}><ArrowRightToLine size={14} /></Icon><Icon label="Trim the end to the playhead (W)" onClick={() => trimTo("end")}><ArrowLeftToLine size={14} /></Icon><Icon label="Delete (⌫)" disabled={!sel.length} onClick={() => removeSel()}><Trash2 size={14} /></Icon>
-      <Icon label="Crop" disabled={!canCrop(first)} onClick={crop}><Crop size={14} /></Icon><Icon label="Duplicate (⌘D)" disabled={!sel.length} onClick={duplicate}><Copy size={14} /></Icon><s />
-      <Icon label={joined ? "Unlink picture and sound" : "Link the selected clips"} on={joined} disabled={!joined && sel.length < 2} onClick={toggleLink}>{joined ? <Unlink size={14} /> : <Link2 size={14} />}</Icon><Icon label={grouped ? "Ungroup (⇧⌘G)" : "Group (⌘G)"} on={grouped} disabled={!grouped && sel.length < 2} onClick={toggleGroup}>{grouped ? <Ungroup size={14} /> : <Group size={14} />}</Icon><s />
-      <button className="add keyb" title="Add or remove keyframes at the playhead (K)" disabled={!sel.length} onClick={addKey}><Diamond size={12} /><span className="lbl">Add Keyframe</span></button><button className="add" title="Previous keyframe (J)" disabled={!sel.length} onClick={() => jumpKey(-1)}><ChevronLeft size={14} /><span className="lbl">Prev</span></button><button className="add" title="Next keyframe (L)" disabled={!sel.length} onClick={() => jumpKey(1)}><span className="lbl">Next</span><ChevronRight size={14} /></button><button className={cx("add", dock && "on")} title="Graph editor (G)" aria-pressed={dock} onClick={() => openGraph()}><Spline size={13} /><span className="lbl">Graph Editor</span></button><button className={cx("add", tab === "layers" && "on")} title="Layers, overlays, split screen and masks" onClick={() => put(tab === "layers" && app().leftOpen ? { leftOpen: false } : { tab: "layers", leftOpen: true })}><Layers size={13} /><span className="lbl">Layers</span></button><s />
-      <Icon label="Record your voice (R)" onClick={() => openRecord("voice")}><Mic size={14} /></Icon><Icon label="Detach the sound from the video" disabled={!sel.length} onClick={detach}><AudioLines size={14} /></Icon><Icon label="Add marker (M)" className="opt" onClick={() => edit([{ operation: "add_marker", frame: now(), name: "Marker", color: "#f0b429" }], "Add marker")}><Flag size={14} /></Icon>
-      <Icon label="Snapping (N)" className="opt" on={snapOn} onClick={() => setting("snapping", !snapOn)}><Magnet size={14} /></Icon><Icon label="Close gaps when trimming" className="opt" on={ripple} onClick={() => setting("ripple_trim", !ripple)}><FoldHorizontal size={14} /></Icon>
+      <button className="add main" data-help="add-layer" title="Add a layer over the video, or a new track" onClick={(e) => menu(e, adds)}><Plus size={13} />Layer<ChevronDown size={11} /></button><ToolBar />
       <div className="seqs">{p.sequences.length > 1 && p.sequences.map((s) => <button key={s.id} className={cx(s.id === seq.id && "on")} onClick={() => s.id !== seq.id && edit([{ operation: "open_sequence", sequence_id: s.id }], "Open sequence")}>{s.name}</button>)}</div>
-      <Icon label="Add a track, layer or colour" onClick={(e) => menu(e, [{ label: "Video track", run: () => edit([{ operation: "add_track", kind: "video" }], "Add video track") }, { label: "Audio track", run: () => edit([{ operation: "add_track", kind: "audio" }], "Add audio track") }, null, { label: "Adjustment layer at playhead", run: () => addLayer("adjustment") }, { label: "Colour clip at playhead", run: () => addLayer("solid") }])}><CopyPlus size={14} /></Icon><Icon label="Layout" onClick={(e) => menu(e, layoutMenu())}><LayoutPanelTop size={14} /></Icon><Icon label="Fit timeline (⇧Z)" onClick={fit}><Maximize size={13} /></Icon>
+      <Icon label="Layout" onClick={(e) => menu(e, layoutMenu())}><LayoutPanelTop size={14} /></Icon><Icon label="Fit timeline (⇧Z)" onClick={fit}><Maximize size={13} /></Icon>
       <Icon label="Zoom out (-)" onClick={() => zoomTo(zoom / 1.4)}><Minus size={13} /></Icon><div className="zoomer"><Slider label="Timeline zoom" value={Math.log(zoom)} min={Math.log(0.01)} max={Math.log(24)} digits={2} num={false} home={Math.log(4)} onChange={(v) => zoomTo(Math.exp(v))} /></div><Icon label="Zoom in (+)" onClick={() => zoomTo(zoom * 1.4)}><Plus size={13} /></Icon>
-    </header>
+    </header><ClipBar />
     <div className="scroll" ref={scroller} onScroll={see}>
-      <div className="inner" style={{ width: HEAD + width, height: Math.max(total, height - 44) }} onPointerDown={blank}>
+      <div className="inner" style={{ width: HEAD + width, height: Math.max(total, floor) }} onPointerDown={blank}>
         <div className="ruler" style={{ height: RULER }}><div className="corner" style={{ width: HEAD }} onPointerDown={(e) => e.stopPropagation()}>{timecode(end, p.settings.fps)}</div><div className="ticks" onPointerDown={scrub}>{ticks.map((f) => <i key={f} style={{ left: f * zoom }}>{timecode(f, p.settings.fps).slice(f >= 3600 * r ? 0 : 3)}</i>)}
-          {range && <span className="range" style={{ left: range[0] * zoom, width: (range[1] - range[0]) * zoom }} />}{seq.markers.map((m) => <b key={m.id} className="marker" title={m.name} style={{ left: m.frame * zoom, background: m.color || "#f0b429" }} onPointerDown={(e) => { e.stopPropagation(); if (!e.button) { touch(); seek(m.frame); } }} onContextMenu={(e) => menu(e, [{ label: "Delete marker", run: () => edit([{ operation: "remove_marker", marker_id: m.id }], "Delete marker") }, { label: "Delete all markers", run: () => edit(seq.markers.map((m) => ({ operation: "remove_marker", marker_id: m.id })), "Delete markers") }])} />)}</div></div>
-        {range && <div className="shade-range" style={{ left: HEAD + range[0] * zoom, width: (range[1] - range[0]) * zoom }} />}
-        {list.map((t, i) => <div key={t.id} className={cx("lane", t.kind, t.kind === "audio" && "a" + (audio.indexOf(t) % 4), t.locked && "locked", (t.hidden || t.muted) && "quiet")} style={{ top: tops[i], height: rowH(t) }}>
-          <div className="head" style={{ width: HEAD }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => menu(e, [{ label: "Rename…", run: () => put({ modal: { kind: "rename", title: "Rename track", value: t.name, done: (v: string) => track(t, { name: v }, "Rename track") } }) }, { label: "Close gaps", run: () => edit([{ operation: "close_gaps", track_id: t.id }], "Close gaps") }, { label: "Select all clips", run: () => put({ sel: t.clips.map((c) => c.id) }) }, { label: "Track volume…", run: () => put({ modal: { kind: "track", id: t.id } }) }, { label: "Save as subtitles (SRT)…", off: !t.clips.some((c) => c.source.type === "text"), run: () => put({ modal: { kind: "srt", id: t.id } }) }, null, { label: "Delete track", run: () => edit([{ operation: "remove_track", track_id: t.id }], "Delete track") }])}>
+          {range && <span className="range" style={{ left: range[0] * zoom, width: (range[1] - range[0]) * zoom }} />}{marks.length > 0 && <Flags list={marks} zoom={zoom} view={view} snap={snapFlag} />}</div></div>
+        <FlagLines list={marks} zoom={zoom} view={view} head={HEAD} />{range && <div className="shade-range" style={{ top: RULER, left: HEAD + range[0] * zoom, width: (range[1] - range[0]) * zoom }} />}
+        {list.map((t, i) => <div key={t.id} className={cx("lane", t.kind, t.kind === "audio" && "a" + (audio.indexOf(t) % 4), t.locked && "locked", lift?.id === t.id && "lifted", (t.hidden || t.muted) && "quiet")} style={{ top: tops[i], height: rowH(t) }}>
+          <div className="head" style={{ width: HEAD }} title="Drag to move this track. Right-click for more." onPointerDown={(e) => carry(e, t)} onContextMenu={(e) => menu(e, trackMenu(t))}>
             <b>{t.kind === "video" ? "V" : "A"}{seq.tracks.filter((x) => x.kind === t.kind).indexOf(t) + 1}</b><span title={t.name}>{/^[VA]\d+$/.test(t.name) ? "" : t.name}</span>
             <Icon label={t.locked ? "Unlock track" : "Lock track"} on={t.locked} onClick={() => track(t, { locked: !t.locked }, "Lock track")}>{t.locked ? <Lock size={11} /> : <LockOpen size={11} />}</Icon>
             {t.kind === "video" && <Icon label={t.hidden ? "Show track" : "Hide track"} on={t.hidden} onClick={() => track(t, { hidden: !t.hidden }, "Hide track")}>{t.hidden ? <EyeOff size={12} /> : <Eye size={12} />}</Icon>}
             <Icon label={t.muted ? "Unmute track" : "Mute track"} on={t.muted} onClick={() => track(t, { muted: !t.muted }, "Mute track")}>{t.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}</Icon>{t.kind === "audio" && <button className={cx("solo", t.solo && "on")} title="Solo" aria-label="Solo" aria-pressed={t.solo} onClick={() => track(t, { solo: !t.solo }, "Solo track")}>S</button>}
             {t.kind === "audio" && t.ducking_db > 0 && <AudioLines size={11} className="duck" aria-label="Ducks under speech" />}</div>
-          <div className="clips">{t.clips.map((c, ci) => { const mine = dg?.ids.includes(c.id); if (!mine && ((c.start + c.duration) * zoom <= view[0] - 400 || c.start * zoom >= view[1] + 400)) return null; const mv = mine && dg!.mode === "move"; return <ClipView key={c.id} c={c} t={t} m={c.source.type === "media" ? media.get(c.source.media_id) : undefined} zoom={zoom} on={chosen.has(c.id)} dx={mv ? dg!.delta * zoom : 0} dy={mv && (c.id === dg!.main || !dg!.lone) ? (dg!.fresh ? (t.kind === "video" ? tops[0] - 24 : total - 30) : tops[i + dg!.row] ?? tops[i]) - tops[i] : 0} trim={mine && dg!.mode === "start" ? [dg!.delta, 0] : mine && dg!.mode === "end" ? [0, dg!.delta] : NONE} alt={ci % 2 === 1} x0={view[0]} x1={view[1]} down={press} ctx={open} fpsv={r} tint={t.kind === "audio" ? " a" + (audio.indexOf(t) % 4) : ""} shade={!!range && (c.start >= range[1] || c.start + c.duration <= range[0])} />; })}{!dg && t.kind === "video" && !t.locked && joints(t).map((j) => <Joint key={j.clip + j.edge} {...j} h={rowH(t) - 6} on={cut?.clip === j.clip && cut.edge === j.edge} />)}</div></div>)}
-        {dg?.line != null && <div className="snap" style={{ left: HEAD + dg.line * zoom }} />}{dg?.fresh && <div className="fresh" style={{ top: list[0] && findClip(p, dg.ids[0])?.track.kind === "video" ? RULER : total - 30 }}>New track</div>}
-        {box && <div className="marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}{hover && <div className="dropzone" style={{ left: hover.x, top: hover.y, width: hover.w, height: hover.h }} />}
-        <Playhead zoom={zoom} h={Math.max(total, height - 44)} scroller={scroller} />
-      </div></div></section>;
+          <div className="clips">{t.clips.map((c, ci) => { const mine = dg?.ids.includes(c.id); if (!mine && ((c.start + c.duration) * zoom <= view[0] - 400 || c.start * zoom >= view[1] + 400)) return null; const mv = mine && dg!.mode === "move"; return <ClipView key={c.id} c={c} t={t} h={rowH(t) - 6} m={c.source.type === "media" ? media.get(c.source.media_id) : undefined} zoom={zoom} on={chosen.has(c.id)} dx={mv ? dg!.delta * zoom : 0} dy={mv && (c.id === dg!.main || !dg!.lone) ? (dg!.fresh ? (t.kind === "video" ? tops[0] - 24 : total - 30) : tops[i + dg!.row] ?? tops[i]) - tops[i] : 0} trim={mine && dg!.mode === "start" ? [dg!.delta, 0] : mine && dg!.mode === "end" ? [0, dg!.delta] : NONE} alt={ci % 2 === 1} x0={view[0]} x1={view[1]} down={press} ctx={open} fpsv={r} tint={t.kind === "audio" ? " a" + (audio.indexOf(t) % 4) : ""} shade={!!range && (c.start >= range[1] || c.start + c.duration <= range[0])} />; })}{!dg && t.kind === "video" && !t.locked && joints(t).map((j) => <Joint key={j.clip + j.edge} {...j} h={rowH(t) - 6} on={cut?.clip === j.clip && cut.edge === j.edge} />)}</div></div>)}
+        {dg?.line != null && <div className="snap" style={{ top: RULER, left: HEAD + dg.line * zoom }} />}{dg?.fresh && <div className="fresh" style={{ top: list[0] && findClip(p, dg.ids[0])?.track.kind === "video" ? RULER : total - 30 }}>New track</div>}
+        {lift && <div className="lift" style={{ top: lift.y }} />}{box && <div className="marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}{hover && <div className="dropzone" style={{ left: hover.x, top: hover.y, width: hover.w, height: hover.h }} />}
+        <Playhead zoom={zoom} h={Math.max(total, floor)} scroller={scroller} />
+      </div></div><MarkerCard spot={spot} /></section>;
 }
 const NONE: [number, number] = [0, 0];
 export { call_edit_key, rate };

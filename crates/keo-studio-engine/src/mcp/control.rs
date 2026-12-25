@@ -21,7 +21,7 @@ pub fn for_window() -> (Value, u64) { (SHOW.lock().clone(), CHANGES.load(Relaxed
 pub fn window(v: &Value) { *WINDOW.lock() = v.clone(); }
 pub fn selection() -> (Value, Value) { let w = WINDOW.lock(); (w["clips"].clone(), w["panel"].clone()) }
 
-const PANELS: &[&str] = &["media", "audio", "text", "elements", "effects", "filters", "transitions", "colour", "layers", "motion", "templates", "mcp"];
+const PANELS: &[&str] = &["media", "audio", "text", "elements", "effects", "filters", "transitions", "colour", "layers", "motion", "keyframes", "templates", "mcp"];
 const DIALOGS: &[&str] = &["export", "queue", "versions", "settings", "keys", "help", "about", "none"];
 const PAGES: &[&str] = &["project", "general", "editing", "media", "mcp", "connections", "extensions"];
 
@@ -38,7 +38,7 @@ fn options() -> Value {
         "autosave": num(5.0, 600.0, "Seconds between recovery copies"),
         "new_width": num(64.0, 8192.0, "Width of new projects"), "new_height": num(64.0, 8192.0, "Height of new projects"), "new_fps": num(10.0, 120.0, "Frame rate of new projects"),
         "snapping": on("Clips snap to edges"), "ripple_trim": on("Trimming moves later clips"),
-        "guides": pick(json!(["none", "thirds", "grid", "centre"]), "Guide lines in the player"), "safe_area": on("Safe area lines"), "motion_path": on("Show the path of moving clips"),
+        "guides": pick(json!(["none", "thirds", "grid", "centre"]), "Guide lines in the player"), "safe_area": on("Safe zone lines"), "safe_app": pick(json!(["all", "tiktok", "reels", "shorts", "grid", "tv", "vertical", "square"]), "Whose buttons the safe zone avoids"), "move_linked": on("Moving a clip also moves its linked and grouped clips"), "motion_path": on("Show the path of moving clips"),
         "caption_words": num(1.0, 20.0, "Words on each automatic caption"),
         "quality": pick(json!([0, 960, 1280, 1920, 3840]), "Preview size, 0 for automatic"), "volume": num(0.0, 2.0, "Player volume"),
         "auto_proxies": on("Make small copies of large videos"), "proxies": on("Play the small copies"), "proxy_size": pick(json!([640, 960, 1280, 1920]), "Size of small copies"), "proxy_codec": pick(json!(["mjpeg", "prores", "h264"]), "Format of small copies"),

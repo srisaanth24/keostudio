@@ -2274,7 +2274,7 @@ dependencies = [
 
 [[package]]
 name = "keo-ai"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "base64 0.22.1",
  "keo-core",
@@ -2291,7 +2291,7 @@ dependencies = [
 
 [[package]]
 name = "keo-audio"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "cpal",
  "keo-core",
@@ -2308,7 +2308,7 @@ dependencies = [
 
 [[package]]
 name = "keo-capture"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "block2",
  "cpal",
@@ -2324,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "keo-core"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "keo-effects"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-keyframes",
@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "keo-export"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-audio",
  "keo-core",
@@ -2361,7 +2361,7 @@ dependencies = [
 
 [[package]]
 name = "keo-keyframes"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -2369,7 +2369,7 @@ dependencies = [
 
 [[package]]
 name = "keo-local-ai"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-media",
@@ -2381,7 +2381,7 @@ dependencies = [
 
 [[package]]
 name = "keo-media"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "libc",
@@ -2392,7 +2392,7 @@ dependencies = [
 
 [[package]]
 name = "keo-motion-tracking"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "block2",
  "keo-core",
@@ -2412,7 +2412,7 @@ dependencies = [
 
 [[package]]
 name = "keo-plugin"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-effects",
@@ -2423,7 +2423,7 @@ dependencies = [
 
 [[package]]
 name = "keo-project"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-media",
@@ -2437,7 +2437,7 @@ dependencies = [
 
 [[package]]
 name = "keo-provider"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "anthropic",
  "base64 0.22.1",
@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "keo-render"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "bytemuck",
  "image",
@@ -2473,18 +2473,20 @@ dependencies = [
 
 [[package]]
 name = "keo-studio"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-studio-engine",
+ "objc2",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "keo-studio-engine"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -2515,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "keo-templates"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-effects",
@@ -2530,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "keo-timeline"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-effects",
@@ -2543,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "keo-transitions"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "keo-core",
  "keo-keyframes",

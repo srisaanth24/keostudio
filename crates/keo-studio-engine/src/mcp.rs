@@ -187,6 +187,7 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
             }))
         }
         "add_captions" => task("captions", json!({"language": language(a)?, "translate": a["translate_to_english"], "words": a["words_per_line"], "style": a["style"], "range": a["from"].as_i64().zip(a["to"].as_i64())})),
+        "translate_captions" => text(crate::translate::by_app(e, a, who)?),
         "remove_background" | "blur_background" => {
             let fx = if name == "remove_background" { "remove_background" } else { "background_blur" };
             let c: Vec<EditCommand> = many("clip_ids")?.into_iter().map(|clip_id| EditCommand::AddEffect { clip_id, effect: fx.into(), params: Default::default() }).collect();
@@ -265,6 +266,7 @@ fn list() -> Vec<Tool> {
         t("hide_face", "Find the main face, follow it and cover it.", false, json!({"clip_id": s, "style": {"type": "string", "enum": ["pixelate", "blur"]}}), &["clip_id"]),
         t("reframe", "Place clips so faces stay in the frame, for example after changing to vertical video.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("auto_color", "Balance exposure, contrast and white balance.", false, json!({"clip_ids": l}), &["clip_ids"]),
+        t("translate_captions", "Put captions in another language, with the same timing and look. Call it without lines to read them, translate them yourself, then call it again with language and lines. The first captions are hidden, not removed.", false, json!({"language": {"type": "string", "description": "Such as Tamil, Hindi, Telugu, Malayalam, Kannada, Tanglish or English"}, "track_id": s, "lines": {"type": "array", "items": {"type": "object", "properties": {"id": s, "text": s}, "required": ["id", "text"]}}, "keep_both": {"type": "boolean", "description": "Show both languages, the new one above"}}), &[]),
         t("remove_silence", "Cut quiet pauses out of speech and close the gaps.", false, json!({"clip_ids": l, "threshold_db": n, "min_seconds": n}), &["clip_ids"]),
         t("find_silence", "List the silent parts of a clip as timeline frames, without changing anything.", true, json!({"clip_id": s}), &["clip_id"]),
         t("split_scenes", "Split a clip wherever the shot changes.", false, json!({"clip_id": s}), &["clip_id"]),
