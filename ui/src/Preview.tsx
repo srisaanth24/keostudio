@@ -1,4 +1,5 @@
 import { ChevronFirst, ChevronLast, Maximize2, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeX, X, Camera } from "lucide-react";
+import { corners, within } from "./space";
 import { useEffect, useRef, useState } from "react";
 import { blob, call, pickSave, reveal } from "./api";
 import { act, allClips, app, beside, edit, fail, findClip, length, live, mediaOf, now, play, project, put, release, seek, seekPending, settle, task, toast, useApp, usePlay, useProject } from "./hooks";
@@ -93,7 +94,7 @@ function Overlay({ k }: { k: number }) {
   const pick = (e: React.PointerEvent) => {
     if (e.button || playing) return;
     const [x, y] = pt(e), fr = now();
-    const hit = [...p.sequences.find((s) => s.id === p.active_sequence)!.tracks].reverse().filter((t) => t.kind === "video" && !t.hidden && !t.locked).flatMap((t) => t.clips.filter((c) => fr >= c.start && fr < c.start + c.duration && c.source.type !== "adjustment")).find((c) => { const [w, h] = base(p, c, mediaOf(p, c)), t = c.transform, l = local(c), r = (-at(t.rotation, l) * Math.PI) / 180, dx = x - at(t.x, l), dy = y - at(t.y, l), s = at(t.scale, l); return Math.abs(dx * Math.cos(r) - dy * Math.sin(r)) <= (w * s * at(t.scale_x, l)) / 2 && Math.abs(dx * Math.sin(r) + dy * Math.cos(r)) <= (h * s * at(t.scale_y, l)) / 2; });
+    const hit = [...p.sequences.find((s) => s.id === p.active_sequence)!.tracks].reverse().filter((t) => t.kind === "video" && !t.hidden && !t.locked).flatMap((t) => t.clips.filter((c) => fr >= c.start && fr < c.start + c.duration && c.source.type !== "adjustment")).find((c) => { const [w, h] = base(p, c, mediaOf(p, c)), solid = corners(p, c, w, h, fr); if (solid) return within(solid, x, y); const t = c.transform, l = local(c), r = (-at(t.rotation, l) * Math.PI) / 180, dx = x - at(t.x, l), dy = y - at(t.y, l), s = at(t.scale, l); return Math.abs(dx * Math.cos(r) - dy * Math.sin(r)) <= (w * s * at(t.scale_x, l)) / 2 && Math.abs(dx * Math.sin(r) + dy * Math.cos(r)) <= (h * s * at(t.scale_y, l)) / 2; });
     put({ sel: hit ? [hit.id] : [] });
     if (hit && !draft) grab(e, hit);
   };
@@ -103,7 +104,9 @@ function Overlay({ k }: { k: number }) {
     drag(e, (q) => { const [x, y] = pt(q); let nx = ox + x - x0, ny = oy + y - y0; if (!moved && Math.hypot(nx - ox, ny - oy) * k < 3) return; moved = true; if (Math.abs(nx) * k < 6) nx = 0; if (Math.abs(ny) * k < 6) ny = 0; setGhost({ x: nx, y: ny, s, r }); send(c, { x: Math.round(nx), y: Math.round(ny) }, "Move in frame"); }, () => { setTimeout(() => setGhost(null), 80); if (moved) settle(); });
   };
   let frameEl = null;
-  if (visual && c && !playing && !draft) {
+  const [bw, bh] = c && visual ? base(p, c, m) : [0, 0], solid = c && visual ? corners(p, c, bw, bh, frame, ghost ?? undefined) : null;
+  if (solid) frameEl = playing || draft || !solid.length ? null : <svg className="solid" width={W * k} height={H * k}><polygon points={solid.map(([x, y]) => `${(x + W / 2) * k},${(y + H / 2) * k}`).join(" ")} /></svg>;
+  else if (visual && c && !playing && !draft) {
     const t = c.transform, l = local(c), [w, h] = base(p, c, m), g = ghost ?? { x: at(t.x, l), y: at(t.y, l), s: at(t.scale, l), r: at(t.rotation, l) };
     const sx = g.s * at(t.scale_x, l), sy = g.s * at(t.scale_y, l);
     const size = (e: React.PointerEvent) => { const s0 = g.s, [a, b] = pt(e), d0 = Math.max(4, Math.hypot(a - g.x, b - g.y)); drag(e, (q) => { const [x, y] = pt(q); const s = Math.max(0.02, Math.round((s0 * Math.hypot(x - g.x, y - g.y)) / d0 * 1000) / 1000); setGhost({ ...g, s }); send(c, { scale: s }, "Resize"); }, () => { setTimeout(() => setGhost(null), 80); settle(); }); };

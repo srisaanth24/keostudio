@@ -3,7 +3,7 @@
 use keo_core::{invalid, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -220,6 +220,23 @@ static LIBRARY: &[AnimationDef] = &[
     d("cube_in", "Cube turn", "3D", 0.8, false, |t| m!(away: [0.55 * t.h * t.s, 0.0]), "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid() - vec2f(size().x * 0.5 * P(4), 0.0), 0.0, -(1.0 - q) * 1.5 * P(4)); }"),
     d("tumble_in", "Tumble", "3D", 0.9, true, |t| m!(away: [0.0, -t.h * t.s], rotation: 24.0 * t.k * t.h * t.s), "fn an(uv: vec2f, q: f32) -> vec4f { return turn(uv, mid(), (1.0 - q) * 1.4 * P(4), 0.0); }"),
 
+    blurred(d("whip_up", "Whip up", "Blur", 0.4, false, |t| m!(away: [0.0, t.h * t.s]), ""), 1.0),
+    d("focus_in", "Focus pull", "Blur", 0.8, true, |t| { let z = 1.0 + 0.12 * t.k * t.h; m!(scale: [z, z], blur: 60.0 * t.k * t.h, opacity: quick(t.x, 1.8)) }, ""),
+    d("drop_heavy", "Heavy drop", "Bounce", 0.8, true, |t| { let y = if t.x > 0.55 { 1.0 - ((1.0 - t.x) / 0.45).powi(2) } else { 0.12 * (t.x / 0.55 * PI).sin() * (t.x / 0.55) }; let q = 0.1 * t.k * (t.x * 9.0).sin().abs() * (1.0 - t.x) * t.x * 4.0; m!(away: [0.0, -y * t.s], scale: [1.0 + q, 1.0 - q]) }, ""),
+    d("swing_in", "Swing on a string", "Spin", 1.0, true, |t| m!(rotation: 38.0 * t.k * t.x * (t.x * 9.0).cos(), shift: [0.0, -0.3 * t.h * t.s], opacity: quick(t.x, 2.5)), ""),
+    d("zoom_punch_in", "Double punch in", "Zoom", 0.7, true, |t| { let n = if t.x > 0.66 { 0.34 } else if t.x > 0.33 { 0.16 } else { 0.0 }; let z = 1.0 + n * t.k; m!(scale: [z, z], opacity: quick(t.x, 10.0)) }, ""),
+    d("card_flip_in", "Card from the back", "3D", 0.8, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let e = q; let c = turn(uv, mid(), 0.0, (1.0 - e) * 1.56 * P(4)) * smoothstep(0.02, 0.16, q); return vec4f(c.rgb * (0.4 + 0.6 * e), c.a); }"),
+    d("fold_up", "Unfold", "3D", 0.9, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let e = q; let p = mid() + vec2f(0.0, size().y * 0.5); let c = turn(uv, p, (1.0 - e) * 1.55, 0.0) * smoothstep(0.02, 0.16, q); return vec4f(c.rgb * (0.45 + 0.55 * e), c.a); }"),
+    d("curtain_in", "Curtain", "Reveal", 0.9, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = own(uv); let w = 0.03 * sin(t.y * 9.0 + q * 8.0) * (1.0 - q); return A(uv) * step(abs(t.x - 0.5) + w, select(0.0, 0.54 * q * q * (3.0 - 2.0 * q), q > 0.0) + step(1.0, q)); }"),
+    d("heart", "Heart", "Reveal", 0.9, false, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = (own(uv) - vec2f(0.5, 0.46)) * size() * u.res / min(size().x * u.res.x, size().y * u.res.y); let p = vec2f(t.x, -t.y) / max(q * q * 1.7, 0.0001) * 1.6; let k = dot(p, p) - 1.0; let h = k * k * k - p.x * p.x * p.y * p.y * p.y; return A(uv) * max(step(h, 0.0), step(0.999, q)); }"),
+    d("glitch_type", "Broken signal", "Glitch", 0.8, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let v = 1.0 - q; let n = floor(q * 16.0); let i = floor(own(uv) * vec2f(9.0, 14.0)); let h = hash(i + n * 2.3); let o = vec2f((hash(i + n) - 0.5) * 0.4 * v * u.k * step(0.45, h), 0.0); return split(uv + o, vec2f(0.025 * v * u.k, 0.0)) * step(h * 0.9, q * 1.4); }"),
+    d("light_edges", "Light edges", "Light", 1.0, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let t = own(uv); let c = A(uv); let e = min(min(t.x, 1.0 - t.x), min(t.y, 1.0 - t.y)); let k = smoothstep(q * 0.62 + 0.02, q * 0.62 - 0.06, 0.5 - e) ; let g = exp(-abs(0.5 - e - q * 0.6) * 26.0) * (1.0 - q) * u.k; let a = c.a * max(1.0 - smoothstep(q * 0.62, q * 0.62 + 0.04, 0.5 - e), 0.0); let r = max(a, step(1.0, q) * c.a); return vec4f(min(c.rgb * r / max(c.a, 0.001) + vec3f(1.0, 0.85, 0.6) * g * inside(t), vec3f(1.0)), max(r, g * inside(t))); }"),
+    d("smoke_in", "Smoke", "Reveal", 1.1, true, still, "fn an(uv: vec2f, q: f32) -> vec4f { let n = grain(uv + vec2f(0.0, (1.0 - q) * 0.1), 130.0); let v = (1.0 - q) * u.k; let c = A(uv + (vec2f(n, grain(uv + 3.0, 130.0)) - 0.5) * 0.16 * v); return c * smoothstep(0.0, 0.35, q * 1.4 - n + 0.0 + step(1.0, q)); }"),
+    c("bass", "Bass pump", "Beat", 0.6, |t| { let z = 1.0 + 0.16 * t.k * (-6.0 * t.x).exp() * (1.0 + 0.4 * (t.x * 50.0).cos()); m!(scale: [z, z], shift: [0.0, 0.012 * t.k * (-6.0 * t.x).exp() * (t.x * 70.0).sin()]) }, ""),
+    c("step_beat", "Side step", "Beat", 1.0, |t| { let s = if t.x < 0.5 { 1.0 } else { -1.0 }; let v = s * (1.0 - (-9.0 * ((t.x * 2.0) % 1.0)).exp()); m!(shift: [0.04 * t.k * v, 0.0], rotation: 2.4 * t.k * v, scale: [1.0 + 0.12 * t.k; 2]) }, ""),
+    c("camera_walk", "Walking camera", "Gentle", 2.0, |t| m!(shift: [0.012 * t.k * (t.x * TAU).sin(), 0.016 * t.k * (t.x * TAU * 2.0).cos()], rotation: 0.7 * t.k * (t.x * TAU).sin(), scale: [1.0 + 0.05 * t.k; 2]), ""),
+    c("hover_3d", "Hover in 3D", "3D", 4.0, |t| m!(shift: [0.0, 0.02 * t.k * (t.x * TAU).sin()]), "fn an(uv: vec2f, q: f32) -> vec4f { let a = q * 12.5663706; let v = sin(a) * 0.3 * u.k; return select(turn(uv, mid(), v, 0.0), turn(uv, mid(), 0.0, v), q < 0.5); }"),
+    c("shadow_loop", "Pulse of light", "Glitch", 1.2, still, "fn an(uv: vec2f, q: f32) -> vec4f { let c = A(uv); let t = own(uv) - 0.5; let r = length(t); let g = exp(-pow((r - q * 0.9) * 9.0, 2.0)) * (1.0 - q) * 0.8 * u.k; return vec4f(min(c.rgb + g * c.a, vec3f(c.a)), c.a); }"),
     c("pulse", "Heartbeat", "Beat", 1.0, |t| { let z = 1.0 + 0.12 * t.k * thump(t.x); m!(scale: [z, z]) }, ""),
     c("punch", "Punch", "Beat", 0.5, |t| { let z = 1.0 + 0.24 * t.k * (-7.0 * t.x).exp(); m!(scale: [z, z]) }, ""),
     c("hop", "Hop", "Beat", 0.8, |t| { let v = (t.x * TAU / 2.0).sin().abs(); m!(shift: [0.0, 0.05 * t.k * (1.0 - 2.0 * v)], scale: [1.0 + 0.11 * t.k; 2]) }, ""),

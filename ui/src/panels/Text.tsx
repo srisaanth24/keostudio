@@ -8,6 +8,7 @@ import { timecode, type Clip } from "../types";
 import { Btn, cx, Empty, Icon, Row, Section, Select, Tabs, Text, Toggle } from "../ui";
 import { Library } from "./Panel";
 import { CaptionTool } from "./Mcp";
+import { Transcript } from "./Transcript";
 
 const useRunning = (kind: string) => !!useApp((s) => s.status?.tasks.some((t) => t.kind === kind && t.state === "running"));
 /** Every line of a caption track, to read, correct and jump between. */
@@ -35,13 +36,13 @@ function Translate() {
     <Section title="With Claude, through KEO MCP" open={!use}><p className="mute">{mcp ? "Send this to the AI app that is connected to KEO Studio. The captions appear here when it is done." : "Turn on KEO MCP and connect Claude or another AI app. It can then translate for you."}</p>{mcp ? <><pre className="code">{`Translate the captions in KEO Studio to ${name}${both ? " and keep both languages" : ""}.`}</pre><Btn onClick={() => own(`Translate the captions in KEO Studio to ${name}${both ? " and keep both languages" : ""}.`)}><Copy size={12} />Copy</Btn></> : <div className="chips"><Btn onClick={() => put({ tab: "ai", leftOpen: true })}>Open KEO MCP</Btn><Btn kind="quiet" onClick={() => openSettings("connections")}>Connect a provider</Btn></div>}</Section>
     <p className="mute pad">The captions you have are hidden, not removed. Show them again with the eye on their track. For English from speech, Auto captions has a switch that works on this computer.</p></>;
 }
-let last: "add" | "captions" | "translate" | "lines" = "add";
+let last: "add" | "captions" | "transcript" | "translate" | "lines" = "add";
 let turn: ((v: typeof last) => void) | null = null;
 export function TextPanel() {
   const lib = useApp((s) => s.lib)!, [tab, set] = useState(last), go = (v: typeof last) => { last = v; set(v); };
   useEffect(() => { turn = set; return () => { turn = null; }; }, []);
-  return <><header className="ph"><h2>Text</h2></header><Tabs tabs={[["add", "Add text"], ["captions", "Captions"], ["translate", "Translate"], ["lines", "Edit lines"]]} value={tab} onChange={go} />
+  return <><header className="ph"><h2>Text</h2></header><Tabs tabs={[["add", "Add"], ["captions", "Captions"], ["transcript", "Transcript"], ["translate", "Translate"], ["lines", "Lines"]]} value={tab} onChange={go} />
     {tab === "add" ? <Library key="add" kind="text" title="Text" bare wide items={lib.texts} /> : <div className="scrolly">{tab === "captions" ? <><Section title="From speech"><CaptionTool /></Section>
-      <Section title="From a file"><p className="mute">Subtitle files (SRT) keep their own timing.</p><Btn onClick={async () => { const [f] = await pickFiles("Import subtitles", [{ name: "SubRip", extensions: ["srt"] }]); if (f && (await act("srt_import", { path: f }))) go("lines"); }}><Upload size={13} />Import SRT…</Btn></Section></> : tab === "translate" ? <Translate /> : <Section title="Lines"><Lines /></Section>}</div>}</>;
+      <Section title="From a file"><p className="mute">Subtitle files (SRT) keep their own timing.</p><Btn onClick={async () => { const [f] = await pickFiles("Import subtitles", [{ name: "SubRip", extensions: ["srt"] }]); if (f && (await act("srt_import", { path: f }))) go("lines"); }}><Upload size={13} />Import SRT…</Btn></Section></> : tab === "transcript" ? <Transcript /> : tab === "translate" ? <Translate /> : <Section title="Lines"><Lines /></Section>}</div>}</>;
 }
 export const openCaptions = (tab: typeof last = "captions") => { last = tab; turn?.(tab); put({ tab: "text", leftOpen: true }); };

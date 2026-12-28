@@ -52,6 +52,28 @@ impl Mixer {
     /// Decode everything this mix needs. Used before export.
     pub fn prepare(&self) -> Result<()> { for i in &self.items { store().wait(&i.variant)?; } Ok(()) }
 
+    fn needed(&self, pos: i64, n: i64) -> impl Iterator<Item = &Item> {
+        let spf = RATE as f64 / self.fps;
+        self.items.iter().filter(move |i| ((i.clip_to + i.offset + i.tail) as f64 * spf) as i64 > pos && (((i.clip_from + i.offset) as f64 * spf) as i64) < pos + n)
+    }
+    /// Start reading the sounds of the next `n` samples, and wait for them a little while.
+    pub fn wait(&self, pos: i64, n: i64, most: std::time::Duration, stop: &dyn Fn() -> bool) {
+        let t = std::time::Instant::now();
+        loop {
+            let missing = self.needed(pos, n).filter(|i| store().get(&i.variant).is_none() && !store().failed(&i.variant)).count();
+            if missing == 0 || stop() || t.elapsed() >= most { return; }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    /// Every sound in the mix, nearest to `pos` first.
+    pub fn sounds(&self, pos: i64) -> Vec<Variant> {
+        let spf = RATE as f64 / self.fps;
+        let mut l: Vec<(i64, &Variant)> = self.items.iter().map(|i| { let (a, b) = (((i.clip_from + i.offset) as f64 * spf) as i64, ((i.clip_to + i.offset) as f64 * spf) as i64); (if a <= pos && b > pos { 0 } else if a > pos { a - pos } else { (pos - b) * 4 }, &i.variant) }).collect();
+        l.sort_by_key(|x| x.0);
+        let mut seen = std::collections::HashSet::new();
+        l.into_iter().filter(|x| seen.insert(x.1)).map(|x| x.1.clone()).collect()
+    }
+
     /// Interleaved stereo for `n` samples starting at sample `pos`.
     pub fn mix(&mut self, pos: i64, n: usize) -> Vec<f32> {
         if pos != self.expect { for q in self.eq.values_mut() { for b in q { b.z = Default::default(); } } }
@@ -122,7 +144,7 @@ fn collect(p: &Project, s: &Sequence, offset: i64, window: (i64, i64), gain: f64
                     let head = if i > 0 && t.clips[i - 1].end() == c.start { c.transition_in.as_ref().map(|t| t.duration).unwrap_or(0) } else { 0 };
                     let mut clip = c.clone();
                     clip.effects.clear(); clip.tracking.clear();
-                    out.push(Item { variant: Variant { path: m.path.clone(), noise_reduction: (c.audio.noise_reduction * 100.0).round() as u8, voice_isolation: c.audio.voice_isolation }, clip, offset, clip_from: from, clip_to: to, track_db: gain + t.volume_db, ducking: duck, voice: c.audio.is_voice, tail: next, head });
+                    out.push(Item { variant: Variant { path: m.path.clone(), noise_reduction: (c.audio.noise_reduction * 100.0).round() as u8, voice_isolation: c.audio.voice_isolation, background: c.audio.background_only }, clip, offset, clip_from: from, clip_to: to, track_db: gain + t.volume_db, ducking: duck, voice: c.audio.is_voice, tail: next, head });
                 }
                 _ => {}
             }

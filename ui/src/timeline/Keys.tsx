@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
-import { easeKeys, openGraph } from "../actions";
+import { addKey, dropKeys, easeKeys, keyMenuFor, openGraph } from "../actions";
+import { hint } from "../shortcuts";
 import { CURVES } from "../curves";
 import { app, edit, now, put, seek, useApp } from "../hooks";
 import { useGraph } from "../panels/Graph";
@@ -8,7 +9,7 @@ import type { Clip } from "../types";
 import { cx, menu } from "../ui";
 
 /** Every frame of a clip that has a keyframe, whichever setting it belongs to. */
-export function keysOf(c: Clip) { const s = new Set<number>(); const add = (p: any) => p?.keyframes?.forEach((k: any) => s.add(k.frame)); Object.values(c.transform).forEach((v) => typeof v === "object" && add(v)); add(c.audio.volume_db); add(c.audio.pan); add(c.speed); add(c.grade.intensity); c.effects.forEach((e) => Object.values(e.params).forEach(add)); c.masks.forEach((m) => [m.x, m.y, m.width, m.height, m.rotation, m.feather, m.opacity].forEach(add)); return [...s].sort((a, b) => a - b); }
+export function keysOf(c: Clip) { const s = new Set<number>(); const add = (p: any) => p?.keyframes?.forEach((k: any) => s.add(k.frame)); Object.values(c.transform).forEach((v) => typeof v === "object" && add(v)); if (c.camera) Object.values(c.camera).forEach(add); add(c.audio.volume_db); add(c.audio.pan); add(c.speed); add(c.grade.intensity); c.effects.forEach((e) => Object.values(e.params).forEach(add)); c.masks.forEach((m) => [m.x, m.y, m.width, m.height, m.rotation, m.feather, m.opacity].forEach(add)); return [...s].sort((a, b) => a - b); }
 
 export const removeKeys = () => { const k = app().keysel; if (k) edit([{ operation: "remove_keyframes", clip_id: k.clip, frames: k.frames }], k.frames.length > 1 ? "Delete keyframes" : "Delete keyframe").then((v) => v && put({ keysel: null })); };
 /** Drags the chosen keyframes along the clip. `move` hears the distance while dragging, and once more with null at the end. */
@@ -31,10 +32,13 @@ export function dragKeys(e: React.PointerEvent, c: Clip, k: number, all: number[
 export const keyMenu = (e: React.MouseEvent, c: Clip, k: number, all: number[]) => {
   e.stopPropagation(); const was = app().keysel?.clip === c.id ? app().keysel!.frames : [], l = was.includes(k) ? was : [k];
   put({ sel: app().sel.includes(c.id) ? app().sel : [c.id], keysel: { clip: c.id, frames: l } });
-  menu(e, [{ label: "Go to this keyframe", run: () => { touch(); seek(c.start + k); } }, { label: "Curve to the next one", items: CURVES.map((q) => ({ label: q.name, run: () => easeKeys(c, l, q.ease) })) }, null, { label: "Select all keyframes of this clip", run: () => put({ keysel: { clip: c.id, frames: all } }) }, { label: "Show in Keyframes", run: () => put({ tab: "keyframes", leftOpen: true }) }, { label: "Graph editor", key: "G", run: () => app().dock || openGraph() }, null, { label: l.length > 1 ? `Delete ${l.length} keyframes` : "Delete keyframe", key: "⌫", run: removeKeys }]);
+  menu(e, [{ label: "Go to this keyframe", run: () => { touch(); seek(c.start + k); } }, { label: "Curve to the next one", items: CURVES.map((q) => ({ label: q.name, run: () => easeKeys(c, l, q.ease) })) }, null, { label: "Select all keyframes of this clip", run: () => put({ keysel: { clip: c.id, frames: all } }) }, { label: "Show in Keyframes", run: () => put({ tab: "keyframes", leftOpen: true }) }, { label: "Graph editor", key: hint("graph"), run: () => app().dock || openGraph() }, null, { label: l.length > 1 ? `Delete ${l.length} keyframes` : "Delete keyframe", key: hint("delete"), run: removeKeys }]);
 };
 export const Keys = memo(function Keys({ c, zoom, a, b, on, locked }: { c: Clip; zoom: number; a: number; b: number; on: boolean; locked: boolean }) {
   const pick = useApp((s) => (s.keysel?.clip === c.id ? s.keysel.frames : null)), [d, setD] = useState<number | null>(null), all = useMemo(() => keysOf(c).filter((k) => k >= 0 && k <= c.duration), [c]);
-  if (!all.length) return null;
-  return <span className={cx("keys", on && "mine")}>{all.filter((k) => k * zoom > a - 20 && k * zoom < b + 20).slice(0, 300).map((k) => <u key={k} className={cx(pick?.includes(k) && "on")} style={{ left: (k + (d && pick?.includes(k) ? d : 0)) * zoom }} title="Keyframe. Drag to move it, Shift-click to choose more." onPointerDown={(e) => app().tool !== "blade" && dragKeys(e, c, k, all, zoom, locked, setD)} onContextMenu={(e) => keyMenu(e, c, k, all)} />)}</span>;
+  if (!all.length && !on) return null;
+  const frame = (e: React.MouseEvent) => c.start + Math.min(c.duration - 1, Math.max(0, Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / zoom)));
+  return <span className={cx("keys", on && "mine")}>
+    {on && !locked && <s className="lane" title="Double-click to add a keyframe here. Right-click to choose which kind." onDoubleClick={(e) => { e.stopPropagation(); addKey(frame(e)); }} onContextMenu={(e) => { e.stopPropagation(); const f = frame(e); menu(e, [{ label: "Add keyframe here", run: () => addKey(f) }, null, ...keyMenuFor(f), null, { label: "Go here", run: () => { touch(); seek(f); } }, { label: "Remove all keyframes of this clip", key: hint("key_clear"), off: !all.length, run: () => dropKeys(true) }]); }} />}
+    {all.filter((k) => k * zoom > a - 20 && k * zoom < b + 20).slice(0, 300).map((k) => <u key={k} className={cx(pick?.includes(k) && "on")} style={{ left: (k + (d && pick?.includes(k) ? d : 0)) * zoom }} title="Keyframe. Drag to move it, double-click to remove it, Shift-click to choose more." onPointerDown={(e) => app().tool !== "blade" && dragKeys(e, c, k, all, zoom, locked, setD)} onDoubleClick={(e) => { e.stopPropagation(); if (!locked) edit([{ operation: "remove_keyframes", clip_id: c.id, frames: [k] }], "Delete keyframe").then((v) => v && put({ keysel: null })); }} onContextMenu={(e) => keyMenu(e, c, k, all)} />)}</span>;
 });

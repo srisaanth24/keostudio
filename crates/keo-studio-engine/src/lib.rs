@@ -11,7 +11,8 @@ mod record;
 mod settings;
 mod tasks;
 pub mod tools;
-pub mod translate;
+pub mod transcript;
+mod translate;
 mod view;
 
 use keo_core::{invalid, new_id, projects_dir, KeoError, Rational, Result};
@@ -30,7 +31,10 @@ pub struct Draft { base: Arc<Project>, project: Arc<Project>, summary: String, c
 struct Open { project: Arc<Project>, path: PathBuf, history: History, saved: u64, autosaved: u64, draft: Option<Draft>, ai: bool, bumps: u64 }
 impl Open { fn revision(&self) -> u64 { self.history.revision + self.bumps } }
 #[derive(Default)]
-pub struct Engine { open: Mutex<Option<Open>>, clipboard: Mutex<Vec<PastedClip>>, plugins: Mutex<Vec<keo_plugin::Plugin>>, audition: Mutex<Option<keo_audio::player::Player>>, demo: Mutex<Option<String>> }
+pub struct Engine { open: Mutex<Option<Open>>, clipboard: Mutex<Vec<PastedClip>>, plugins: Mutex<Vec<keo_plugin::Plugin>>, audition: Mutex<Option<keo_audio::player::Player>>, demo: Mutex<Option<String>>, /// The project the window drew last and its number, so that the next answer only carries what changed.
+    sent: Mutex<(u64, Option<Arc<Project>>)> }
+thread_local! { /// The number of the project the window has, while one of its requests runs.
+    static HAVE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; }
 
 pub fn engine() -> &'static Engine {
     static E: OnceLock<Engine> = OnceLock::new();
@@ -178,11 +182,17 @@ impl Engine {
         let g = self.open.lock();
         let Some(o) = g.as_ref() else { return Ok(json!({"open": false})) };
         let shown = o.shown();
-        let mut p = json!(*shown);
-        // Tracking samples can be long and the interface only needs their extent.
-        for s in p["sequences"].as_array_mut().into_iter().flatten() { for t in s["tracks"].as_array_mut().into_iter().flatten() { for c in t["clips"].as_array_mut().into_iter().flatten() { for k in c["tracking"].as_array_mut().into_iter().flatten() { let n = k["samples"].as_array().map(|a| a.len()).unwrap_or(0); k["samples"] = json!([]); k["count"] = json!(n); } } } }
+        let (mut p, mut stamp, mut base) = (Value::Null, 0, None);
+        if let Some(have) = HAVE.get() {
+            let mut g = self.sent.lock();
+            if let (true, Some(old)) = (g.0 == have && have > 0, g.1.as_ref().filter(|q| q.id == shown.id)) { p = changed(&shown, old); base = Some(have); }
+            *g = (g.0.max(have) + 1, Some(shown.clone()));
+            stamp = g.0;
+        }
+        if p.is_null() { p = json!(*shown); }
+        for s in p["sequences"].as_array_mut().into_iter().flatten() { for t in s["tracks"].as_array_mut().into_iter().flatten() { for c in t["clips"].as_array_mut().into_iter().flatten() { brief(c); } } }
         let (u, r) = o.history.labels();
-        Ok(json!({ "open": true, "project": p, "path": o.path, "revision": o.revision(), "dirty": o.saved != o.revision(), "undo": u.last(), "redo": r.first(), "history": u.iter().rev().take(60).collect::<Vec<_>>(), "ai_busy": o.ai,
+        Ok(json!({ "open": true, "stamp": stamp, "base": base, "project": p, "path": o.path, "revision": o.revision(), "dirty": o.saved != o.revision(), "undo": u.last(), "redo": r.first(), "history": u.iter().rev().take(60).collect::<Vec<_>>(), "ai_busy": o.ai,
             "draft": o.draft.as_ref().map(|d| json!({"summary": d.summary, "changes": d.changes, "after": d.after, "cost": d.record.cost, "model": d.record.model, "sent": d.record.sent, "input_tokens": d.record.input_tokens, "output_tokens": d.record.output_tokens})) }))
     }
 }
@@ -190,6 +200,30 @@ impl Open {
     fn shown(&self) -> Arc<Project> { match &self.draft { Some(d) if d.after => d.project.clone(), _ => self.project.clone() } }
     /// Draw the timeline, or the source while one is being previewed.
     fn show(&self) { let p = self.shown(); view().show(Some(media::source::current(&p).unwrap_or(p))); }
+}
+/// Tracking samples can be long and the interface only needs their extent.
+fn brief(c: &mut Value) { if let Some(l) = c.get_mut("tracking").and_then(|t| t.as_array_mut()) { for k in l { let n = k["samples"].as_array().map(|a| a.len()).unwrap_or(0); k["samples"] = json!([]); k["count"] = json!(n); } } }
+/// The project with everything that is the same as in `old` replaced by its id. Long timelines answer many times faster this way.
+fn changed(new: &Project, old: &Project) -> Value {
+    fn list<'a, T: PartialEq + serde::Serialize>(new: &'a [T], old: &'a [T], id: impl Fn(&'a T) -> &'a str) -> Value {
+        let was: std::collections::HashMap<&str, &T> = old.iter().map(|x| (id(x), x)).collect();
+        new.iter().map(|x| if was.get(id(x)).is_some_and(|o| *o == x) { json!(id(x)) } else { json!(x) }).collect()
+    }
+    let old_clips: Vec<&Clip> = old.sequences.iter().flat_map(|s| &s.tracks).flat_map(|t| &t.clips).collect();
+    let was: std::collections::HashMap<&str, &Clip> = old_clips.into_iter().map(|c| (c.id.as_str(), c)).collect();
+    let sequences: Vec<Value> = new.sequences.iter().map(|s| {
+        let tracks: Vec<Value> = s.tracks.iter().map(|t| {
+            let clips: Vec<Value> = t.clips.iter().map(|c| if was.get(c.id.as_str()).is_some_and(|o| *o == c) { json!(c.id) } else { json!(c) }).collect();
+            let mut v = json!(Track { id: t.id.clone(), name: t.name.clone(), kind: t.kind, locked: t.locked, hidden: t.hidden, muted: t.muted, solo: t.solo, volume_db: t.volume_db, ducking_db: t.ducking_db, clips: vec![] });
+            v["clips"] = json!(clips);
+            v
+        }).collect();
+        json!({"id": s.id, "name": s.name, "tracks": tracks, "markers": s.markers})
+    }).collect();
+    let mut v = json!(Project { format_version: new.format_version, id: new.id.clone(), name: new.name.clone(), settings: new.settings.clone(), media: vec![], bins: new.bins.clone(), tags: new.tags.clone(), collections: new.collections.clone(), subclips: new.subclips.clone(), sequences: vec![], active_sequence: new.active_sequence.clone(), template: new.template.clone(), export: new.export.clone() });
+    v["sequences"] = json!(sequences);
+    v["media"] = list(&new.media, &old.media, |m| m.id.as_str());
+    v
 }
 fn wants_proxy(m: &MediaAsset) -> bool { m.kind == MediaKind::Video && !m.offline && m.proxy.is_none() && (m.width.max(m.height) > keo_core::machine::pick(1280, 1920, 1920) || m.fps > keo_core::machine::pick(31.0, 500.0, 500.0) || matches!(m.codec.as_str(), "hevc" | "av1" | "vp9" | "prores") && m.width.max(m.height) > 1280) }
 fn cover(p: &Project) -> Option<PathBuf> {
@@ -202,7 +236,13 @@ fn cover(p: &Project) -> Option<PathBuf> {
 }
 
 /// Run a command from the interface.
-pub fn dispatch(cmd: &str, a: Value) -> std::result::Result<Value, String> { run(engine(), cmd, &a).map_err(|e| e.to_string()) }
+pub fn dispatch(cmd: &str, mut a: Value) -> std::result::Result<Value, String> {
+    let have = a.as_object_mut().and_then(|o| o.remove("_have")).and_then(|v| v.as_u64());
+    HAVE.set(have);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(engine(), cmd, &a)));
+    HAVE.set(None);
+    match r { Ok(r) => r.map_err(|e| e.to_string()), Err(e) => std::panic::resume_unwind(e) }
+}
 
 fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
     let s = |k: &str| text(a, k);
@@ -442,18 +482,28 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "captions" => {
             let (style, words, lang) = (caption_style(a["style"].as_str().unwrap_or("caption_box")), n("words").unwrap_or(7).clamp(1, 20) as usize, a["language"].as_str().map(str::to_string));
             let range: Option<(i64, i64)> = arg(a, "range")?;
-            let (cloud, english) = (a["engine"] == "openai", a["translate"] == json!(true));
+            let (cloud, english, latin) = (a["engine"] == "openai", a["translate"] == json!(true), a["letters"] == "latin");
             if cloud { assistant::allowed("openai")?; }
             tasks::spawn("captions", "Creating captions", move |c| {
                 let p = e.project()?;
                 let (x, y) = range.unwrap_or((0, p.seq().duration()));
                 if y <= x { return invalid("The timeline is empty"); }
-                let w = if cloud { assistant::transcribe(&p, x, y, lang.as_deref(), c)? } else { assistant::listen(&p, x, y, lang.as_deref(), english, c)?.0 };
-                let l = tools::lines(&w, words);
-                let m = e.commit("Add captions", "", |p| tools::add_captions(p, &l, x, &style.0, style.1))?;
-                Ok(json!({"message": m}))
+                let (mut w, mut l) = if cloud { (assistant::transcribe(&p, x, y, lang.as_deref(), c)?, lang.clone().unwrap_or_default()) } else { assistant::listen(&p, x, y, lang.as_deref(), english, c)? };
+                if english { l = "en".into(); }
+                if latin { transcript::to_latin(&mut w, &l); }
+                let m = e.commit("Add captions", "", |p| transcript::caption(p, &w, words, x, style.clone(), if latin { "en" } else { &l }))?;
+                Ok(json!({"message": m, "language": l}))
             })
         }
+        "speech_model" => transcript::model(),
+        "speech_model_get" => transcript::get_model(),
+        "speech_model_remove" => { transcript::remove_model()?; transcript::model() }
+        "transcript" => transcript::view(&*e.project()?),
+        "transcript_make" => transcript::make(e, a)?,
+        "transcript_fix" => { transcript::fix(&*e.project()?, s("media")?, a["index"].as_u64().unwrap_or(u64::MAX) as usize, a["text"].as_str().unwrap_or(""))?; Value::Null }
+        "transcript_cut" => { let r: Vec<(i64, i64)> = arg(a, "ranges")?; let m = e.commit(a["label"].as_str().unwrap_or("Cut from the transcript"), "", |p| tools::cut_ranges(p, &r))?; let mut v = e.state()?; v["message"] = json!(m); v }
+        "transcript_captions" => { let st = caption_style(a["style"].as_str().unwrap_or("caption_box")); let (w, l) = transcript::spoken(&*e.project()?, a["letters"] == "latin"); let m = e.commit("Captions from the transcript", "", |p| transcript::caption(p, &w, n("words").unwrap_or(7).clamp(1, 20) as usize, 0, st, &l))?; let mut v = e.state()?; v["message"] = json!(m); v }
+        "transcript_save" => { transcript::save(&*e.project()?, Path::new(s("path")?))?; Value::Null }
         "translate_captions" => translate::start(e, a)?,
         "srt_import" => { let t = std::fs::read_to_string(s("path")?).map_err(|_| KeoError::Invalid("That file is not a text subtitle file".into()))?; let l = tools::read_srt(&t); let st = caption_style(a["style"].as_str().unwrap_or("subtitle")); let m = e.commit("Import subtitles", "", |p| tools::add_captions(p, &l, 0, &st.0, st.1))?; let mut v = e.state()?; v["message"] = json!(m); v }
         "srt_export" => { let t = tools::write_srt(&*e.project()?, s("track")?)?; keo_project::write_atomic(Path::new(s("path")?), t.as_bytes())?; Value::Null }

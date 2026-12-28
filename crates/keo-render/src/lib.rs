@@ -3,6 +3,7 @@ pub mod demo;
 pub mod gpu;
 pub mod lut;
 mod passes;
+mod space;
 pub mod vector;
 
 use gpu::*;
@@ -10,7 +11,8 @@ use keo_core::{KeoError, Result};
 use keo_media::decode::{FramePool, Source};
 use keo_timeline::{time::source_pos, *};
 use keo_transitions::animation::{self, Active, Slot, REST};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc};
 
 const FX: &str = "fx(v.uv)";
 
@@ -21,8 +23,14 @@ pub struct Renderer {
     luts: HashMap<String, std::result::Result<Img, String>>,
     curves: HashMap<u64, Img>,
     mattes: HashMap<(String, i64, [u64; 4]), (Img, u64)>,
+    /// Pictures that never change stay on the graphics card.
+    stills: HashMap<(String, u32, u32, [u64; 4]), (Img, u64)>,
     tick: u64,
+    /// Text drawn ahead of time by another thread.
+    early: Arc<Early>,
     warmed: std::collections::HashSet<u64>,
+    /// Size that decides how large footage is decoded, when it differs from the picture's own. Keeping it fixed lets decoders carry on while the picture size changes.
+    pub basis: Option<(u32, u32)>,
     /// Use lightweight proxy files where they exist.
     pub proxies: bool,
     /// Export mode: a clip that cannot be drawn is an error instead of a placeholder.
@@ -32,17 +40,63 @@ pub struct Renderer {
     /// Problems met while drawing the last frame.
     pub problems: Vec<String>,
 }
-struct Ctx<'a> { p: &'a Project, w: u32, h: u32, depth: u32 }
+struct Ctx<'a> { p: &'a Project, w: u32, h: u32, depth: u32, /// The 3D camera over this layer and its own frame.
+    cam: Option<(&'a Clip, f64)> }
 /// A clip's picture before it is placed: size on the canvas in pixels and how to read it.
 struct Picture { a: Img, b: Option<(Img, f32)>, w: f32, h: f32, straight: bool, hdr: f32, matte: Option<Img> }
 
+fn raster_key(svg: &str, w: u32, h: u32) -> u64 { keo_core::hash64(svg) ^ ((w as u64) << 32 | h as u64).wrapping_mul(0x9E3779B97F4A7C15) }
+/// Letters are drawn by the processor, which can take longer than one picture may. This does it a little ahead, on a thread of its own.
+#[derive(Default)]
+struct Early { jobs: parking_lot::Mutex<Jobs>, wake: parking_lot::Condvar, running: AtomicBool }
+#[derive(Default)]
+struct Jobs { queue: VecDeque<(Box<TextProps>, u32, u32, i64, i64)>, asked: HashSet<u64>, done: HashMap<u64, vector::Raster>, order: VecDeque<u64>, seen: HashSet<u64> }
+impl Early {
+    fn want(self: &Arc<Self>, id: &str, t: &TextProps, w: u32, h: u32, local: i64, duration: i64) {
+        // Everything that changes how the text looks at this moment.
+        let k = keo_core::hash64(&format!("{id}|{w}|{h}|{local}|{duration}|{}|{}|{}|{}", t.content, t.size, t.color, t.font));
+        let mut j = self.jobs.lock();
+        if j.queue.len() > 40 || !j.asked.insert(k) { return; }
+        if j.asked.len() > 4000 { j.asked.clear(); j.asked.insert(k); }
+        j.queue.push_back((Box::new(t.clone()), w, h, local, duration));
+        self.wake.notify_one();
+        if !self.running.swap(true, Relaxed) {
+            let me = Arc::downgrade(self);
+            if std::thread::Builder::new().name("keo-text".into()).spawn(move || work(me)).is_err() { self.running.store(false, Relaxed); }
+        }
+    }
+    fn take(&self, k: u64) -> Option<vector::Raster> { let mut j = self.jobs.lock(); j.seen.insert(k); if j.seen.len() > 4000 { j.seen.clear(); } j.done.remove(&k) }
+    fn clear(&self) { *self.jobs.lock() = Jobs::default(); }
+}
+fn work(me: std::sync::Weak<Early>) {
+    loop {
+        // Ends together with the renderer it belongs to.
+        let Some(e) = me.upgrade() else { return };
+        let job = { let mut j = e.jobs.lock(); if j.queue.is_empty() { e.wake.wait_for(&mut j, std::time::Duration::from_millis(400)); } j.queue.pop_front() };
+        let Some((t, w, h, local, duration)) = job else { continue };
+        let (svg, _) = vector::text_svg(&t, w, h, local as f64, duration);
+        let k = raster_key(&svg, w, h);
+        // Text that is not moving gives the same picture every time.
+        { let mut j = e.jobs.lock(); if !j.seen.insert(k) { continue; } }
+        let Ok(q) = std::panic::catch_unwind(|| vector::raster(&svg, w, h)) else { continue };
+        if let Ok(q) = q {
+            let mut j = e.jobs.lock();
+            j.done.insert(k, q); j.order.push_back(k);
+            while j.done.len() > 40 { let Some(o) = j.order.pop_front() else { break }; if j.done.remove(&o).is_some() { j.seen.remove(&o); } }
+            while j.order.len() > 400 { j.order.pop_front(); }
+        }
+    }
+}
+
 impl Renderer {
     pub fn new(cache_mb: usize) -> Result<Self> {
-        Ok(Self { g: gpu()?, media: FramePool::new(cache_mb, keo_core::machine::pick(3, 6, 8)), rasters: Default::default(), luts: Default::default(), curves: Default::default(), mattes: Default::default(), tick: 0, warmed: Default::default(), proxies: false, strict: false, best_matte: false, problems: vec![] })
+        Ok(Self { g: gpu()?, media: FramePool::new(cache_mb, keo_core::machine::pick(3, 6, 8)), rasters: Default::default(), luts: Default::default(), curves: Default::default(), mattes: Default::default(), stills: Default::default(), early: Default::default(), basis: None, tick: 0, warmed: Default::default(), proxies: false, strict: false, best_matte: false, problems: vec![] })
     }
     /// Release decoders and cached pictures.
-    pub fn clear(&mut self) { self.media.clear(); self.rasters.clear(); self.mattes.clear(); self.luts.clear(); self.g.trim(); }
+    pub fn clear(&mut self) { self.media.clear(); self.rasters.clear(); self.stills.clear(); self.early.clear(); self.mattes.clear(); self.luts.clear(); self.g.trim(); }
     pub fn idle(&mut self) { self.media.stop(); }
+    /// Playback starts from somewhere else, so what was prepared for the old place is let go.
+    pub fn restart(&mut self) { self.early.clear(); }
 
     /// Render one frame as tightly packed RGBA.
     pub fn render(&mut self, p: &Project, seq: &str, frame: i64, w: u32, h: u32) -> Result<Vec<u8>> {
@@ -59,7 +113,7 @@ impl Renderer {
         }
         unreachable!()
     }
-    fn drop_pictures(&mut self) { self.rasters.clear(); self.mattes.clear(); self.luts.clear(); self.curves.clear(); }
+    fn drop_pictures(&mut self) { self.rasters.clear(); self.stills.clear(); self.mattes.clear(); self.luts.clear(); self.curves.clear(); }
     /// Move to a new graphics device if the old one was lost.
     fn renew(&mut self) -> Result<()> { if self.g.gone() { self.drop_pictures(); self.g = gpu()?; } Ok(()) }
     fn draw(&mut self, p: &Project, seq: &str, frame: i64, w: u32, h: u32) -> Result<Vec<u8>> {
@@ -68,17 +122,18 @@ impl Renderer {
         let s = p.sequence(seq).ok_or_else(|| KeoError::NotFound(format!("sequence {seq}")))?;
         let mut r = Recorder::new(self.g);
         let bg = r.pass(passes::SOLID, FX, Uniforms::new(&[vector::color_u32(&p.settings.background) as f32, 1.0]), Inputs::default(), w, h, FMT)?;
-        let c = Ctx { p, w, h, depth: 0 };
+        let c = Ctx { p, w, h, depth: 0, cam: None };
         let img = self.sequence(&mut r, &c, s, frame as f64, bg)?;
         let mut u = Uniforms::new(&[]);
         u.time = (frame % 997) as f32;
         let out = r.pass(passes::OUTPUT, FX, u, Inputs { src: Some(&img), ..Default::default() }, w, h, OUT)?;
         let px = r.read(&out)?;
         if self.rasters.len() > 48 { let t = self.tick; self.rasters.retain(|_, v| t - v.1 < 24); }
+        let most = keo_core::machine::pick(12, 32, 64);
+        if self.stills.len() > most { let mut t: Vec<u64> = self.stills.values().map(|v| v.1).collect(); t.sort_unstable(); let cut = t[t.len() - most * 3 / 4]; self.stills.retain(|_, v| v.1 >= cut); }
         if self.mattes.len() > 48 { let t = self.tick; self.mattes.retain(|_, v| t - v.1 < 24); }
         Ok(px)
     }
-    /// Open decoders for clips that start soon.
     /// Get one more of the project's shaders ready, so that playback does not stop where an effect first appears. False when all are.
     pub fn warm(&mut self, p: &Project, seq: &str) -> bool {
         let Some(s) = p.sequence(seq) else { return false };
@@ -87,18 +142,42 @@ impl Renderer {
         let mut one = |body: &str, entry: &str| !g.has(body, entry, FMT) && self.warmed.insert(keo_core::hash64(body)) && { let _ = g.pipeline(body, entry, FMT); true };
         for b in [passes::GRADE, passes::MASK, passes::APPLY_MASK, passes::BLEND, passes::ADJUST, passes::GAUSS_X, passes::GAUSS_Y] { if one(b, FX) { return true; } }
         for c in s.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden).flat_map(|t| &t.clips) {
+            if (c.three_d || space::deep(c)) && one(passes::SPACE, FX) { return true; }
             for e in c.effects.iter().filter(|e| e.enabled) { if let Some(d) = keo_effects::get(&e.kind) { for q in &d.passes { if one(q, FX) { return true; } } } }
             for q in [&c.transition_in, &c.transition_out].into_iter().flatten() { if let Some(d) = keo_transitions::get(&q.kind) { if one(&d.code, "tr(v.uv, u.prog)") { return true; } } }
             for (a, slot) in slots(c) { if let Some(d) = animation::get(slot, &a.kind).filter(|d| !d.code.is_empty()) { if one(&format!("{}{}", animation::HELPERS, d.code), animation::ENTRY) { return true; } } }
         }
         false
     }
+    /// Get what is needed soon ready in the background: decoders for clips about to start, also inside nested timelines, and moving text.
     pub fn look_ahead(&mut self, p: &Project, seq: &str, frame: i64, w: u32, h: u32) {
         let Some(s) = p.sequence(seq) else { return };
         let ahead = (p.settings.fps.fps() * 1.2) as i64;
+        self.coming(p, s, frame as f64, ahead, w, h, 0, false);
+    }
+    /// `now` is true when even the clips showing at `f` are not ready yet, as at the start of a nested timeline.
+    #[allow(clippy::too_many_arguments)]
+    fn coming(&mut self, p: &Project, s: &Sequence, f: f64, ahead: i64, w: u32, h: u32, depth: u32, now: bool) {
+        if depth > 3 { return; }
+        let at = f.floor() as i64;
         for t in s.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden) {
-            for c in t.clips.iter().filter(|c| c.enabled && c.start > frame && c.start <= frame + ahead) {
-                if let Some((src, idx, dw, dh, _)) = self.locate(p, c, 0.0, w, h) { self.media.prime(&c.id, &src, idx, dw, dh); }
+            let from = t.clips.partition_point(|c| c.end() <= at);
+            for c in t.clips[from..].iter().take_while(|c| c.start <= at + ahead).filter(|c| c.enabled) {
+                let begun = c.start <= at;
+                let local = if begun { f - c.start as f64 } else { 0.0 };
+                match &c.source {
+                    ClipSource::Media { .. } if !begun || now => if let Some((src, idx, dw, dh, _)) = self.locate(p, c, local, w, h) {
+                        if src.fps <= 0.0 && self.stills.contains_key(&(src.path.clone(), dw, dh, c.crop.map(f64::to_bits))) { continue; }
+                        self.media.prime(&c.id, &src, idx, dw, dh);
+                    },
+                    ClipSource::Sequence { sequence_id } => if let Some(i) = p.sequence(sequence_id) {
+                        let left = if begun { ahead } else { ahead - (c.start - at) };
+                        self.coming(p, i, source_pos(c, local), left, w, h, depth + 1, !begun || now);
+                    },
+                    // The next few pictures of moving text, or the first ones of text that appears soon.
+                    ClipSource::Text { text } => { let a = local as i64; for i in 0..if begun { 8 } else { 6 } { if a + i < c.duration { self.early.want(&c.id, text, w, h, a + i, c.duration); } } }
+                    _ => {}
+                }
             }
         }
     }
@@ -106,11 +185,16 @@ impl Renderer {
     fn sequence(&mut self, r: &mut Recorder, x: &Ctx, s: &Sequence, f: f64, mut canvas: Img) -> Result<Img> {
         if x.depth > 8 { return Ok(canvas); }
         let at = f.floor() as i64;
-        for t in s.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden) {
+        // The front camera of this moment moves the layers beneath it.
+        let cam = s.tracks.iter().enumerate().rev().filter(|(_, t)| t.kind == TrackKind::Video && !t.hidden).find_map(|(n, t)| t.clip_at(at).map(|i| &t.clips[i]).filter(|c| c.enabled && c.camera.is_some()).map(|c| (n, c)));
+        let (seen, plain) = (Ctx { cam: cam.map(|(_, c)| (c, f - c.start as f64)), ..*x }, Ctx { cam: None, ..*x });
+        for (row, t) in s.tracks.iter().enumerate().filter(|(_, t)| t.kind == TrackKind::Video && !t.hidden) {
+            let x = if cam.is_some_and(|(n, _)| row < n) { &seen } else { &plain };
             let Some(i) = t.clip_at(at) else { continue };
             let c = &t.clips[i];
             if !c.enabled { continue; }
             let local = f - c.start as f64;
+            if c.camera.is_some() && c.effects.iter().all(|e| !e.enabled) && c.grade.is_neutral() { continue; }
             if matches!(c.source, ClipSource::Adjustment) { canvas = self.adjustment(r, x, c, local, canvas)?; continue; }
             let mut layer = self.guarded(r, x, c, local)?;
             let mut tr = None;
@@ -150,10 +234,10 @@ impl Renderer {
         }
     }
     fn raster(&mut self, svg: &str, w: u32, h: u32) -> Result<Img> {
-        let k = keo_core::hash64(svg) ^ ((w as u64) << 32 | h as u64).wrapping_mul(0x9E3779B97F4A7C15);
+        let k = raster_key(svg, w, h);
         let tick = self.tick;
         if let Some((i, t)) = self.rasters.get_mut(&k) { *t = tick; return Ok(i.clone()); }
-        let q = vector::raster(svg, w, h)?;
+        let q = match self.early.take(k) { Some(q) => q, None => vector::raster(svg, w, h)? };
         let i = self.g.upload(q.w, q.h, &q.data, OUT, false);
         self.rasters.insert(k, (i.clone(), tick));
         Ok(i)
@@ -162,6 +246,7 @@ impl Renderer {
     /// Which decoded frame a clip shows, and at what size to decode it. The last value is the fraction towards the next frame.
     fn locate(&self, p: &Project, c: &Clip, local: f64, w: u32, h: u32) -> Option<(Source, i64, u32, u32, f32)> {
         let m = p.media(c.media_id()?)?;
+        let (w, h) = self.basis.unwrap_or((w, h));
         if !m.is_visual() || m.kind == MediaKind::Svg { return None; }
         let still = m.is_still();
         let proxy = m.playable_proxy().filter(|_| self.proxies && !still && w.max(h) <= 1280).filter(|q| std::path::Path::new(q).exists());
@@ -178,7 +263,7 @@ impl Renderer {
         Some((src, idx as i64, even(mw as f64 * k), even(mh as f64 * k), (pos - idx).clamp(0.0, 1.0) as f32))
     }
     fn picture(&mut self, r: &mut Recorder, x: &Ctx, c: &Clip, local: f64) -> Result<Option<(Picture, vector::TextMotion)>> {
-        let still = vector::TextMotion { opacity: 1.0, dx: 0.0, dy: 0.0, scale: 1.0, blur: 0.0 };
+        let still = vector::TextMotion::REST;
         let full = |a: Img| Picture { w: x.w as f32, h: x.h as f32, a, b: None, straight: false, hdr: 0.0, matte: None };
         Ok(Some(match &c.source {
             ClipSource::Media { media_id } => {
@@ -195,10 +280,22 @@ impl Renderer {
                     return Ok(Some((full(i), still)));
                 }
                 let (src, idx, dw, dh, frac) = self.locate(x.p, c, local, x.w, x.h).ok_or_else(|| KeoError::Media("no picture".into()))?;
+                let needs = c.effects.iter().any(|e| e.enabled && keo_effects::get(&e.kind).is_some_and(|d| d.needs_matte));
+                let hdr = match m.transfer.as_str() { "arib-std-b67" => 1.0, "smpte2084" => 2.0, _ => 0.0 };
+                let (kw, kh) = kept(&c.crop);
+                let (fw, fh) = fitted(c.fit, m.width.max(1) as f64 * kw, m.height.max(1) as f64 * kh, x.w as f64, x.h as f64);
+                let straight = src.fps <= 0.0 || matches!(m.codec.as_str(), "prores" | "png" | "qtrle" | "vp9" | "vp8" | "gif");
+                let held = (src.path.clone(), dw, dh, c.crop.map(f64::to_bits));
+                if src.fps <= 0.0 && !needs {
+                    let tick = self.tick;
+                    if let Some((i, t)) = self.stills.get_mut(&held) { *t = tick; return Ok(Some((Picture { a: i.clone(), b: None, w: fw as f32, h: fh as f32, straight, hdr, matte: None }, still))); }
+                }
                 let f = self.media.get(&c.id, &src, idx, dw, dh)?;
-                let show = |g: &'static Gpu, f: &keo_media::decode::Frame| { let (d, w, h) = cropped(&f.data, f.w, f.h, 4, &c.crop); g.upload(w, h, &d, OUT, true) };
+                let keep = src.fps <= 0.0;
+                let show = |g: &'static Gpu, f: &keo_media::decode::Frame| { let (d, w, h) = cropped(&f.data, f.w, f.h, 4, &c.crop); g.upload(w, h, &d, OUT, !keep) };
                 let a = show(self.g, &f);
                 r.keep.push(a.clone());
+                if keep { self.stills.insert(held, (a.clone(), self.tick)); }
                 let mut b = None;
                 if c.frame_blend && frac > 0.02 && src.fps > 0.0 {
                     let n = self.media.get(&c.id, &src, idx + 1, dw, dh)?;
@@ -206,7 +303,6 @@ impl Renderer {
                     r.keep.push(t.clone());
                     b = Some((t, frac));
                 }
-                let needs = c.effects.iter().any(|e| e.enabled && keo_effects::get(&e.kind).is_some_and(|d| d.needs_matte));
                 let matte = if needs {
                     let k = (src.path.clone(), if src.fps > 0.0 { idx } else { 0 }, c.crop.map(f64::to_bits));
                     let tick = self.tick;
@@ -218,10 +314,7 @@ impl Renderer {
                         i
                     })
                 } else { None };
-                let (kw, kh) = kept(&c.crop);
-                let (fw, fh) = fitted(c.fit, m.width.max(1) as f64 * kw, m.height.max(1) as f64 * kh, x.w as f64, x.h as f64);
-                let hdr = match m.transfer.as_str() { "arib-std-b67" => 1.0, "smpte2084" => 2.0, _ => 0.0 };
-                (Picture { a, b, w: fw as f32, h: fh as f32, straight: src.fps <= 0.0 || matches!(m.codec.as_str(), "prores" | "png" | "qtrle" | "vp9" | "vp8" | "gif"), hdr, matte }, still)
+                (Picture { a, b, w: fw as f32, h: fh as f32, straight, hdr, matte }, still)
             }
             ClipSource::Text { text } => {
                 let (svg, mv) = vector::text_svg(text, x.w, x.h, local, c.duration);
@@ -241,7 +334,7 @@ impl Renderer {
             ClipSource::Sequence { sequence_id } => {
                 let s = x.p.sequence(sequence_id).ok_or_else(|| KeoError::NotFound("sequence".into()))?;
                 let e = r.pass(passes::SOLID, FX, Uniforms::new(&[0.0, 0.0]), Inputs::default(), x.w, x.h, FMT)?;
-                let i = Ctx { p: x.p, w: x.w, h: x.h, depth: x.depth + 1 };
+                let i = Ctx { p: x.p, w: x.w, h: x.h, depth: x.depth + 1, cam: None };
                 (full(self.sequence(r, &i, s, source_pos(c, local).min((s.duration() - 1).max(0) as f64), e)?), still)
             }
             ClipSource::Adjustment => return Ok(None),
@@ -272,11 +365,19 @@ impl Renderer {
                 (x0, y0) = (x0 + far(m.away[0], x0, w, x.w as f64), y0 + far(m.away[1], y0, h, x.h as f64));
             }
             x0 += m.shift[0] * unit * 1080.0; y0 += m.shift[1] * unit * 1080.0;
-            [x0 as f32, y0 as f32, (s * t.scale_x.at(f) * m.scale[0]) as f32, (s * t.scale_y.at(f) * m.scale[1]) as f32, (t.rotation.at(f) + m.rotation).to_radians() as f32, (t.opacity.at(f) * mv.opacity * m.opacity).clamp(0.0, 1.0) as f32, (t.anchor_x.at(f) * k) as f32, (t.anchor_y.at(f) * k) as f32]
+            [x0 as f32, y0 as f32, (s * t.scale_x.at(f) * m.scale[0] * mv.wide) as f32, (s * t.scale_y.at(f) * m.scale[1]) as f32, (t.rotation.at(f) + m.rotation + mv.turn).to_radians() as f32, (t.opacity.at(f) * mv.opacity * m.opacity).clamp(0.0, 1.0) as f32, (t.anchor_x.at(f) * k) as f32, (t.anchor_y.at(f) * k) as f32]
         };
         const ID: [f32; 8] = [0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0];
         let (mut a, mut b) = (tf(local), tf(local));
         let shutter = playing.iter().map(|a| a.def.shutter).fold(c.motion_blur, f64::max);
+        // In space: turned or moved in depth by itself, or seen by a camera.
+        let cam = x.cam.filter(|_| c.three_d);
+        let deep = cam.is_some() || space::deep(c);
+        let shutter = shutter.max(cam.map(|q| q.0.motion_blur).unwrap_or(0.0));
+        let t3 = |f: f64| { let t = &c.transform; (t.z.at(f) * k, t.rotation_x.at(f), t.rotation_y.at(f)) };
+        let view = |f: f64| space::View::new(cam.map(|(q, l)| (q, l + f - local)), x.w as f64, x.h as f64, k);
+        let way = |f: f64, p: &[f32; 8]| { let (z, tilt, turn) = t3(f); view(f).back(p, z, tilt, turn) };
+        let half = if shutter > 0.0 { shutter.min(1.0) * 0.5 } else { 0.0 };
         let soft = mv.blur.max(moves(c, local).blur);
         if shutter > 0.0 { let h = shutter.min(1.0) * 0.5; a = tf(local - h); b = tf(local + h); }
         let moving = a[..5].iter().zip(&b[..5]).any(|(p, q)| (p - q).abs() > 1e-4);
@@ -287,10 +388,24 @@ impl Renderer {
             r.pass(passes::PLACE, FX, Uniforms::new(&u), Inputs { src: Some(i), aux: b2.map(|x| &x.0), ..Default::default() }, x.w, x.h, FMT)
         };
         let n = if moving { 20.0 } else { 1.0 };
+        // Puts the picture on its plane in space. Nothing is drawn when it is seen from its edge or from behind the camera.
+        let stand = |r: &mut Recorder, i: &Img, b2: Option<&(Img, f32)>, w: f32, h: f32, straight: bool, hdr: f32, flip: bool| -> Result<Img> {
+            let (Some(m0), Some(m1)) = (way(local - half, &a), way(local + half, &b)) else { return r.pass(passes::SOLID, FX, Uniforms::new(&[0.0, 0.0]), Inputs::default(), x.w, x.h, FMT) };
+            let big = m0.iter().chain(&m1).flatten().fold(1e-12f64, |s, v| s.max(v.abs()));
+            let turns = m0.iter().flatten().zip(m1.iter().flatten()).any(|(p, q)| (p - q).abs() / big > 1e-7);
+            let mut u = [0f32; 36];
+            u[..8].copy_from_slice(&[w, h, straight as i32 as f32, hdr, b2.map(|x| x.1).unwrap_or(0.0), (flip && c.transform.flip_h) as i32 as f32, (flip && c.transform.flip_v) as i32 as f32, if turns { 20.0 } else { 4.0 }]);
+            for (o, m) in [(8, &m0), (20, &m1)] { for (i, row) in m.iter().enumerate() { for (j, v) in row.iter().enumerate() { u[o + i * 4 + j] = (v / big) as f32; } } }
+            u[32] = a[5]; u[33] = b[5]; u[34] = turns as i32 as f32; u[35] = c.mirror_edges as i32 as f32;
+            let mut l = r.pass(passes::SPACE, FX, Uniforms::new(&u), Inputs { src: Some(i), aux: b2.map(|x| &x.0), ..Default::default() }, x.w, x.h, FMT)?;
+            let far = view(local).softness(a[0] as f64, a[1] as f64, t3(local).0, unit);
+            if far > 0.4 { for q in [passes::GAUSS_X, passes::GAUSS_Y] { l = r.pass(q, FX, Uniforms::new(&[far as f32]), Inputs { src: Some(&l), ..Default::default() }, x.w, x.h, FMT)?; } }
+            Ok(l)
+        };
         let staged = c.effects.iter().any(|e| e.enabled) || !c.masks.is_empty() || soft > 0.0;
         if !staged {
             // One resampling step straight from the source keeps zooms crisp.
-            let l = place(r, &pic.a, pic.b.as_ref(), pic.w, pic.h, pic.straight, pic.hdr, true, a, b, n)?;
+            let l = if deep { stand(r, &pic.a, pic.b.as_ref(), pic.w, pic.h, pic.straight, pic.hdr, true)? } else { place(r, &pic.a, pic.b.as_ref(), pic.w, pic.h, pic.straight, pic.hdr, true, a, b, n)? };
             let l = self.grade(r, x, &c.grade, local, l)?;
             return self.animate(r, x, &playing, local, l, &tf(local), span(&c.transform, local)).map(Some);
         }
@@ -300,7 +415,7 @@ impl Renderer {
         l = self.effects(r, x, c, local, l, matte.as_ref())?;
         if soft > 0.0 { for q in [passes::GAUSS_X, passes::GAUSS_Y] { l = r.pass(q, FX, Uniforms::new(&[soft as f32]), Inputs { src: Some(&l), ..Default::default() }, x.w, x.h, FMT)?; } }
         if let Some(m) = self.mask(r, x, c, local)? { l = r.pass(passes::APPLY_MASK, FX, Uniforms::new(&[]), Inputs { src: Some(&l), matte: Some(&m), ..Default::default() }, x.w, x.h, FMT)?; }
-        if a != ID || b != ID { l = place(r, &l, None, x.w as f32, x.h as f32, false, 0.0, false, a, b, n)?; }
+        if deep { l = stand(r, &l, None, x.w as f32, x.h as f32, false, 0.0, false)?; } else if a != ID || b != ID { l = place(r, &l, None, x.w as f32, x.h as f32, false, 0.0, false, a, b, n)?; }
         self.animate(r, x, &playing, local, l, &tf(local), span(&c.transform, local)).map(Some)
     }
     /// The clip animations playing at this moment.

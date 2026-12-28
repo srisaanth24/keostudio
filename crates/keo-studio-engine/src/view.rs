@@ -4,6 +4,7 @@ use keo_core::machine;
 use keo_render::Renderer;
 use keo_timeline::Project;
 use parking_lot::{Condvar, Mutex};
+use std::collections::VecDeque;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -15,13 +16,15 @@ pub struct Want { pub project: Option<Arc<Project>>, pub frame: i64, /// Longest
     pub stop_at: Option<(i64, i64)>, /// Changed when a different timeline is shown, so old pictures are not reused.
     pub ends: i64 }
 #[derive(Clone)]
-pub struct Picture { pub serial: u32, pub frame: i64, pub w: u32, pub h: u32, pub data: Arc<Vec<u8>>, pub ms: f32 }
-pub struct View { pub want: Mutex<Want>, wake: Condvar, out: Mutex<Picture>, ready: Condvar, pub problems: Mutex<Vec<String>>, pub error: Mutex<String> }
+pub struct Picture { /// The request it was drawn for, and whether it was drawn while playing.
+    rev: u64, play: bool, pub serial: u32, pub frame: i64, pub w: u32, pub h: u32, pub data: Arc<Vec<u8>>, pub ms: f32 }
+pub struct View { pub want: Mutex<Want>, wake: Condvar, /// The picture on show, then the ones drawn ahead of it.
+    out: Mutex<VecDeque<Picture>>, ready: Condvar, pub problems: Mutex<Vec<String>>, pub error: Mutex<String> }
 
 pub fn view() -> &'static View {
     static V: OnceLock<View> = OnceLock::new();
     static T: std::sync::Once = std::sync::Once::new();
-    let v = V.get_or_init(|| View { want: Mutex::new(Want { project: None, frame: 0, quality: 0, proxies: true, play: None, loop_range: None, volume: 1.0, rev: 0, full: 0, other: false, force_proxy: false, stop_at: None, ends: 0 }), wake: Condvar::new(), out: Mutex::new(Picture { serial: 0, frame: 0, w: 0, h: 0, data: Default::default(), ms: 0.0 }), ready: Condvar::new(), problems: Default::default(), error: Default::default() });
+    let v = V.get_or_init(|| View { want: Mutex::new(Want { project: None, frame: 0, quality: 0, proxies: true, play: None, loop_range: None, volume: 1.0, rev: 0, full: 0, other: false, force_proxy: false, stop_at: None, ends: 0 }), wake: Condvar::new(), out: Default::default(), ready: Condvar::new(), problems: Default::default(), error: Default::default() });
     T.call_once(|| { std::thread::Builder::new().name("keo-preview".into()).spawn(|| draw(view())).expect("preview thread"); });
     v
 }
@@ -29,12 +32,14 @@ impl View {
     /// Change what is wanted and draw again.
     pub fn with<R>(&self, f: impl FnOnce(&mut Want) -> R) -> R { let mut w = self.want.lock(); let r = f(&mut w); w.rev += 1; self.wake.notify_all(); r }
     pub fn show(&self, p: Option<Arc<Project>>) {
-        self.with(|w| { if let (Some(pl), Some(p)) = (&w.play, &p) { pl.update(p.clone()); } if p.is_none() { w.play = None; } w.ends = p.as_ref().map(|p| p.seq().duration()).unwrap_or(0); w.project = p; });
+        self.with(|w| { if let (Some(pl), Some(p)) = (&w.play, &p) { pl.update(p.clone()); } if p.is_none() { w.play = None; } w.ends = p.as_ref().map(|p| p.seq().duration()).unwrap_or(0); w.project = p.clone(); });
         self.problems.lock().clear();
+        let at = self.want.lock().frame;
+        sounds::ready(p, at);
     }
     pub fn seek(&self, frame: i64) {
         let v = self.want.lock().volume;
-        self.with(|w| { w.frame = frame.max(0); if w.play.is_some() { if let Some(p) = w.project.clone() { w.play = None; let s = p.active_sequence.clone(); w.play = Some(Player::start(p, s, w.frame, v)); } } });
+        self.with(|w| { w.frame = frame.max(0); if w.play.is_some() { if let Some(p) = w.project.clone() { w.play = None; let s = p.active_sequence.clone(); w.play = Some(Player::hold(p, s, w.frame, v)); } } });
     }
     pub fn play(&self, on: bool) {
         self.with(|w| {
@@ -43,45 +48,78 @@ impl View {
             let Some(p) = w.project.clone() else { return };
             let (a, b) = w.loop_range.or(w.stop_at).unwrap_or((0, w.ends));
             if w.frame < a || w.frame >= b - 1 { w.frame = a; }
-            if w.ends > 0 { let s = p.active_sequence.clone(); w.play = Some(Player::start(p, s, w.frame, w.volume)); }
+            if w.ends > 0 { let s = p.active_sequence.clone(); w.play = Some(Player::hold(p, s, w.frame, w.volume)); }
         });
     }
     /// Wait briefly for a picture newer than `after`. Returns a small header followed by RGBA pixels.
     pub fn picture(&self, after: u32, wait: Duration) -> Vec<u8> {
-        let mut o = self.out.lock();
-        if o.serial == after { self.ready.wait_for(&mut o, wait); }
-        let p = o.clone();
-        drop(o);
-        let (playing, pos, pk, other) = { let w = self.want.lock(); let o = if w.other { 1.0 } else { 0.0f32 }; match &w.play { Some(p) => (1u32, p.position() as i64, p.peaks(), o), None => (0, w.frame, [0.0; 2], o) } };
-        let new = p.serial != after && p.w > 0;
-        let mut v = Vec::with_capacity(40 + if new { p.data.len() } else { 0 });
-        for x in [p.serial, playing, if new { p.w } else { 0 }, if new { p.h } else { 0 }] { v.extend(x.to_le_bytes()); }
-        for x in [pos as i32, p.frame as i32] { v.extend(x.to_le_bytes()); }
-        for x in [pk[0], pk[1], p.ms, other] { v.extend(x.to_le_bytes()); }
-        if new { v.extend_from_slice(&p.data); }
+        let end = Instant::now() + wait;
+        let (p, playing, pos, pk, other) = loop {
+            let (play, pos, pk, other, rev, fps) = { let w = self.want.lock(); let o = if w.other { 1.0 } else { 0.0f32 }; match &w.play { Some(p) => (true, p.position(), p.peaks(), o, w.rev, w.project.as_ref().map(|p| p.settings.fps.fps()).unwrap_or(30.0)), None => (false, w.frame as f64, [0.0; 2], o, w.rev, 30.0) } };
+            let mut o = self.out.lock();
+            let now = pos as i64;
+            // While playing, the newest picture whose moment has come; otherwise simply the last one drawn.
+            // One from just before an edit will do: edits can come faster than pictures.
+            if play { while o.len() > 1 && o[1].frame <= now { o.pop_front(); } }
+            let p = if play { o.front().filter(|p| !p.play || (p.frame <= now && (p.rev == rev || now - p.frame <= fps as i64))) } else { o.back().filter(|p| !p.play) };
+            let left = end.saturating_duration_since(Instant::now());
+            if let Some(p) = p.filter(|p| p.serial != after) { break (Some(p.clone()), play, now, pk, other); }
+            if left.is_zero() { break (None, play, now, pk, other); }
+            // Wake up exactly when the next picture is due.
+            let due = o.iter().find(|p| play && p.play && p.frame > now).map(|p| Duration::from_secs_f64(((p.frame as f64 - pos) / fps).clamp(0.0005, 0.5)));
+            self.ready.wait_for(&mut o, due.unwrap_or(left).min(left));
+        };
+        let new = p.as_ref().filter(|p| p.w > 0);
+        let (w, h) = new.map(|p| (p.w, p.h)).unwrap_or((0, 0));
+        let mut v = Vec::with_capacity(40 + new.map(|p| p.data.len()).unwrap_or(0));
+        for x in [p.as_ref().map(|p| p.serial).unwrap_or(after), playing as u32, w, h] { v.extend(x.to_le_bytes()); }
+        for x in [pos as i32, p.as_ref().map(|p| p.frame).unwrap_or(0) as i32] { v.extend(x.to_le_bytes()); }
+        for x in [pk[0], pk[1], p.as_ref().map(|p| p.ms).unwrap_or(0.0), other] { v.extend(x.to_le_bytes()); }
+        if let Some(p) = new { v.extend_from_slice(&p.data); }
         v
     }
 }
+/// Longest side of the picture while nothing plays, and at most while playing.
+fn sides() -> (f64, f64) { (machine::pick(960.0, 1280.0, 1600.0), machine::pick(720.0, 960.0, 1280.0)) }
+/// How many pictures are drawn before they are due, so one slow picture is never seen.
+fn depth(fps: f64) -> usize { ((fps * machine::pick(0.2, 0.16, 0.2)).ceil() as usize).clamp(4, 12) }
 fn draw(v: &'static View) {
     let mut r: Option<Renderer> = None;
     let mut cold = true;
-    let (mut seen, mut last, mut scale, mut slow, mut fast) = (0u64, -1i64, 1.0f64, 0u32, 0u32);
+    let mut serial = 0u32;
+    // Last frame drawn while playing, the request it was for, and when playback began to be prepared.
+    let (mut seen, mut last, mut held) = (0u64, i64::MIN, None::<Instant>);
+    let (mut scale, mut slow, mut fast) = (1.0f64, 0u32, 0u32);
     loop {
-        let (p, frame, side, playing, proxies) = {
+        let (p, frame, side, playing, proxies, rev, new) = {
             let mut w = v.want.lock();
+            let (frame, new);
             loop {
                 if let Some(pl) = &w.play {
                     let pos = pl.position() as i64;
                     let (a, b) = w.loop_range.or(w.stop_at).unwrap_or((0, w.ends));
                     if pos >= b {
-                        if w.loop_range.is_some() { let (p, vol) = (w.project.clone().unwrap(), w.volume); w.play = None; let s = p.active_sequence.clone(); w.play = Some(Player::start(p, s, a, vol)); w.frame = a; }
+                        if w.loop_range.is_some() { let (p, vol) = (w.project.clone().unwrap(), w.volume); w.play = None; let s = p.active_sequence.clone(); w.play = Some(Player::hold(p, s, a, vol)); w.frame = a; w.rev += 1; }
                         else { w.play = None; w.frame = (b - 1).max(0); w.stop_at = None; w.rev += 1; }
                         continue;
                     }
-                    if pos != last || w.rev != seen { break; }
+                    let fresh = w.rev != seen;
+                    if fresh { last = i64::MIN; }
+                    let fps = w.project.as_ref().map(|p| p.settings.fps.fps()).unwrap_or(30.0);
+                    let deep = depth(fps);
+                    // Behind: continue at the present moment. Otherwise draw the next picture, up to a few ahead.
+                    let next = if last < pos { pos } else { last + 1 };
+                    let ahead = v.out.lock().iter().filter(|p| p.play && p.rev == w.rev && p.frame > pos).count();
+                    if !pl.started() {
+                        let since = held.get_or_insert_with(Instant::now).elapsed();
+                        let full = !fresh && (ahead + 1 >= deep.min(5) || next >= b);
+                        if (full && pl.ready()) || since > Duration::from_millis(2500) { if std::env::var_os("KEO_TRACE").is_some() { eprintln!("start after {since:?}, picture {full}, sound {}", pl.ready()); } pl.go(); held = None; v.ready.notify_all(); }
+                    } else { held = None; }
+                    if next < b && ahead < deep { frame = next; new = fresh; break; }
                     v.wake.wait_for(&mut w, Duration::from_millis(3));
                 } else {
-                    if w.rev != seen { break; }
+                    held = None;
+                    if w.rev != seen { frame = w.frame; new = true; break; }
                     // Nothing has changed for a moment: get the project's shaders ready one at a time, then let go of the decoders.
                     let wait = if cold { Duration::from_millis(120) } else { Duration::from_secs(4) };
                     if v.wake.wait_for(&mut w, wait).timed_out() {
@@ -95,22 +133,29 @@ fn draw(v: &'static View) {
                 }
             }
             seen = w.rev;
-            let playing = w.play.is_some();
-            let f = w.play.as_ref().map(|p| p.position() as i64).unwrap_or(w.frame);
-            (w.project.clone(), f, if w.full > 0 { w.full } else { w.quality }, playing, w.proxies || w.force_proxy)
+            (w.project.clone(), frame, if w.full > 0 { w.full } else { w.quality }, w.play.is_some(), w.proxies || w.force_proxy, w.rev, new)
         };
-        last = frame; cold = true;
+        cold = true;
+        if playing { last = frame; }
+        // Pictures drawn ahead for an earlier request are dropped. After a jump back they would never be due and would hold up the rest.
+        let push = |x: Picture, alone: bool| { let mut o = v.out.lock(); if alone { o.clear(); } else if o.back().is_some_and(|b| b.rev != x.rev) { o.truncate(1); } o.push_back(x); v.ready.notify_all(); };
+        serial = serial.wrapping_add(1).max(1);
         let Some(p) = p else {
-            let mut o = v.out.lock(); o.serial += 1; o.w = 0; o.h = 0; o.data = Default::default(); v.ready.notify_all();
+            push(Picture { rev, play: false, serial, frame: 0, w: 0, h: 0, data: Default::default(), ms: 0.0 }, true);
             if let Some(r) = &mut r { r.clear(); }
             continue;
         };
         if r.is_none() { match Renderer::new(machine::pick(112, 288, 512)) { Ok(x) => { r = Some(x); v.error.lock().clear(); } Err(e) => { *v.error.lock() = e.to_string(); std::thread::sleep(Duration::from_secs(2)); continue; } } }
         let q = r.as_mut().unwrap();
         q.proxies = proxies;
+        if new && playing { q.restart(); }
         if !playing { scale = 1.0; }
-        let max = if side == 0 { if playing { machine::pick(720.0, 960.0, 1280.0) * scale } else { machine::pick(960.0, 1280.0, 1600.0) } } else { side as f64 * scale };
+        let (rest, most) = sides();
+        let max = if side == 0 { if playing { most * scale } else { rest } } else { side as f64 * if playing { scale } else { 1.0 } };
         let (w, h) = keo_render::preview_size(&p.settings, max as u32);
+        // Footage is decoded at one size whatever the picture size, so pressing Play or lowering the quality does not start every decoder again.
+        q.basis = Some(keo_render::preview_size(&p.settings, if side == 0 { rest.min(1280.0) as u32 } else { side }));
+        if side == 0 && !playing && rest > 1280.0 { q.basis = None; }
         let t = Instant::now();
         // A mistake while drawing one frame must not end the preview for good.
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| q.render(&p, &p.active_sequence, frame, w, h)));
@@ -118,22 +163,38 @@ fn draw(v: &'static View) {
         match done {
             Ok(d) => {
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
-                let mut o = v.out.lock();
-                *o = Picture { serial: o.serial.wrapping_add(1), frame, w, h, data: Arc::new(d), ms: ms as f32 };
-                v.ready.notify_all();
-                drop(o);
+                push(Picture { rev, play: playing, serial, frame, w, h, data: Arc::new(d), ms: ms as f32 }, !playing);
                 v.error.lock().clear();
                 if playing {
-                    // Lower the picture size, never the timing, when the computer cannot keep up.
+                    // Lower the picture size, never the timing, when the computer cannot keep up over a while. One slow picture is covered by those drawn ahead.
                     let budget = 1000.0 / p.settings.fps.fps();
-                    if ms > budget * 0.95 { slow += 1; fast = 0; } else { slow = slow.saturating_sub(1); fast = if ms < budget * 0.45 { fast + 1 } else { 0 }; }
-                    if slow > 5 && scale > 0.4 { scale *= 0.75; slow = 0; } else if fast > 90 && scale < 1.0 { scale = (scale / 0.75).min(1.0); fast = 0; }
+                    if ms > budget * 0.92 { slow += 1; fast = 0; } else { slow = slow.saturating_sub(1); fast = if ms < budget * 0.45 { fast + 1 } else { 0 }; }
+                    if slow > 14 && scale > 0.4 { scale *= 0.75; slow = 0; } else if fast > 150 && scale < 1.0 { scale = (scale / 0.75).min(1.0); fast = 0; }
                     q.look_ahead(&p, &p.active_sequence, frame, w, h);
                 }
             }
             Err(e) => { *v.error.lock() = e.to_string(); }
         }
         if !q.problems.is_empty() { let mut l = v.problems.lock(); for m in q.problems.drain(..) { if !l.contains(&m) { l.push(m); } } }
+    }
+}
+/// Reads the project's sounds one after another in the background, nearest to the playhead first, so pressing Play does not have to wait for them.
+mod sounds {
+    use super::*;
+    static NEXT: Mutex<Option<(Arc<Project>, i64)>> = Mutex::new(None);
+    static WAKE: Condvar = Condvar::new();
+    pub fn ready(p: Option<Arc<Project>>, frame: i64) {
+        static T: std::sync::Once = std::sync::Once::new();
+        *NEXT.lock() = p.map(|p| (p, frame));
+        WAKE.notify_one();
+        T.call_once(|| { let _ = std::thread::Builder::new().name("keo-sounds".into()).spawn(|| { keo_audio::player::wake(); loop {
+            let (p, frame) = { let mut n = NEXT.lock(); loop { if let Some(x) = n.take() { break x; } WAKE.wait(&mut n); } };
+            let at = (frame as f64 * keo_audio::RATE as f64 / p.settings.fps.fps()) as i64;
+            for s in keo_audio::mixer::Mixer::new(&p, &p.active_sequence).sounds(at) {
+                if NEXT.lock().is_some() { break; }
+                let _ = keo_audio::pcm::store().wait(&s);
+            }
+        } }); });
     }
 }
 

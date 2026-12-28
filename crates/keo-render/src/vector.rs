@@ -2,7 +2,8 @@
 use keo_core::{KeoError, Result};
 use keo_timeline::{ShapeProps, TextAlign, TextAnimation, TextProps};
 use resvg::{tiny_skia::{Pixmap, Transform as Tf}, usvg::{self, fontdb}};
-use std::sync::{Arc, OnceLock};
+use parking_lot::Mutex;
+use std::{collections::HashMap, sync::{Arc, OnceLock}};
 
 pub fn fonts() -> &'static Arc<fontdb::Database> {
     static F: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
@@ -37,7 +38,10 @@ pub fn color_u32(s: &str) -> u32 { let c = color(s); let h = &c[1..]; let h: Str
 
 /// Movement of a whole text layer at one moment.
 #[derive(Debug, Clone, Copy)]
-pub struct TextMotion { pub opacity: f64, pub dx: f64, pub dy: f64, pub scale: f64, pub blur: f64 }
+pub struct TextMotion { pub opacity: f64, pub dx: f64, pub dy: f64, pub scale: f64, pub blur: f64, /// Degrees.
+    pub turn: f64, /// Extra width, 1 for none.
+    pub wide: f64 }
+impl TextMotion { pub const REST: Self = Self { opacity: 1.0, dx: 0.0, dy: 0.0, scale: 1.0, blur: 0.0, turn: 0.0, wide: 1.0 }; }
 
 /// Similar faces for computers that lack the chosen one.
 fn fallback(font: &str) -> &'static str {
@@ -69,9 +73,20 @@ fn shaped(s: &str) -> String {
     }
     out
 }
-fn extent(t: &TextProps, s: &str) -> f64 {
-    if s.trim().is_empty() { return 0.0; }
-    tree(&format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="2000"><text x="4000" y="1000" {}>{}</text></svg>"#, attrs(&TextProps { align: TextAlign::Center, ..t.clone() }, 0.0), esc(&shaped(s)))).ok().map(|t| t.root().abs_bounding_box().width() as f64).unwrap_or(0.0)
+fn extent(t: &TextProps, s: &str) -> f64 { bounds(t, s, TextAlign::Center).1 }
+/// Where a line starts, measured from the point it is anchored at, and how wide it is. Measuring needs the whole text library, so answers are kept.
+fn bounds(t: &TextProps, s: &str, align: TextAlign) -> (f64, f64) {
+    static KNOWN: Mutex<Option<HashMap<u64, (f64, f64)>>> = Mutex::new(None);
+    if s.trim().is_empty() { return (0.0, 0.0); }
+    let a = attrs(&TextProps { align, ..t.clone() }, 0.0);
+    let k = keo_core::hash64(&format!("{a}|{s}"));
+    if let Some(v) = KNOWN.lock().as_ref().and_then(|m| m.get(&k)) { return *v; }
+    let v = tree(&format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="2000"><text x="4000" y="1000" {a}>{}</text></svg>"#, esc(&shaped(s)))).ok().map(|t| { let b = t.root().abs_bounding_box(); (b.x() as f64 - 4000.0, b.width() as f64) }).unwrap_or((0.0, 0.0));
+    let mut g = KNOWN.lock();
+    let m = g.get_or_insert_with(HashMap::new);
+    if m.len() > 20_000 { m.clear(); }
+    m.insert(k, v);
+    v
 }
 fn lines(t: &TextProps) -> Vec<String> {
     let s = if t.uppercase { t.content.to_uppercase() } else { t.content.clone() };
@@ -87,15 +102,139 @@ fn lines(t: &TextProps) -> Vec<String> {
 }
 /// How many lines a text takes once it is wrapped.
 pub fn rows(t: &TextProps) -> usize { lines(t).len() }
+/// Lands, then bounces a little.
+fn bounced(x: f64) -> f64 { let (n, d) = (7.5625, 2.75); if x < 1.0 / d { n * x * x } else if x < 2.0 / d { let q = x - 1.5 / d; n * q * q + 0.75 } else if x < 2.5 / d { let q = x - 2.25 / d; n * q * q + 0.9375 } else { let q = x - 2.625 / d; n * q * q + 0.984375 } }
+/// Goes a little too far, then settles.
+fn beyond(x: f64) -> f64 { let (k, y) = (1.9, x - 1.0); 1.0 + (k + 1.0) * y.powi(3) + k * y * y }
+/// The same unsteady value for the same numbers, -1 to 1.
+fn chance(a: f64, b: f64) -> f64 { (((a * 12.9898 + b * 78.233).sin() * 43758.5453).rem_euclid(1.0)) * 2.0 - 1.0 }
+fn bright(c: &str) -> bool { let c = color_u32(c); ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10 > 140 }
+/// One word or letter that moves by itself.
+#[derive(Clone, Copy)]
+struct Bit { o: f64, dx: f64, dy: f64, s: f64, r: f64, /// 1 in the highlight colour, 2 on a box of that colour.
+    hi: u8, /// Shows another letter for now.
+    odd: bool }
+const PUT: Bit = Bit { o: 1.0, dx: 0.0, dy: 0.0, s: 1.0, r: 0.0, hi: 0, odd: false };
+/// How piece `i` of `n` stands when the animation is at `x` (0 hidden, 1 in place).
+fn bit(a: TextAnimation, x: f64, i: usize, n: usize, size: f64) -> Bit {
+    use TextAnimation::*;
+    // Pieces follow each other and overlap a little.
+    let lead = (n as f64 * 0.5).clamp(1.0, 7.0);
+    let k = ((x * (n as f64 - 1.0 + lead) - i as f64) / lead).clamp(0.0, 1.0);
+    let e = smooth(k);
+    if k >= 1.0 { return PUT; }
+    let o = (k * 3.0).min(1.0);
+    match a {
+        WordPop | LetterPop => Bit { o, s: beyond(k).max(0.01), ..PUT },
+        WordBounce | LetterDrop => Bit { o: (k * 5.0).min(1.0), dy: (bounced(k) - 1.0) * size * 1.3, ..PUT },
+        WordRise => Bit { o: e, dy: (1.0 - e) * size * 0.8, r: (1.0 - e) * 5.0, ..PUT },
+        WordDrop => Bit { o: e, dy: (e - 1.0) * size * 0.9, r: (e - 1.0) * 14.0, ..PUT },
+        WordSpin => Bit { o, s: e.max(0.01), r: (e - 1.0) * 160.0, ..PUT },
+        LetterSpin => Bit { o, s: e.max(0.01), r: (e - 1.0) * 270.0, ..PUT },
+        WordSlam => Bit { o, s: 1.0 + (1.0 - e) * 2.4, ..PUT },
+        LetterScatter => Bit { o, dx: chance(i as f64, 1.0) * (1.0 - e) * size * 2.4, dy: chance(i as f64, 2.0) * (1.0 - e) * size * 1.8, r: chance(i as f64, 3.0) * (1.0 - e) * 160.0, s: 1.0 + chance(i as f64, 4.0) * (1.0 - e) * 0.6, ..PUT },
+        Scramble => Bit { o: if k > 0.0 { 1.0 } else { 0.0 }, odd: true, ..PUT },
+        _ => PUT,
+    }
+}
 fn smooth(x: f64) -> f64 { let x = x.clamp(0.0, 1.0); 1.0 - (1.0 - x).powi(3) }
 
+/// Text whose words or letters move on their own at this moment.
+struct Pieces { letters: bool, how: Box<dyn Fn(usize, usize) -> Bit>, seed: f64 }
+fn pieces(t: &TextProps, f: f64, xi: f64, xo: f64, words: usize, duration: i64) -> Option<Pieces> {
+    use TextAnimation::*;
+    let size = t.size;
+    let own = |a: TextAnimation| matches!(a, WordPop | WordBounce | WordRise | WordDrop | WordSpin | WordSlam | LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LineRise);
+    let letters = |a: TextAnimation| matches!(a, LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble) && !t.content.chars().any(|c| joins(c) || matches!(c as u32, 0x0600..=0x08FF));
+    let (a, x) = if xo < 1.0 && own(t.animation_out) { (t.animation_out, xo) } else if xi < 1.0 && own(t.animation_in) { (t.animation_in, xi) } else if matches!(t.animation_in, WordBox | WordBig) { (t.animation_in, 1.0) } else { return Option::None };
+    if a == LineRise { return Some(Pieces { letters: false, seed: 0.0, how: Box::new(move |_, line| { let e = smooth((x * 2.2 - line as f64 * 0.4).clamp(0.0, 1.0)); Bit { o: e, dy: (1.0 - e) * size * 0.9, ..PUT } }) }); }
+    if matches!(a, WordBox | WordBig) {
+        // Longer words take longer to say.
+        let len: Vec<f64> = t.content.split_whitespace().map(|w| w.chars().count() as f64 + 1.5).collect();
+        let sum: f64 = len.iter().sum::<f64>().max(1.0);
+        let at = (f + 0.5) / duration.max(1) as f64 * sum;
+        let (mut now, mut from) = (words.saturating_sub(1), 0.0);
+        for (i, l) in len.iter().enumerate() { if at < from + l { now = i; break; } from += l; }
+        let since = ((at - from) / sum * duration as f64 / 5.0).clamp(0.0, 1.0);
+        return Some(Pieces { letters: false, seed: 0.0, how: Box::new(move |i, _| if i != now { PUT } else if a == WordBox { Bit { hi: 2, s: 1.0 + 0.06 * beyond(since), ..PUT } } else { Bit { hi: 1, s: 1.0 + 0.2 * beyond(since), ..PUT } }) });
+    }
+    let by = letters(a);
+    let total = if by { t.content.chars().filter(|c| !c.is_whitespace()).count() } else { words };
+    Some(Pieces { letters: by, seed: (f / 2.0).floor(), how: Box::new(move |i, _| bit(a, x, i, total, size)) })
+}
+impl Pieces {
+    fn draw(&self, t: &TextProps, ls: &[String], x: f64, top: f64, lh: f64, (a, b): (f64, f64), grads: &mut String) -> String {
+        let (mut out, mut n) = (String::new(), 0usize);
+        let mut boxes = String::new();
+        for (li, l) in ls.iter().enumerate() {
+            // Marks that only help shaping are added again for each piece.
+            let l: String = l.chars().filter(|c| !matches!(c, '\u{2066}' | '\u{2069}')).collect();
+            let y = top + li as f64 * lh;
+            let mid = y - t.size * 0.35;
+            let left = x + bounds(t, &l, t.align).0;
+            let fill = t.color2.as_ref().map(|c| { *grads += &format!(r#"<defs><linearGradient id="g{li}" gradientUnits="userSpaceOnUse" x1="0" y1="{:.1}" x2="0" y2="{:.1}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"#, a - mid, b - mid, color(&t.color), color(c)); format!(r#" fill="url(#g{li})""#) }).unwrap_or_default();
+            let v: Vec<(usize, char)> = l.char_indices().collect();
+            let mut i = 0;
+            while i < v.len() {
+                if v[i].1.is_whitespace() { i += 1; continue; }
+                let mut j = i + 1;
+                if !self.letters { while j < v.len() && !v[j].1.is_whitespace() { j += 1; } }
+                let (from, to) = (v[i].0, v.get(j).map(|c| c.0).unwrap_or(l.len()));
+                let word = &l[from..to];
+                let k = (self.how)(n, li);
+                n += 1; i = j;
+                if k.o <= 0.004 { continue; }
+                // The piece keeps exactly the place it has in the finished line.
+                let (own, wd) = bounds(t, word, TextAlign::Center);
+                let at = left + bounds(t, &l[..to], TextAlign::Center).1 - wd - own;
+                let shown = if k.odd { word.chars().enumerate().map(|(q, c)| if c.is_ascii_alphanumeric() { b"ABCDEFGHKLMNPRSTUVXZ0123456789#%&"[((chance(n as f64 + q as f64 * 3.0, self.seed) + 1.0) * 16.4) as usize % 33] as char } else { c }).collect() } else { word.to_string() };
+                let paint = match k.hi { 1 => format!(r#" fill="{}""#, color(&t.highlight_color)), 2 => format!(r#" fill="{}""#, if bright(&t.highlight_color) { "#101010" } else { "#ffffff" }), _ => fill.clone() };
+                let place = format!(r#"translate({:.2} {:.2}) rotate({:.2}) scale({:.4})"#, at + k.dx, mid + k.dy, k.r, k.s);
+                if k.hi == 2 { let p = t.size * 0.16; boxes += &format!(r#"<g transform="{place}"><rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{}" stroke="none"/></g>"#, own - p, -t.size * 0.56, wd + p * 2.0, t.size * 1.16, t.size * 0.16, color(&t.highlight_color)); }
+                out += &format!(r#"<g transform="{place}" fill-opacity="{0:.3}" stroke-opacity="{0:.3}"><text x="0" y="{1:.1}" text-anchor="middle"{paint}{2}>{3}</text></g>"#, k.o, t.size * 0.35, if k.hi == 2 { r#" stroke="none""# } else { "" }, esc(&shaped(&shown)));
+            }
+        }
+        boxes + &out
+    }
+}
+
 /// SVG for a text layer at clip frame `f`, plus how the layer as a whole moves.
+/// Every number in a text at a part of its value, written the way it was: the same decimals, and commas in the same places.
+fn counted(s: &str, k: impl Fn(f64) -> f64) -> String {
+    let (c, mut out, mut i): (Vec<char>, String, usize) = (s.chars().collect(), String::new(), 0);
+    while i < c.len() {
+        if !c[i].is_ascii_digit() { out.push(c[i]); i += 1; continue; }
+        let a = i;
+        while i < c.len() && (c[i].is_ascii_digit() || (matches!(c[i], ',' | '.') && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()))) { i += 1; }
+        let raw: String = c[a..i].iter().collect();
+        let dot = raw.rfind('.').filter(|_| raw.matches('.').count() == 1);
+        let (whole, part) = dot.map(|d| (&raw[..d], raw.len() - d - 1)).unwrap_or((&raw, 0));
+        let Ok(v) = raw.replace(',', "").parse::<f64>() else { out += &raw; continue };
+        let t = format!("{:.*}", part, k(v));
+        let (n, tail) = t.split_once('.').map(|(a, b)| (a.to_string(), format!(".{b}"))).unwrap_or((t.clone(), String::new()));
+        // Leading zeros stay, as in 007.
+        let digits = whole.chars().filter(|d| d.is_ascii_digit()).count();
+        let n = if whole.starts_with('0') && digits > 1 { format!("{n:0>digits$}") } else { n };
+        // Places of the commas, counted from the end: 1,00,000 and 100,000 both keep their own.
+        let marks: Vec<usize> = whole.chars().rev().scan(0, |q, d| { if d == ',' { Some(Some(*q)) } else { *q += 1; Some(None) } }).flatten().collect();
+        let mut r = String::new();
+        for (q, d) in n.chars().rev().enumerate() { if q > 0 && marks.contains(&q) { r.push(','); } r.push(d); }
+        out.extend(r.chars().rev()); out += &tail;
+    }
+    out
+}
 pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String, TextMotion) {
     use TextAnimation::*;
+    let part = ((f + 1.0) / t.animation_frames.max(1) as f64).clamp(0.0, 1.0);
+    // Counting is a matter of what is written, so the rest works on the text of this moment.
+    let now;
+    let t = if t.animation_in == CountUp && part < 1.0 { let e = 1.0 - (1.0 - part).powi(3); now = TextProps { content: counted(&t.content, |v| v * e), ..t.clone() }; &now }
+        else if t.animation_in == CountDown { let left = 1.0 - (f / duration.max(1) as f64).clamp(0.0, 1.0); now = TextProps { content: counted(&t.content, |v| (v * left - 1e-6).ceil().max(0.0)), ..t.clone() }; &now }
+        else { t };
     let unit = w.min(h) as f64 / 1080.0;
     let (vw, vh) = (w as f64 / unit, h as f64 / unit);
     let n = t.animation_frames.max(1) as f64;
-    let mut m = TextMotion { opacity: 1.0, dx: 0.0, dy: 0.0, scale: 1.0, blur: 0.0 };
+    let mut m = TextMotion::REST;
     let mut track = 0.0;
     let ls: Vec<String> = lines(t).iter().map(|l| shaped(l)).collect();
     let total: usize = ls.iter().map(|l| l.chars().count()).sum();
@@ -115,13 +254,28 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
             Typewriter => { let c = (x * total as f64).ceil() as usize; letter = Box::new(move |i, _| (if i < c { 1.0 } else { 0.0 }, 0.0, false)); }
             WordByWord => letter = Box::new(move |_, w| { let k = smooth(x * (words as f64 + 1.5) - w as f64); (k, (1.0 - k) * 24.0, false) }),
             LetterFade => letter = Box::new(move |i, _| { let k = smooth((x * (total as f64 + 8.0) - i as f64) / 8.0); (k, (1.0 - k) * 14.0, false) }),
-            Karaoke | Wave => {}
+            Bounce => { m.opacity *= (x * 5.0).min(1.0); m.dy += (bounced(x) - 1.0) * 420.0; }
+            ZoomOut => { m.opacity *= (x * 2.5).min(1.0); m.scale *= 1.0 + (1.0 - e) * 1.8; m.blur = m.blur.max((1.0 - e) * 14.0); }
+            Elastic => { m.opacity *= (x * 5.0).min(1.0); m.scale *= (1.0 - (-7.0 * x).exp() * (x * 21.0).cos()).max(0.01); }
+            SpinIn => { m.opacity *= (x * 3.0).min(1.0); m.scale *= e.max(0.01); m.turn -= (1.0 - e) * 200.0; }
+            FlipIn => { m.opacity *= (x * 4.0).min(1.0); m.wide *= ((1.0 - e) * 4.71).cos().abs().max(0.02); }
+            Stretch => { m.opacity *= (x * 2.5).min(1.0); m.wide *= 1.0 + (1.0 - e) * 1.6; m.blur = m.blur.max((1.0 - e) * 10.0); }
+            _ => {}
         }
     };
     let xi = ((f + 1.0) / n).clamp(0.0, 1.0);
     let xo = ((duration as f64 - f) / n).clamp(0.0, 1.0);
     if xi < 1.0 { phase(t.animation_in, xi); }
     if xo < 1.0 { phase(t.animation_out, xo); }
+    let sec = f / 30.0;
+    match t.animation_in {
+        Shake => { let q = (f / 2.0).floor(); m.dx += chance(q, 1.0) * t.size * 0.05; m.dy += chance(q, 2.0) * t.size * 0.05; m.turn += chance(q, 3.0) * 1.6; }
+        Pulse => m.scale *= 1.0 + 0.09 * (-6.0 * (sec * 1.6).fract()).exp(),
+        Float => { m.dy += (sec * 2.1).sin() * 16.0; m.turn += (sec * 1.3).sin() * 1.2; }
+        Swing => m.turn += (sec * 3.2).sin() * 5.0,
+        Flicker => { let q = (f / 2.0).floor(); m.opacity *= if xi < 1.0 { if chance(q, 5.0) > 0.0 { 1.0 } else { 0.15 } } else if chance((f / 3.0).floor(), 6.0) > 0.82 { 0.45 } else { 1.0 }; }
+        _ => {}
+    }
     if t.animation_in == Wave { let a = t.size * 0.12; letter = Box::new(move |i, _| (1.0, (f * 0.22 - i as f64 * 0.55).sin() * a, false)); }
     if t.animation_in == Karaoke { let at = (f / duration.max(1) as f64 * words as f64) as usize; letter = Box::new(move |_, w| (1.0, 0.0, w == at)); }
 
@@ -129,7 +283,11 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
     let x = match t.align { TextAlign::Center => 0.0, TextAlign::Left => -t.wrap_width / 2.0, TextAlign::Right => t.wrap_width / 2.0 };
     let top = -(ls.len() as f64 - 1.0) / 2.0 * lh + t.size * 0.35;
     let (mut body, mut ci, mut wi) = (String::new(), 0usize, 0usize);
-    for (li, l) in ls.iter().enumerate() {
+    let (a, b) = (top - t.size * 0.8, top + (ls.len() as f64 - 1.0) * lh + t.size * 0.15);
+    let mut grads = String::new();
+    let alone = pieces(t, f, xi, xo, words, duration);
+    if let Some(p) = &alone { body = p.draw(t, &ls, x, top, lh, (a, b), &mut grads); }
+    for (li, l) in ls.iter().enumerate().take(if alone.is_some() { 0 } else { usize::MAX }) {
         let mut spans = String::new();
         let mut run = String::new();
         let mut cur: Option<(i64, i64, bool)> = Option::None;
@@ -156,7 +314,6 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
     }
     let fill = if t.color2.is_some() { "url(#g)".to_string() } else { color(&t.color) };
     let stroke = if t.stroke_width > 0.0 { format!(r#" stroke="{}" stroke-width="{}" stroke-linejoin="round" paint-order="stroke""#, color(&t.stroke_color), t.stroke_width * 2.0) } else { String::new() };
-    let (a, b) = (top - t.size * 0.8, top + (ls.len() as f64 - 1.0) * lh + t.size * 0.15);
     let grad = t.color2.as_ref().map(|c| format!(r#"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="{a}" x2="0" y2="{b}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"#, color(&t.color), color(c))).unwrap_or_default();
     let bg = t.background.as_ref().map(|c| {
         let wd = ls.iter().map(|l| extent(t, l)).fold(0.0, f64::max);
@@ -164,7 +321,42 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
         let left = match t.align { TextAlign::Center => -wd / 2.0, TextAlign::Left => x, TextAlign::Right => x - wd };
         format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{}" fill="{}" fill-opacity="{}"/>"#, left - p, a - p * 0.5, wd + p * 2.0, b - a + p, t.background_radius, color(c), t.background_opacity.clamp(0.0, 1.0))
     }).unwrap_or_default();
-    (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}">{grad}<g transform="translate({} {})">{bg}<g {} fill="{fill}"{stroke}>{body}</g></g></svg>"#, vw / 2.0, vh / 2.0, attrs(t, track)), m)
+    let (mut behind, mut after) = (String::new(), String::new());
+    if matches!(t.animation_in, Marker | Underline) && !ls.is_empty() {
+        // Lines are drawn one after another, like with a pen.
+        let e = smooth(xi) * ls.len() as f64;
+        for (li, l) in lines(t).iter().enumerate() {
+            let k = (e - li as f64).clamp(0.0, 1.0);
+            let (left, wd) = bounds(t, l, t.align);
+            if k <= 0.0 || wd <= 0.0 { continue; }
+            let (y, c) = (top + li as f64 * lh, color(&t.highlight_color));
+            if t.animation_in == Marker { behind += &format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{c}" stroke="none"/>"#, x + left - t.size * 0.14, y - t.size * 0.82, (wd + t.size * 0.28) * k, t.size * 1.06, t.size * 0.08); }
+            else { after += &format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{c}" stroke="none"/>"#, x + left, y + t.size * 0.16, wd * k, t.size * 0.09, t.size * 0.045); }
+        }
+    }
+    if t.animation_in == Marker && !behind.is_empty() {
+        // Letters under the marker switch to a colour that can be read on it.
+        after += &format!(r##"<clipPath id="mk">{behind}</clipPath><g clip-path="url(#mk)"><g {} fill="{}" stroke="none">{body}</g></g>"##, attrs(t, track), if bright(&t.highlight_color) { "#101010" } else { "#ffffff" });
+    }
+    if t.animation_in == Glitch {
+        // Short bursts in which the colours come apart and slices jump.
+        let q = (f / 2.0).floor();
+        if xi < 1.0 || chance((f / 12.0).floor(), 9.0) > 0.45 {
+            let d = t.size * 0.06 * (0.5 + chance(q, 1.0).abs());
+            let copy = |c: &str, dx: f64, dy: f64| format!(r#"<g {} fill="{c}" fill-opacity="0.8" stroke="none" transform="translate({dx:.1} {dy:.1})">{body}</g>"#, attrs(t, track));
+            behind += &copy("#00f0ff", -d, chance(q, 2.0) * d * 0.5);
+            behind += &copy("#ff0055", d, chance(q, 3.0) * d * 0.5);
+            m.dx += chance(q, 4.0) * t.size * 0.03;
+        }
+    }
+    // Text that travels through the picture is moved inside it, because it can be larger than the picture.
+    let gone = (f / (duration - 1).max(1) as f64).clamp(0.0, 1.0);
+    let (tx, ty) = match t.animation_in {
+        Ticker => { let wd = ls.iter().map(|l| extent(t, l)).fold(0.0, f64::max); let left = match t.align { TextAlign::Center => -wd / 2.0, TextAlign::Left => x, TextAlign::Right => x - wd }; (vw / 2.0 - left - (vw + wd) * gone, 0.0) }
+        Credits => { let tall = ls.len() as f64 * lh; (0.0, (vh + tall) * (0.5 - gone)) }
+        _ => (0.0, 0.0),
+    };
+    (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}">{grad}{grads}<g transform="translate({} {})">{bg}{behind}<g {} fill="{fill}"{stroke}>{body}</g>{after}</g></svg>"#, vw / 2.0 + tx, vh / 2.0 + ty, attrs(t, track)), m)
 }
 
 #[derive(serde::Serialize)]
@@ -175,6 +367,7 @@ const fn el(id: &'static str, name: &'static str, category: &'static str, width:
 pub const ELEMENTS: &[Element] = &[
     el("rectangle", "Rectangle", "shapes", 600.0, 340.0, None, W, 8.0, r#"<rect width="{W}" height="{H}" rx="{R}" {F}/>"#),
     el("circle", "Circle", "shapes", 420.0, 420.0, None, W, 8.0, r#"<ellipse cx="{CX}" cy="{CY}" rx="{CX}" ry="{CY}" {F}/>"#),
+    el("ring", "Ring", "shapes", 420.0, 420.0, None, W, 20.0, "#<path d=\"M50 4A46 46 0 1 1 49.99 4\" {L}/>"),
     el("line", "Line", "shapes", 600.0, 10.0, None, W, 8.0, r#"<path d="M0 {CY}H{W}" {L}/>"#),
     el("triangle", "Triangle", "shapes", 420.0, 380.0, None, W, 8.0, r#"<path d="M{CX} 0L{W} {H}H0Z" {F}/>"#),
     el("diamond", "Diamond", "shapes", 400.0, 400.0, None, W, 8.0, r#"<path d="M{CX} 0L{W} {CY}L{CX} {H}L0 {CY}Z" {F}/>"#),
@@ -240,12 +433,28 @@ pub fn shape_svg(s: &ShapeProps, w: u32, h: u32, f: f64) -> Result<String> {
         let (tw, th) = if boxed { (100.0 * k, 100.0 * k) } else { (sw, sh) };
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}"><g transform="translate({:.2} {:.2}) scale({k:.4})">{b}</g></svg>"#, (vw - tw) / 2.0, (vh - th) / 2.0)
     };
-    if s.draw_on > 0 && f < s.draw_on as f64 { let l = path_len(&build(None)).max(1.0) * 1.02; return Ok(build(Some((smooth((f + 1.0) / s.draw_on as f64) * l, l)))); }
+    let to = s.draw_to.clamp(0.0, 1.0);
+    if to <= 0.0 { return Ok(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}"/>"#)); }
+    if (s.draw_on > 0 && f < s.draw_on as f64) || to < 1.0 {
+        // The whole outline needs a little extra, so that its ends meet; a part of it has to be exact.
+        let l = path_len(&build(None)).max(1.0) * if to < 1.0 { 1.0 } else { 1.02 };
+        let k = if s.draw_on > 0 { smooth(((f + 1.0) / s.draw_on as f64).min(1.0)) } else { 1.0 };
+        return Ok(build(Some((k * l * to, l * 1.02))));
+    }
     Ok(build(None))
 }
 #[cfg(test)]
 mod shaping {
     use super::*;
+    #[test]
+    fn numbers_count_in_their_own_style() {
+        assert_eq!(counted("₹1,00,000+", |v| v), "₹1,00,000+");
+        assert_eq!(counted("₹1,00,000+", |v| v * 0.5), "₹50,000+");
+        assert_eq!(counted("4.8 of 5", |v| v * 0.5), "2.4 of 2");
+        assert_eq!(counted("007", |v| v * 0.5), "004");
+        assert_eq!(counted("1,250 users, 75%", |v| v * 0.1), "125 users, 8%");
+        assert_eq!(counted("வணக்கம் 10", |_| 0.0), "வணக்கம் 0");
+    }
     #[test]
     fn joined_scripts_get_their_own_turn() {
         assert_eq!(shaped("Hello"), "Hello");

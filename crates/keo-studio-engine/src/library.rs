@@ -21,8 +21,8 @@ pub fn all() -> Value {
         "animations": keo_transitions::animation::all(),
         "elements": vector::ELEMENTS, "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
         "fonts": vector::font_families(), "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),
-        "texts": text_presets(), "scenes": demo::SCENES, "template_categories": keo_templates::CATEGORIES,
-        "person_tools": keo_motion_tracking::vision::available(), "languages": crate::translate::languages(), "local_captions": keo_local_ai::speech::available(),
+        "texts": text_presets(), "graphics": graphics::GRAPHICS, "scenes": demo::SCENES, "template_categories": keo_templates::CATEGORIES,
+        "person_tools": keo_motion_tracking::vision::available(), "languages": crate::translate::languages(), "local_captions": keo_local_ai::speech::available(), "better_captions": keo_local_ai::speech::Better::ready(),
     })
 }
 /// The compact version for AI models.
@@ -32,6 +32,7 @@ pub fn for_ai(kind: &str) -> Value {
         "transitions" => keo_transitions::all().iter().map(|t| json!({"id": t.id, "name": t.name, "category": t.category, "directional": t.directional})).collect(),
         "animations" => keo_transitions::animation::all().iter().map(|a| json!({"id": a.id, "name": a.name, "category": a.category, "slots": if a.combo { json!(["combo"]) } else { json!(["in", "out"]) }, "seconds": a.seconds})).collect(),
         "elements" => vector::ELEMENTS.iter().map(|e| json!({"id": e.id, "category": e.category, "width": e.width, "height": e.height})).collect(),
+        "graphics" => graphics::GRAPHICS.iter().map(|g| json!({"id": g.id, "name": g.name, "category": g.category, "about": g.about, "seconds": g.seconds, "lines": g.lines.iter().map(|l| json!({"for": l.0, "example": l.1})).collect::<Vec<_>>(), "up_to_eight_lines": g.more})).collect(),
         "sounds" => keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect(),
         "fonts" => json!(vector::font_families()),
         // The text of a style goes into add_text as it is, with other words.
@@ -50,8 +51,8 @@ pub fn sound(id: &str) -> Result<MediaAsset> {
 }
 pub fn scene_asset(scene: &str) -> Result<MediaAsset> { let mut a = keo_project::asset(&demo::file(scene)?.to_string_lossy())?; a.name = format!("{}{}", scene[..1].to_uppercase(), &scene[1..]); Ok(a) }
 
-/// Pictures only used in previews: a made-up person, plain and in front of a green screen.
-const PHOTOS: &[(&str, &[u8])] = &[("portrait", include_bytes!("../assets/portrait.jpg")), ("greenscreen", include_bytes!("../assets/greenscreen.jpg"))];
+/// Pictures only used in previews: a made-up person by day, in front of a green screen, and at night.
+const PHOTOS: &[(&str, &[u8])] = &[("portrait", include_bytes!("../assets/portrait.jpg")), ("greenscreen", include_bytes!("../assets/greenscreen.jpg")), ("night", include_bytes!("../assets/night.jpg")), ("night_dim", include_bytes!("../assets/night_dim.jpg"))];
 fn cover_asset(name: &str) -> Result<MediaAsset> {
     let Some((n, bytes)) = PHOTOS.iter().find(|p| p.0 == name) else { return scene_asset(name) };
     let f = cache_dir("scenes").join(format!("{n}_1.jpg"));
@@ -62,23 +63,15 @@ fn cover_asset(name: &str) -> Result<MediaAsset> {
 fn cover(kind: &str, id: &str) -> &'static str {
     match kind {
         "look" => "balloons",
-        "animation" => {
-            let k = id.split(':').next_back().unwrap_or(id);
-            match keo_transitions::animation::all().iter().find(|a| a.id == k).map(|a| a.category).unwrap_or_default() {
-                "Basic" => "sunset", "Zoom" => "road", "Bounce" => "balloons", "Spin" => "food", "Blur" => "portrait", "Vibration" => "concert", "Light" => "city",
-                "Glitch" => "street", "Reveal" => "lake", "3D" => "beach", "Beat" => "space", "Gentle" => "dunes", "Shake" => "forest", _ => "sea",
-            }
-        }
+        "animation" => "night",
         _ => {
             let Some(e) = keo_effects::get(id) else { return "sunset" };
             // These three need a background that they can take out.
             match id { "chroma_key" => return "greenscreen", "luma_key" => return "moon", "remove_background" => return "portrait", _ => {} }
             match (e.group.as_str(), e.category.as_str()) {
-                ("filter", "Everyday") => "lake", ("filter", "Portrait") => "portrait", ("filter", "Movie") => "road", ("filter", "Night") => "street", ("filter", "Scenery") => "beach",
-                ("filter", "Food") => "food", ("filter", "Retro") => "sunset", ("filter", "Black and White") => "forest", ("filter", _) => "balloons",
-                (_, "Shake") => "street", (_, "Motion Shake") => "road", (_, "Motion") => "moon", (_, "Zoom") => "balloons", (_, "Blur") => "portrait", (_, "Light") => "city",
-                (_, "Film") => "sunset", (_, "Retro") => "beach", (_, "Glitch") => "space", (_, "Stylize") => "food", (_, "Color") => "lake", (_, "Distortion") => "sea",
-                (_, "Split") => "dunes", (_, "Weather") => "forest", (_, "Overlay") => "portrait", _ => "sunset",
+                ("filter", "Everyday") => "lake", ("filter", "Portrait" | "Movie" | "Night" | "Black and White") => "night", ("filter", "Scenery") => "beach",
+                ("filter", "Food") => "food", ("filter", "Retro") => "sunset", ("filter", _) => "balloons",
+                (_, "Distortion") => "sea", (_, "Weather") => "forest", _ => "night",
             }
         }
     }
@@ -176,10 +169,11 @@ fn animation(id: &str) -> Result<(Slot, &'static AnimationDef)> {
 pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
     let def = match kind {
         "effect" => { let e = keo_effects::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{}{}{}", cover(kind, id), json!(*e), e.passes.concat()) }
-        "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{}{}", json!(*t), t.code) }
-        "animation" => { let (_, a) = animation(id)?; format!("{}{}", json!(a), a.code) }
+        "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("night{}{}", json!(*t), t.code) }
+        "animation" => { let (_, a) = animation(id)?; format!("night{}{}", json!(a), a.code) }
         "template" => json!(keo_templates::library::get(id, None)?).to_string(),
-        "text" => json!(text_presets().iter().find(|t| t.id == id)).to_string(),
+        "text" => format!("night{}", json!(text_presets().iter().find(|t| t.id == id))),
+        "graphic" => json!(graphics::GRAPHICS.iter().find(|g| g.id == id)).to_string(),
         _ => String::new(),
     };
     let out = cache_dir("library").join(format!("{:016x}.img", hash64(&format!("5|{kind}|{id}|{moving}|{def}"))));
@@ -200,8 +194,8 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         "scene" => { let (p, _) = demo_project(id)?; keo_render::jpeg(&still(&p, 0, w, h)?, w, h, 86)? }
         "transition" => {
             let (from, to) = match keo_transitions::get(id).map(|t| t.category.clone()).unwrap_or_default().as_str() {
-                "Basic" => ("lake", "sunset"), "Slide" => ("beach", "road"), "Camera" => ("road", "city"), "Zoom" => ("balloons", "lake"), "Glitch" => ("street", "space"), "Light" => ("concert", "sunset"),
-                "Distort" => ("sea", "dunes"), "Shake" => ("street", "concert"), "3D" => ("food", "beach"), "Shapes" => ("portrait", "balloons"), _ => ("forest", "food"),
+                "Basic" => ("night", "sunset"), "Slide" => ("beach", "night"), "Camera" => ("night", "city"), "Zoom" => ("night", "lake"), "Glitch" => ("street", "night"), "Light" => ("night", "sunset"),
+                "Distort" => ("sea", "night"), "Shake" => ("night", "concert"), "3D" => ("night", "beach"), "Shapes" => ("night", "balloons"), _ => ("forest", "night"),
             };
             let (p, _) = demo_project(from)?;
             let a = cover_asset(to)?;
@@ -221,13 +215,26 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         }
         "text" => {
             let t = text_presets().into_iter().find(|t| t.id == id).ok_or_else(|| KeoError::NotFound(id.into()))?;
-            let mut p = Project::new("t", ProjectSettings { background: "#12151a".into(), ..Default::default() });
+            let mut p = demo_project("night_dim")?.0;
             // Drawn larger than life so the style is readable in a small tile.
             p = ops::apply(&p, &[EditCommand::AddText { start: 0, duration: 90, track_id: None, text: TextProps { wrap_width: 0.0, ..t.text.clone() }, x: 0.0, y: 0.0 }])?.0;
-            let c = p.seq().tracks.iter().flat_map(|t| &t.clips).next().map(|c| (c.id.clone(), t.text.size, t.text.content.lines().map(|l| l.chars().count()).max().unwrap_or(1))).unwrap();
+            let c = p.seq().tracks.iter().flat_map(|t| &t.clips).find(|c| matches!(c.source, ClipSource::Text { .. })).map(|c| (c.id.clone(), t.text.size, t.text.content.lines().map(|l| l.chars().count()).max().unwrap_or(1))).unwrap();
             let fit = (1500.0 / (c.1 * 0.62 * c.2 as f64 + t.text.tracking * c.2 as f64)).clamp(0.8, 2.4);
             p = ops::apply(&p, &[EditCommand::SetProperty { clip_id: c.0, property: "transform.scale".into(), value: fit, frame: None }])?.0;
             if moving { strip(WIDE, |i| still(&p, i as i64 * 3, w, h))? } else { keo_render::jpeg(&still(&p, 55, w, h)?, w, h, 88)? }
+        }
+        "graphic" => {
+            let g = graphics::GRAPHICS.iter().find(|g| g.id == id).ok_or_else(|| KeoError::NotFound(id.into()))?;
+            let n = Rational::new(30, 1).frame(g.seconds);
+            let mut p = Project::new("t", ProjectSettings { background: "#1b2029".into(), fps: Rational::new(30, 1), ..Default::default() });
+            let (q, o) = ops::apply(&p, &[EditCommand::AddGraphic { graphic: id.into(), start: 0, duration: None, lines: vec![], color: None, x: 0.0, y: 0.0 }])?;
+            // Names sit small in a corner of the picture, so the preview looks closer there.
+            let (k, x, y) = match (g.category, id) { (_, "handle") => (1.8, 0.0, 330.0), ("Names", _) => (1.8, -480.0, 367.0), (_, "progress") => (1.25, 0.0, 330.0), ("Numbers", _) => (1.2, 0.0, 0.0), ("Pointers", _) => (1.7, if id == "callout" { 230.0 } else { -110.0 }, if id == "callout" { -80.0 } else { 90.0 }), ("Lists", _) => (1.5, 0.0, 0.0), _ => (1.0, 0.0, 0.0) };
+            let (q, o) = ops::apply(&q, &[EditCommand::NestClips { clip_ids: o.created, name: "g".into() }])?;
+            let c = o.created[0].clone();
+            let set = |property: &str, value: f64| EditCommand::SetProperty { clip_id: c.clone(), property: property.into(), value, frame: None };
+            p = ops::apply(&q, &[set("transform.scale", k), set("transform.x", -x * k), set("transform.y", -y * k)])?.0;
+            if moving { strip(WIDE, |i| still(&p, i as i64 * (n * 3 / 4) / 16, w, h))? } else { keo_render::jpeg(&still(&p, n * 3 / 5, w, h)?, w, h, 88)? }
         }
         "element" => {
             let e = vector::ELEMENTS.iter().find(|e| e.id == id).ok_or_else(|| KeoError::NotFound(id.into()))?;

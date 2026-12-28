@@ -80,8 +80,8 @@ fn cleanup_and_wav() {
     let path = noisy.to_string_lossy().into_owned();
     let lvl = |v: Variant| { let p = store().wait(&v).unwrap(); let b: Vec<f32> = (48000..96000).flat_map(|i| p.at(i)).collect(); rms(&b) };
     let raw = lvl(Variant::plain(&path));
-    assert!(lvl(Variant { path: path.clone(), noise_reduction: 100, voice_isolation: false }) < raw * 0.5);
-    assert!(lvl(Variant { path: path.clone(), noise_reduction: 0, voice_isolation: true }) < raw * 0.5);
+    assert!(lvl(Variant { path: path.clone(), noise_reduction: 100, voice_isolation: false, background: false }) < raw * 0.5);
+    assert!(lvl(Variant { path: path.clone(), noise_reduction: 0, voice_isolation: true, background: false }) < raw * 0.5);
     let (p, _) = cmd(&project(&[(&path, 3.0)]), json!({"operation":"add_clip","media_id":"a0","start":0}));
     let out = keo_core::data_dir().join("mix.wav");
     write_wav(&Arc::new(p.clone()), &p.active_sequence, 0, 90, &out, &|| false).unwrap();
@@ -91,6 +91,34 @@ fn cleanup_and_wav() {
 fn every_library_sound_renders() {
     init();
     std::thread::scope(|s| for d in synth::SOUNDS.chunks(7) { s.spawn(move || for x in d { let f = synth::file(x.id).unwrap(); let p = store().wait(&Variant::plain(&f.to_string_lossy())).unwrap(); let b: Vec<f32> = (0..p.frames).step_by(11).flat_map(|i| p.at(i)).collect(); assert!(rms(&b) > 0.003, "{} is silent", x.id); assert!((p.frames as f64 / RATE as f64 - x.seconds).abs() < 0.05); }); });
+}
+
+/// A computer voice over music: the background keeps the music and loses most of the voice, and voice plus background is the whole again.
+#[cfg(target_os = "macos")]
+#[test]
+fn voice_and_background_come_apart() {
+    init();
+    let d = keo_core::data_dir();
+    let (say, voice, bed, mix) = (d.join("v.aiff"), d.join("v.wav"), d.join("bed.wav"), d.join("vb.wav"));
+    if !std::process::Command::new("say").arg("-o").arg(&say).arg("Every morning we open the shop, sweep the floor and put the kettle on before anyone arrives.").status().is_ok_and(|s| s.success()) { return; }
+    let ff = |a: &[&str], i: &[&std::path::Path], o: &std::path::Path| { let mut c = keo_media::ffmpeg(); for x in i { c.arg("-i").arg(x); } keo_media::run(c.args(a).args(["-ar", "48000", "-ac", "2", "-y"]).arg(o)).unwrap(); };
+    ff(&["-af", "volume=0.8,adelay=1000:all=1,apad=pad_dur=1"], &[&say], &voice);
+    let song = synth::file("music_upbeat").unwrap();
+    ff(&["-af", "volume=0.35", "-t", "7"], &[&song], &bed);
+    ff(&["-filter_complex", "[0][1]amix=inputs=2:normalize=0:duration=shortest"], &[&voice, &bed], &mix);
+    let get = |p: &std::path::Path, b: bool| store().wait(&Variant { background: b, ..Variant::plain(&p.to_string_lossy()) }).unwrap();
+    let (v, m) = (get(&voice, false), get(&bed, false));
+    let level = |p: &keo_audio::pcm::Pcm| { let b: Vec<f32> = (48000 * 5 / 4..48000 * 5).step_by(3).flat_map(|i| p.at(i)).collect(); rms(&b) };
+    // Alone, the voice nearly disappears and the music stays.
+    let (gone, kept) = (level(&get(&voice, true)) / level(&v), level(&get(&bed, true)) / level(&m));
+    eprintln!("voice left {:.1} dB, music left {:.1} dB", 20.0 * gone.log10(), 20.0 * kept.log10());
+    assert!(gone < 0.32 && kept > 0.55, "{gone} {kept}");
+    // Still in time: the background of the mix lines up with the music.
+    let b = get(&mix, true);
+    let fit = |o: i64| (48000..48000 * 5).step_by(5).map(|i| (b.at(i + o)[0] * m.at(i)[0]) as f64).sum::<f64>();
+    let best = (-600..600).step_by(4).max_by(|a, b| fit(*a).total_cmp(&fit(*b))).unwrap();
+    assert!(best.abs() <= 8, "off by {best}");
+    assert_eq!(b.frames, get(&mix, false).frames);
 }
 
 #[cfg(target_os = "macos")]

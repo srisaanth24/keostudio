@@ -38,8 +38,9 @@ impl Pcm {
 /// Cleaned-up versions are separate cache files; the original is never changed.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Variant { pub path: String, /// Percent.
-    pub noise_reduction: u8, pub voice_isolation: bool }
-impl Variant { pub fn plain(path: &str) -> Self { Self { path: path.into(), noise_reduction: 0, voice_isolation: false } } }
+    pub noise_reduction: u8, pub voice_isolation: bool, /// Everything except the voice.
+    pub background: bool }
+impl Variant { pub fn plain(path: &str) -> Self { Self { path: path.into(), noise_reduction: 0, voice_isolation: false, background: false } } }
 
 enum State { Working, Ready(Arc<Pcm>), Failed(String) }
 #[derive(Default)]
@@ -94,8 +95,13 @@ fn build(v: &Variant) -> Result<Pcm> {
         }
         cur = out;
     }
+    if v.background && !v.voice_isolation {
+        let out = dir.join(format!("{id}_back.pcm"));
+        if !out.exists() { background(&cur, &out)?; }
+        cur = out;
+    }
     if v.noise_reduction > 0 {
-        let out = dir.join(format!("{id}_{}nr{}.pcm", if v.voice_isolation { "v" } else { "" }, v.noise_reduction));
+        let out = dir.join(format!("{id}_{}nr{}.pcm", if v.voice_isolation { "v" } else if v.background { "b" } else { "" }, v.noise_reduction));
         if !out.exists() {
             let nr = 6.0 + v.noise_reduction as f64 / 100.0 * 34.0;
             let floor = (noise_floor(&Pcm::open(&cur)?) + 8.0).clamp(-80.0, -20.0);
@@ -145,6 +151,65 @@ fn isolate(src: &Path, out: &PathBuf) -> Result<()> {
         gate += (goal - gate) * if goal > gate { 0.8 } else { 0.12 };
         if i > 0 { for k in 0..n { let g = g0 + (gate - g0) * k as f32 / n as f32; for o in &ob { w.write_all(&((o[k] * g).clamp(-32768.0, 32767.0) as i16).to_le_bytes())?; } } }
         i += n as i64;
+    }
+    w.into_inner().map_err(|e| KeoError::Media(e.to_string()))?;
+    std::fs::rename(tmp, out)?;
+    Ok(())
+}
+
+/// Everything except the voice. The speech network says how much of every pitch belongs to the voice; the rest is kept, with its own timing, so voice and background put together sound like the original.
+fn background(src: &Path, out: &PathBuf) -> Result<()> {
+    const N: usize = 2048;
+    const H: usize = N / 4;
+    let p = Pcm::open(src)?;
+    let tmp = out.with_extension(keo_core::new_id("tmp"));
+    let mut w = BufWriter::new(std::fs::File::create(&tmp)?);
+    let mut plan = realfft::RealFftPlanner::<f32>::new();
+    let (go, back) = (plan.plan_fft_forward(N), plan.plan_fft_inverse(N));
+    let win: Vec<f32> = (0..N).map(|i| (0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / N as f32).cos()).sqrt()).collect();
+    let q = DenoiseState::FRAME_SIZE;
+    let mut st = [DenoiseState::new(), DenoiseState::new()];
+    // Sliding windows over the original, the voice, and the sum being written.
+    let mut x = vec![vec![0f32; N]; 2]; let mut v = x.clone(); let mut y = x.clone();
+    let mut mask = vec![vec![1f32; N / 2 + 1]; 2];
+    let (mut said, mut read) = (vec![std::collections::VecDeque::<f32>::new(); 2], 0i64);
+    let (mut a, mut b, mut t) = (go.make_input_vec(), go.make_output_vec(), back.make_output_vec());
+    let mut c = go.make_output_vec();
+    let (mut ib, mut ob) = (vec![0f32; q], vec![0f32; q]);
+    let mut talk = std::collections::VecDeque::<f32>::new();
+    let mut at = -(N as i64 - H as i64);
+    while at < p.frames {
+        // The next block of voice; the network answers one block late, so its first answer is dropped.
+        while said[0].len() < H {
+            let mut vad = 0f32;
+            for ch in 0..2 { for k in 0..q { ib[k] = p.at(read + k as i64)[ch] * 32767.0; } vad = vad.max(st[ch].process_frame(&mut ob, &ib)); if read > 0 { said[ch].extend(ob.iter().map(|s| s / 32767.0)); } }
+            if read > 0 { talk.extend(std::iter::repeat_n(vad, q)); }
+            read += q as i64;
+        }
+        let vad = talk.drain(..H).fold(0f32, f32::max);
+        let new = at + (N - H) as i64;
+        for ch in 0..2 {
+            x[ch].rotate_left(H); v[ch].rotate_left(H); y[ch].rotate_left(H);
+            for k in 0..H { x[ch][N - H + k] = p.at(new + k as i64)[ch]; v[ch][N - H + k] = said[ch].pop_front().unwrap_or(0.0); y[ch][N - H + k] = 0.0; }
+            for k in 0..N { a[k] = x[ch][k] * win[k]; }
+            go.process(&mut a, &mut b).map_err(|e| KeoError::Media(e.to_string()))?;
+            for k in 0..N { a[k] = v[ch][k] * win[k]; }
+            go.process(&mut a, &mut c).map_err(|e| KeoError::Media(e.to_string()))?;
+            for k in 0..b.len() {
+                // Share of this pitch that is voice. While someone talks it counts a little more, which hides leftovers.
+                let s = (c[k].norm_sqr() / (b[k].norm_sqr() + 1e-9)).min(1.0) * if vad > 0.5 { 1.6 } else { 1.0 };
+                let m = (1.0 - s).clamp(0.02, 1.0).sqrt();
+                // Fast to take the voice away, slower to come back, so there is no chatter.
+                mask[ch][k] += (m - mask[ch][k]) * if m < mask[ch][k] { 0.85 } else { 0.3 };
+                b[k] *= mask[ch][k];
+            }
+            b[0].im = 0.0; b[N / 2].im = 0.0;
+            back.process(&mut b, &mut t).map_err(|e| KeoError::Media(e.to_string()))?;
+            // Four overlapping windows add up to two.
+            for k in 0..N { y[ch][k] += t[k] * win[k] / (N as f32 * 2.0); }
+        }
+        if at >= 0 { for k in 0..H.min((p.frames - at) as usize) { for s in &y { w.write_all(&((s[k] * 32767.0).clamp(-32768.0, 32767.0) as i16).to_le_bytes())?; } } }
+        at += H as i64;
     }
     w.into_inner().map_err(|e| KeoError::Media(e.to_string()))?;
     std::fs::rename(tmp, out)?;

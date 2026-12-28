@@ -154,7 +154,7 @@ impl Lead {
             if o.mute { view().with(|w| if let Some(p) = &w.play { p.set_volume(0.0); }); }
             // The sound card takes a moment to start. Keep the voice from the frame that is really showing.
             let t = Instant::now();
-            while t.elapsed() < Duration::from_millis(1500) { match pos() { Some(p) if p <= from as f64 + 0.01 => std::thread::sleep(Duration::from_millis(2)), Some(p) => { at = p.round() as i64; break; } None => break } }
+            while t.elapsed() < Duration::from_millis(4000) { match pos() { Some(p) if p <= from as f64 + 0.01 => std::thread::sleep(Duration::from_millis(2)), Some(p) => { at = p.round() as i64; break; } None => break } }
         }
         Self { at, from, range, on }
     }

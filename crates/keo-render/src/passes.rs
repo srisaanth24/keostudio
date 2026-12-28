@@ -1,9 +1,7 @@
 //! Built-in passes used to compose a frame. Each defines `fn fx(uv) -> vec4f`.
 
-/// Places a source picture on the canvas with position, scale, rotation and shutter blur.
-/// p: 0-1 size of the fitted picture in canvas pixels, 2 straight alpha, 3 HDR transfer, 4 blend to t_aux, 5 flip h, 6 flip v, 7 samples,
-/// 8-15 x, y, sx, sy, rot, opacity, ax, ay at shutter open, 16-23 the same at shutter close.
-pub const PLACE: &str = r#"
+/// Brings HDR footage into the range of the canvas.
+macro_rules! tone { () => { r#"
 fn tone(c: vec3f, mode: f32) -> vec3f {
   var l: vec3f;
   if (mode < 1.5) { // HLG
@@ -19,6 +17,12 @@ fn tone(c: vec3f, mode: f32) -> vec3f {
   let y = x * (1.0 + x / 16.0) / (1.0 + x * 0.55);
   return pow(clamp(y * 1.12, vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.2));
 }
+"# } }
+
+/// Places a source picture on the canvas with position, scale, rotation and shutter blur.
+/// p: 0-1 size of the fitted picture in canvas pixels, 2 straight alpha, 3 HDR transfer, 4 blend to t_aux, 5 flip h, 6 flip v, 7 samples,
+/// 8-15 x, y, sx, sy, rot, opacity, ax, ay at shutter open, 16-23 the same at shutter close.
+pub const PLACE: &str = concat!(tone!(), r#"
 fn fx(uv: vec2f) -> vec4f {
   let size = vec2f(P(0), P(1)); let n = i32(P(7)); var o = vec4f(0.0);
   for (var i = 0; i < n; i++) {
@@ -38,7 +42,37 @@ fn fx(uv: vec2f) -> vec4f {
     o += v * cover * b.y;
   }
   return o / f32(n);
-}"#;
+}"#);
+
+/// Places a picture on a plane in space. p: 0-6 as in PLACE, 7 samples, 8-19 and 20-31 the way from a canvas pixel to the picture
+/// (three rows of four) at shutter open and close, 32-33 opacity at both, 34 whether it moves, 35 mirrored edges.
+pub const SPACE: &str = concat!(tone!(), r#"
+fn fx(uv: vec2f) -> vec4f {
+  let size = vec2f(P(0), P(1)); let n = i32(P(7)); var o = vec4f(0.0);
+  for (var i = 0; i < n; i++) {
+    // Every sample also looks at another part of the pixel, which keeps steep surfaces from shimmering.
+    let j = fract(f32(i) * vec2f(0.7548777, 0.5698403) + 0.5) - 0.5;
+    let k = select(0.0, (f32(i) + hash(uv * u.res) * 0.9) / f32(n), P(34) > 0.5);
+    let r0 = mix(u.p[2].xyz, u.p[5].xyz, k); let r1 = mix(u.p[3].xyz, u.p[6].xyz, k); let r2 = mix(u.p[4].xyz, u.p[7].xyz, k);
+    let d = vec3f((uv - 0.5) * u.res + j, 1.0); let w = dot(r2, d);
+    if (w <= 1e-9) { continue; }
+    let q = vec2f(dot(r0, d), dot(r1, d)) / w;
+    let gx = max(length((r0.xy - q.x * r2.xy) / w), 1e-6); let gy = max(length((r1.xy - q.y * r2.xy) / w), 1e-6);
+    let e = (size * 0.5 - abs(q)) / vec2f(gx, gy) + 0.5;
+    var cover = clamp(e.x, 0.0, 1.0) * clamp(e.y, 0.0, 1.0);
+    if (P(35) > 0.5) { cover = 1.0; }
+    if (cover <= 0.0) { continue; }
+    var t = q / size + 0.5;
+    if (P(35) > 0.5) { t = 1.0 - abs(2.0 * fract(t * 0.5) - 1.0); }
+    if (P(5) > 0.5) { t.x = 1.0 - t.x; } if (P(6) > 0.5) { t.y = 1.0 - t.y; }
+    var v = tex(t);
+    if (P(4) > 0.0) { v = mix(v, orig(t), P(4)); }
+    if (P(3) > 0.5) { v = vec4f(tone(v.rgb, P(3)), v.a); }
+    if (P(2) > 0.5) { v = vec4f(v.rgb * v.a, v.a); }
+    o += v * cover * mix(P(32), P(33), k);
+  }
+  return o / f32(n);
+}"#);
 
 /// Mode in P(0).
 pub const BLEND: &str = r#"

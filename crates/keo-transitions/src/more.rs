@@ -2,7 +2,7 @@
 use super::TransitionDef;
 
 /// Shared helpers for `tr`.
-const H: &str = r#"
+pub(super) const H: &str = r#"
 const PI: f32 = 3.14159265;
 fn asp() -> vec2f { return vec2f(u.res.x / u.res.y, 1.0); }
 fn arc(p: f32) -> f32 { return sin(p * PI); }

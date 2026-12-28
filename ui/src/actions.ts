@@ -1,4 +1,5 @@
 import { act, allClips, app, edit, findClip, mediaOf, now, project, put, rate, seek, seqOf, setting, toast, useApp, type MenuItem } from "./hooks";
+import { hint } from "./shortcuts";
 import { CURVES, MOVES } from "./curves";
 import { props, useGraph } from "./panels/Graph";
 import { touch } from "./Preview";
@@ -36,7 +37,7 @@ export const duplicate = async (above = false) => {
   if (v?.created) put({ sel: above || !joined() ? v.created : v.created.slice(0, ids.length), right: "props" });
   if (v) toast(above ? "The copy lies over the original. Move or resize it in the player." : "The copy follows the original", "info", { label: above ? "Place after instead" : "Overlay instead", run: () => act("undo").then(() => { put({ sel: ids }); duplicate(!above); }) });
 };
-export const duplicateMenu = (): MenuItem[] => [{ label: "After it, on the timeline", key: "⌘D", run: () => duplicate(false) }, { label: "Above it, as an overlay", key: "⇧⌘D", run: () => duplicate(true) }];
+export const duplicateMenu = (): MenuItem[] => [{ label: "After it, on the timeline", key: hint("duplicate"), run: () => duplicate(false) }, { label: "Above it, as an overlay", key: hint("overlay"), run: () => duplicate(true) }];
 /** Moves a clip to the track above or below, making one when there is no room. */
 export async function raise(d: 1 | -1, id = app().sel[0]) {
   const p = project(), f = findClip(p, id); if (!p || !f) return toast("Select a clip first");
@@ -49,7 +50,18 @@ export async function raise(d: 1 | -1, id = app().sel[0]) {
 }
 export const canCrop = (c?: Clip) => { const m = mediaOf(project(), c); return !!m && m.kind !== "audio"; };
 export function crop() { const l = need(); if (!l) return; if (!canCrop(l[0].clip)) return toast("Select a video or picture to crop"); put({ modal: { kind: "crop", clip: l[0].clip.id } }); }
-export function detach() { const l = need(); if (!l) return; const m = mediaOf(project(), l[0].clip); if (m?.kind !== "video" || !m.has_audio || l[0].track.kind !== "video") return toast("Select a video with sound"); return edit([{ operation: "detach_audio", clip_id: l[0].clip.id }], "Detach sound").then((v) => { if (v) put({ sel: mates([l[0].clip.id]) }); }); }
+const hasSound = (c?: Clip) => { const m = mediaOf(project(), c); return !!m && (m.kind === "audio" || m.has_audio); };
+/** Audio separation: take the sound off the video, keep only one part of it, or give voice and background a track each. */
+export function separate(what: "video" | "voice" | "background" | "both" | "whole") {
+  const l = need()?.filter((x) => hasSound(x.clip)); if (!l) return; if (!l.length) return toast("Select a clip with sound");
+  if (what === "video") { const v = l.filter((x) => x.track.kind === "video" && !x.clip.audio.muted); if (!v.length) return toast("Select a video that still has its sound"); return edit(v.map((x) => ({ operation: "detach_audio", clip_id: x.clip.id })), "Separate sound from video").then((r) => { if (r) { put({ sel: mates(v.map((x) => x.clip.id)) }); toast("The sound is on its own track now"); } }); }
+  // A video whose sound was already taken off passes the request on to that sound.
+  const t = l.map((x) => (x.clip.audio.muted && x.clip.link ? allClips(project()).find((c) => c.link === x.clip.link && !c.audio.muted && hasSound(c)) ?? x.clip : x.clip)).filter((c, i, a) => a.indexOf(c) === i);
+  if (what === "both") return edit(t.map((c) => ({ operation: "separate_audio", clip_id: c.id })), "Separate voice and background").then((r) => { if (r?.created) { put({ sel: r.created.slice(0, 1) }); toast("Voice and background each have a track. The first time, they take a moment to prepare."); } });
+  return edit(t.map((c) => ({ operation: "set_audio", clip_id: c.id, audio: { voice_isolation: what === "voice", background_only: what === "background", ...(what === "voice" ? { is_voice: true } : {}) } })), what === "voice" ? "Voice only" : what === "background" ? "Background only" : "Whole sound");
+}
+export const separateMenu = (): MenuItem[] => { const p = project(), c = findClip(p, app().sel[0]), a = c?.clip.audio, off = !hasSound(c?.clip); return [{ label: "Sound off the video", key: hint("detach"), off: off || c?.track.kind !== "video" || a?.muted, run: () => separate("video") }, { label: "Voice and background on two tracks", key: hint("separate"), off, run: () => separate("both") }, null, { label: "Voice only", on: !!a?.voice_isolation, off, run: () => separate("voice") }, { label: "Background only", on: !!a?.background_only, off, run: () => separate("background") }, { label: "Whole sound", on: !!a && !a.voice_isolation && !a.background_only, off, run: () => separate("whole") }]; };
+export const detach = () => separate("video");
 
 // Keyframes
 const MOVE = ["transform.x", "transform.y", "transform.scale", "transform.rotation", "transform.opacity"];
@@ -57,14 +69,38 @@ const MOVE = ["transform.x", "transform.y", "transform.scale", "transform.rotati
 export function keyed(c: Clip, kind: string) {
   const all = props(c, app().lib), g = useGraph.getState().path, one = app().dock && all.find((x) => x.path === g);
   if (one) return [one];
+  if (c.camera) return all.filter((x) => x.path.startsWith("transform.") || x.path === "camera.lens");
   return all.filter((x) => (kind === "audio" ? x.path === "audio.volume_db" : c.source.type === "adjustment" ? x.path === "transform.opacity" : MOVE.includes(x.path)));
 }
-export function addKey() {
-  const l = need(); if (!l) return; const { clip: c, track } = l[0], f = now() - c.start;
-  if (f < 0 || f >= c.duration) return toast("Move the playhead over the clip first");
-  const list = keyed(c, track.kind), has = list.every((x) => x.p.keyframes?.some((k) => k.frame === f));
-  return edit(list.map((x) => (has ? { operation: "remove_keyframe", clip_id: c.id, property: x.path, frame: f } : { operation: "add_keyframe", clip_id: c.id, property: x.path, keyframe: { frame: f, value: at(x.p, f), easing: x.p.keyframes?.find((k) => k.frame === f)?.easing ?? "ease_in_out" } })) as Cmd[], has ? "Remove keyframe" : "Add keyframe");
+/** Adds keyframes for the movement of the selected clips, or takes them away when they are already there. */
+export function addKey(at0?: number) {
+  const frame = typeof at0 === "number" ? at0 : now(), l = need()?.filter((x) => !x.track.locked && frame >= x.clip.start && frame < x.clip.start + x.clip.duration); if (!l) return; if (!l.length) return toast("Move the playhead over the clip first");
+  const list = l.flatMap(({ clip: c, track }) => keyed(c, track.kind).map((x) => ({ c, x, f: frame - c.start }))), has = list.every(({ x, f }) => x.p.keyframes?.some((k) => k.frame === f));
+  return edit(list.map(({ c, x, f }) => (has ? { operation: "remove_keyframe", clip_id: c.id, property: x.path, frame: f } : { operation: "add_keyframe", clip_id: c.id, property: x.path, keyframe: { frame: f, value: at(x.p, f), easing: x.p.keyframes?.find((k) => k.frame === f)?.easing ?? "ease_in_out" } })) as Cmd[], has ? "Remove keyframe" : "Add keyframe");
 }
+/** Keyframes for one kind of movement at a time. */
+export const KEYSETS: Record<string, [string, string[]]> = { position: ["Position", ["transform.x", "transform.y"]], scale: ["Size", ["transform.scale"]], rotation: ["Rotation", ["transform.rotation"]], opacity: ["Opacity", ["transform.opacity"]], volume: ["Volume", ["audio.volume_db"]], camera: ["3D camera", ["transform.rotation_x", "transform.rotation_y", "transform.z"]] };
+/** Adds or removes keyframes of one kind, at the playhead or at a frame of the timeline, on every selected clip that is there. */
+export function keyFor(set: string, frame = now()) {
+  const l = need()?.filter((x) => !x.track.locked && frame >= x.clip.start && frame < x.clip.start + x.clip.duration); if (!l) return; if (!l.length) return toast("Move the playhead over the clip first");
+  const [name, paths] = KEYSETS[set], cmds: Cmd[] = [], on = l.map(({ clip: c }) => ({ c, f: frame - c.start, p: props(c, app().lib).filter((x) => paths.includes(x.path)) })).filter((x) => x.p.length); if (!on.length) return toast(`This clip has no ${name.toLowerCase()} to animate`);
+  const has = on.every((x) => x.p.every((q) => q.p.keyframes?.some((k) => k.frame === x.f)));
+  for (const { c, f, p } of on) for (const q of p) cmds.push(has ? { operation: "remove_keyframe", clip_id: c.id, property: q.path, frame: f } : { operation: "add_keyframe", clip_id: c.id, property: q.path, keyframe: { frame: f, value: at(q.p, f), easing: q.p.keyframes?.find((k) => k.frame === f)?.easing ?? "ease_in_out" } });
+  return edit(cmds, `${has ? "Remove" : "Add"} ${name.toLowerCase()} keyframe`);
+}
+const framesOf = (c: Clip) => [...new Set([...props(c, app().lib), { p: c.speed }, { p: c.audio.pan }].flatMap((x: any) => x.p.keyframes?.map((k: Key) => k.frame) ?? []))] as number[];
+/** Takes away the keyframes at the playhead, or all of them. */
+export function dropKeys(all = false) {
+  const l = need(); if (!l) return; const cmds = l.filter((x) => !x.track.locked).map(({ clip: c }) => ({ operation: "remove_keyframes", clip_id: c.id, frames: framesOf(c).filter((f) => all || f === now() - c.start) })).filter((x) => x.frames.length);
+  if (!cmds.length) return toast(all ? "This clip has no keyframes" : "There is no keyframe at the playhead"); return edit(cmds, all ? "Remove all keyframes" : "Remove keyframes").then((v) => v && put({ keysel: null }));
+}
+/** Moves the chosen keyframes, or the ones at the playhead, by a frame. */
+export function shiftKeys(d: number) {
+  const k = app().keysel ?? (() => { const f = findClip(project(), app().sel[0])?.clip; return f && framesOf(f).includes(now() - f.start) ? { clip: f.id, frames: [now() - f.start] } : null; })(), c = k && findClip(project(), k.clip)?.clip; if (!k || !c) return toast("Choose a keyframe on the clip first");
+  if (k.frames.some((f) => f + d < 0 || f + d >= c.duration)) return; return edit([{ operation: "move_keyframes", clip_id: c.id, frames: k.frames, delta: d }], "Move keyframes", "shiftkeys" + c.id).then((v) => v && put({ keysel: { clip: c.id, frames: k.frames.map((f) => f + d) } }));
+}
+export const keyMenuFor = (frame: number): MenuItem[] => [...Object.entries(KEYSETS).filter(([k]) => k !== "volume" || hasSound(findClip(project(), app().sel[0])?.clip)).map(([k, [n]]) => ({ label: n, key: hint("key_" + k), run: () => keyFor(k, frame) }))];
+export function mute() { const l = need()?.filter((x) => hasSound(x.clip)); if (!l) return; if (!l.length) return toast("Select a clip with sound"); const on = !l.every((x) => x.clip.audio.muted); return edit(l.map((x) => ({ operation: "set_audio", clip_id: x.clip.id, audio: { muted: on } })), on ? "Mute" : "Unmute"); }
 export function jumpKey(d: number) {
   const l = need(); if (!l) return; const { clip: c } = l[0], f = now() - c.start, all = props(c, app().lib), g = app().dock && all.find((x) => x.path === useGraph.getState().path);
   const k = [...new Set((g ? [g] : all).flatMap((x) => x.p.keyframes?.map((k) => k.frame) ?? []))].sort((a, b) => a - b), n = d > 0 ? k.find((x) => x > f) : k.reverse().find((x) => x < f);

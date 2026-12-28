@@ -1,9 +1,11 @@
 import { AudioLines, ChevronDown, Lock, LockOpen, LayoutPanelTop, Maximize, Minus, Plus, Eye, EyeOff, Volume2, VolumeX } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { canCrop, crop, duplicateMenu, layoutMenu, linked, mates, raise, together, toggleGroup, toggleLink } from "./actions";
+import { addKey, canCrop, crop, duplicateMenu, keyMenuFor, layoutMenu, linked, mates, raise, separateMenu, together, toggleGroup, toggleLink } from "./actions";
+import { hint } from "./shortcuts";
 import { act, allClips, app, call_edit_key, cutAll, cutTo, edit, fail, findClip, image, length, mediaOf, now, overAll, place, project, put, rate, seek, toast, useApp, usePlay, useProject, wave, type DragItem, type MenuItem } from "./hooks";
 import { call } from "./api";
 import { addLayer } from "./panels/Layers";
+import { addCamera } from "./panels/Space";
 import { touch } from "./Preview";
 import { removeSel, splitAt } from "./timeline/edits";
 import { Keys } from "./timeline/Keys";
@@ -80,17 +82,17 @@ export const fit = () => { const p = project(), el = document.querySelector(".tl
 export function clipMenu(c: Clip): MenuItem[] {
   const p = project(), s = app().sel.includes(c.id) ? app().sel : [c.id], m = mediaOf(p, c), on = (commands: any[], l: string) => edit(commands, l);
   return [
-    { label: "Split at playhead", key: "S", run: () => splitAt(s, now()) }, { label: "Copy", key: "⌘C", run: () => call("copy", { clips: s }).catch(fail) }, { label: "Paste look (effects and colour)", run: () => act("paste_look", { clips: s }) }, { label: "Duplicate", items: duplicateMenu() }, null,
-    { label: "Move to the track above", run: () => raise(1, c.id) }, { label: "Move to the track below", run: () => raise(-1, c.id) }, { label: "Select everything linked with it", off: !c.link && !c.group, run: () => put({ sel: mates([c.id]) }) },
+    { label: "Split at playhead", key: hint("split"), run: () => splitAt(s, now()) }, { label: "Copy", key: hint("copy"), run: () => call("copy", { clips: s }).catch(fail) }, { label: "Paste look (effects and colour)", run: () => act("paste_look", { clips: s }) }, { label: "Duplicate", items: duplicateMenu() }, null,
+    { label: "Move to the track above", key: hint("raise"), run: () => raise(1, c.id) }, { label: "Move to the track below", key: hint("lower"), run: () => raise(-1, c.id) }, { label: "Select everything linked with it", off: !c.link && !c.group, run: () => put({ sel: mates([c.id]) }) },
     { label: c.enabled ? "Disable" : "Enable", run: () => on(s.map((i) => ({ operation: "set_clip", clip_id: i, options: { enabled: !c.enabled } })), c.enabled ? "Disable" : "Enable") },
     { label: "Animate…", off: c.source.type === "adjustment" || m?.kind === "audio", run: () => put({ sel: s, tab: "motion", motionTab: "animations" }) },
     { label: "Crop…", off: !canCrop(c), run: () => { put({ sel: s }); crop(); } }, { label: c.group ? "Ungroup" : "Group", off: !c.group && s.length < 2, run: () => { put({ sel: s }); toggleGroup(); } }, { label: c.link ? "Unlink" : "Link", off: !c.link && s.length < 2, run: () => { put({ sel: s }); toggleLink(); } },
-    { label: "Detach sound", off: !m?.has_audio || m.kind !== "video", run: () => on([{ operation: "detach_audio", clip_id: c.id }], "Detach sound") },
+    { label: "Audio separation", off: !(m?.has_audio || m?.kind === "audio"), items: separateMenu() }, { label: "Add keyframe at playhead", items: [{ label: "Position, size, rotation, opacity", key: hint("key"), run: () => addKey() }, null, ...keyMenuFor(now())] },
     { label: "Freeze frame at playhead", off: c.source.type === "adjustment" || m?.kind === "audio", run: () => act("freeze", { clip: c.id, frame: now(), seconds: 2 }) },
     { label: "Make a nested sequence", run: () => on([{ operation: "nest_clips", clip_ids: s, name: "Group" }], "Nest clips") }, ...(c.source.type === "sequence" ? [{ label: "Open nested sequence", run: () => on([{ operation: "open_sequence", sequence_id: (c.source as any).sequence_id }], "Open sequence") }] : []),
     { label: "Remove effects and colour", run: () => on([...c.effects.map((e) => ({ operation: "remove_effect", clip_id: c.id, effect_id: e.id })), { operation: "reset_grade", clip_id: c.id }], "Remove looks") }, { label: "Save look…", run: () => put({ modal: { kind: "look", clip: c.id, name: c.name } }) }, null,
     { label: "Ask AI about this selection", run: () => put({ sel: s, right: "ai", rightOpen: true, aiMode: "selection" }) }, null,
-    { label: "Delete", key: "⌫", run: () => { put({ sel: s }); removeSel(); } }, { label: "Delete and close gap", key: "⇧⌫", run: () => { put({ sel: s }); removeSel(true); } },
+    { label: "Delete", key: hint("delete"), run: () => { put({ sel: s }); removeSel(); } }, { label: "Delete and close gap", key: hint("delete_gap"), run: () => { put({ sel: s }); removeSel(true); } },
   ];
 }
 
@@ -140,7 +142,7 @@ export function Timeline({ height }: { height: number }) {
     };
     const up = async () => {
       removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      if (!g) { if (was && sel.length > 1) put({ sel: [c.id] }); return; }
+      if (!g) { if (copy) { put({ sel: [c.id], menu: { x: x0, y: y0 + 6, items: duplicateMenu() } }); return; } if (was && sel.length > 1) put({ sel: [c.id] }); return; }
       const { delta, row, fresh } = g, others = ids.filter((i) => i !== c.id), rest = others.length && delta ? [{ operation: "move_clips", clip_ids: others, delta, track_delta: 0 }] : [];
       if (mode === "move") {
         if (copy) await act("copy", { clips: ids }).then(() => act("paste", { start: Math.min(...moving.map((x) => x.clip.start)) + delta })).then((r) => r?.created && put({ sel: r.created }));
@@ -201,7 +203,7 @@ export function Timeline({ height }: { height: number }) {
   const trackMenu = (t: Track): MenuItem[] => { const own = seq.tracks.filter((x) => x.kind === t.kind), i = own.indexOf(t), up = t.kind === "video" ? 1 : -1; return [
     { label: "Rename…", run: () => put({ modal: { kind: "rename", title: "Rename track", value: t.name, done: (v: string) => track(t, { name: v }, "Rename track") } }) }, { label: "Move track up", off: !own[i + up], run: () => edit([{ operation: "move_track", track_id: t.id, position: i + up }], "Move track") }, { label: "Move track down", off: !own[i - up], run: () => edit([{ operation: "move_track", track_id: t.id, position: i - up }], "Move track") }, { label: "Row height", items: (["small", "normal", "large"] as const).map((k) => ({ label: { small: "Small", normal: "Normal", large: "Large" }[k], on: size === k, run: () => setWs({ rows: k }) })) }, null,
     { label: "Select all clips", run: () => put({ sel: t.clips.map((c) => c.id) }) }, { label: "Close gaps", run: () => edit([{ operation: "close_gaps", track_id: t.id }], "Close gaps") }, { label: "Track volume…", run: () => put({ modal: { kind: "track", id: t.id } }) }, { label: "Save as subtitles (SRT)…", off: !t.clips.some((c) => c.source.type === "text"), run: () => put({ modal: { kind: "srt", id: t.id } }) }, null, { label: "Delete track", run: () => edit([{ operation: "remove_track", track_id: t.id }], "Delete track") }]; };
-  const adds: MenuItem[] = [{ label: "Picture or video over this", run: () => put({ tab: "media", leftOpen: true }) }, { label: "Text", run: () => put({ tab: "text", leftOpen: true }) }, { label: "Sticker or shape", run: () => put({ tab: "elements", leftOpen: true }) }, { label: "Adjustment layer", run: () => addLayer("adjustment") }, { label: "Colour", run: () => addLayer("solid") }, null, { label: "Empty video track", run: () => edit([{ operation: "add_track", kind: "video" }], "Add video track") }, { label: "Empty audio track", run: () => edit([{ operation: "add_track", kind: "audio" }], "Add audio track") }];
+  const adds: MenuItem[] = [{ label: "Picture or video over this", run: () => put({ tab: "media", leftOpen: true }) }, { label: "Text", run: () => put({ tab: "text", leftOpen: true }) }, { label: "Sticker or shape", run: () => put({ tab: "elements", leftOpen: true }) }, { label: "Adjustment layer", run: () => addLayer("adjustment") }, { label: "3D camera", run: () => addCamera() }, { label: "Colour", run: () => addLayer("solid") }, null, { label: "Empty video track", run: () => edit([{ operation: "add_track", kind: "video" }], "Add video track") }, { label: "Empty audio track", run: () => edit([{ operation: "add_track", kind: "audio" }], "Add audio track") }];
   const width = Math.max((scroller.current?.clientWidth ?? 800) - HEAD, end * zoom + 400);
   return <section className={cx("tl", tool === "blade" && "blade")} style={{ height }} aria-label="Timeline">
     <header>

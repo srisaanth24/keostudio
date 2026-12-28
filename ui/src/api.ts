@@ -13,7 +13,10 @@ async function post(path: string, args: unknown) {
   if (!r.ok) throw await r.text();
   return r;
 }
+/** The project the window has, so the engine can answer with only what changed. */
+export const held = { stamp: 0 };
 export async function call<T = any>(cmd: string, args: object = {}): Promise<T> {
+  args = { ...args, _have: held.stamp };
   if (inApp) return invoke<T>("call", { cmd, args });
   return (await post("/call/" + cmd, args)).json();
 }

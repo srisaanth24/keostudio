@@ -29,7 +29,7 @@ impl Source {
 }
 
 /// Sequential reader starting at an exact frame.
-pub struct Reader { child: Child, rx: Receiver<Frame>, /// Index of the next frame to arrive.
+pub struct Reader { child: Option<Child>, rx: Receiver<Frame>, /// Index of the next frame to arrive.
     pub next: i64, start: i64, /// How to open the same file again without the graphics card.
     plain: Option<(Source, u32, u32, String, usize)> }
 /// Times the graphics card could not decode something the processor could.
@@ -67,7 +67,7 @@ impl Reader {
             let mut data = vec![0u8; size];
             if out.read_exact(&mut data).is_err() || tx.send(Frame { w, h, data }).is_err() { return; }
         });
-        Ok(Self { child, rx, next: start, start, plain: hw.map(|_| (s.clone(), w, h, pix.to_string(), ahead)) })
+        Ok(Self { child: Some(child), rx, next: start, start, plain: hw.map(|_| (s.clone(), w, h, pix.to_string(), ahead)) })
     }
 }
 impl Iterator for Reader {
@@ -89,10 +89,21 @@ impl Iterator for Reader {
         Some((self.next - 1, f))
     }
 }
-impl Drop for Reader { fn drop(&mut self) { let _ = self.child.kill(); let _ = self.child.wait(); } }
+impl Drop for Reader {
+    fn drop(&mut self) {
+        let Some(mut c) = self.child.take() else { return };
+        let _ = c.kill();
+        if matches!(c.try_wait(), Ok(Some(_))) { return; }
+        // On a busy computer the program can take a moment to go; nothing waits for it.
+        let _ = std::thread::Builder::new().name("keo-close".into()).spawn(move || { let _ = c.wait(); });
+    }
+}
 
 type Key = (String, u32, u32, i64);
-struct Lane { reader: Option<Reader>, src: Source, w: u32, h: u32, last: i64, used: u64, /// Real last frame once the end was reached.
+/// A decoder that is being started by another thread, because starting a program can take longer than a frame lasts.
+type Opening = std::thread::JoinHandle<Result<Reader>>;
+struct Lane { reader: Option<Reader>, /// The frame it starts at, and the thread starting it.
+    opening: Option<(i64, Opening)>, src: Source, w: u32, h: u32, last: i64, used: u64, /// Real last frame once the end was reached.
     end: Option<i64> }
 
 /// Frame cache plus one running decoder per clip.
@@ -121,7 +132,8 @@ impl FramePool {
         let key = |i: i64| (src.path.clone(), w, h, i);
         if let Some((f, t)) = self.cache.get_mut(&key(idx)) { *t = tick; let f = f.clone(); if let Some(l) = self.lanes.get_mut(lane_id) { l.last = idx; l.used = tick; } return Ok(f); }
 
-        let mut lane = self.lanes.remove(lane_id).filter(|l| l.src == *src && l.w == w && l.h == h).unwrap_or_else(|| Lane { reader: None, src: src.clone(), w, h, last: -1, used: tick, end: None });
+        let mut lane = self.lanes.remove(lane_id).filter(|l| l.src == *src && l.w == w && l.h == h).unwrap_or_else(|| Lane { reader: None, opening: None, src: src.clone(), w, h, last: -1, used: tick, end: None });
+        if let Some((_, o)) = lane.opening.take() { lane.reader = o.join().ok().and_then(Result::ok); }
         if let Some(r) = &lane.reader { if idx < r.next || idx > r.next + 40 { lane.reader = None; } }
         if lane.reader.is_none() {
             // Moving backwards: decode a run ending here so the next steps back come from the cache.
@@ -149,17 +161,27 @@ impl FramePool {
         lane.last = idx; lane.used = tick;
         if still { lane.reader = None; }
         self.lanes.insert(lane_id.to_string(), lane);
-        while self.lanes.values().filter(|l| l.reader.is_some()).count() > self.max_lanes {
-            let old = self.lanes.iter().filter(|(_, l)| l.reader.is_some()).min_by_key(|(_, l)| l.used).map(|(k, _)| k.clone()).unwrap();
+        // Decoders used longest ago are closed first; ones just started for a coming clip count as recent.
+        while self.running() > self.max_lanes + 3 || self.lanes.values().filter(|l| l.reader.is_some()).count() > self.max_lanes {
+            let Some(old) = self.lanes.iter().filter(|(_, l)| l.reader.is_some()).min_by_key(|(_, l)| l.used).map(|(k, _)| k.clone()) else { break };
             self.lanes.get_mut(&old).unwrap().reader = None;
         }
         Ok(got.unwrap())
     }
-    /// Start decoding before a clip is reached, so playback does not stall at cuts.
+    /// Start decoding before a picture is needed, so playback does not stall at cuts. Never waits.
     pub fn prime(&mut self, lane_id: &str, src: &Source, idx: i64, w: u32, h: u32) {
-        if src.fps <= 0.0 || self.lanes.contains_key(lane_id) || self.cache.contains_key(&(src.path.clone(), w, h, idx)) { return; }
-        if let Ok(r) = Reader::open(src, idx.max(0), w, h, "rgba", 3) { self.tick += 1; self.lanes.insert(lane_id.into(), Lane { reader: Some(r), src: src.clone(), w, h, last: idx - 1, used: self.tick, end: None }); }
+        let still = src.fps <= 0.0;
+        // Frames that are still in memory do not need a decoder; it starts where they end.
+        let (mut at, first) = (if still { 0 } else { idx.max(0) }, if still { 0 } else { idx.max(0) });
+        while self.cache.contains_key(&(src.path.clone(), w, h, at)) { at += 1; if still || at - first > 90 { return; } }
+        if !still && at > src.last_frame() { return; }
+        let ready = self.lanes.get(lane_id).is_some_and(|l| l.src == *src && l.w == w && l.h == h && (l.opening.as_ref().is_some_and(|o| o.0 <= at && at - o.0 < 40) || l.reader.as_ref().is_some_and(|r| r.next <= at && at - r.next < 40)));
+        if ready || self.running() >= self.max_lanes + 3 { return; }
+        let s = src.clone();
+        let t = std::thread::Builder::new().name("keo-open".into()).spawn(move || Reader::open(&s, at, w, h, "rgba", 3));
+        if let Ok(t) = t { self.tick += 1; self.lanes.insert(lane_id.into(), Lane { reader: None, opening: Some((at, t)), src: src.clone(), w, h, last: first - 1, used: self.tick, end: None }); }
     }
+    fn running(&self) -> usize { self.lanes.values().filter(|l| l.reader.is_some() || l.opening.is_some()).count() }
     pub fn clear(&mut self) { self.lanes.clear(); self.cache.clear(); self.bytes = 0; }
-    pub fn stop(&mut self) { for l in self.lanes.values_mut() { l.reader = None; } }
+    pub fn stop(&mut self) { for l in self.lanes.values_mut() { l.reader = None; l.opening = None; } self.lanes.retain(|_, l| l.end.is_some()); }
 }

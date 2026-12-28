@@ -1,36 +1,66 @@
 # KEO Studio
 
-*Create beyond the timeline.* A desktop video editor with a Rust engine, a Tauri 2 window and a React interface.
-Editing, templates and the AI tools work offline on your own computer. An AI app such as Claude can use the whole app through KEO MCP.
+*Create beyond the timeline.* A desktop video editor for Mac and Windows. Editing, captions, background removal and the other AI tools run on your own computer, without an account and without uploading your videos.
 
-![Installer](packaging/mac/background.png)
+![KEO Studio](docs/pictures/effects.jpg)
+
+## Download
+
+| Computer | Installer | Needs |
+|---|---|---|
+| **Mac** | [KEO-Studio-0.7.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.7.0/KEO-Studio-0.7.0-Mac.dmg) (about 107 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.7.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.7.0/KEO-Studio-0.7.0-Windows-Setup.exe) (about 127 MB) | 64-bit Windows 10 or 11 |
+
+All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
 ## Install
 
-Download an installer from the Releases page. The Mac version is for Apple silicon, macOS 12 or later. The Windows version is for 64-bit Windows 10 and 11.
-The apps are not signed by a paid developer account, so the first start needs a confirmation: on a Mac, open System Settings > Privacy & Security and choose Open Anyway; on Windows, choose More info > Run anyway.
+**Mac:** open the .dmg and drag KEO Studio onto Applications. The first time, macOS stops it: open System Settings > Privacy & Security and press **Open Anyway**.
+
+**Windows:** run the installer. If Windows warns you, press **More info**, then **Run anyway**.
+
+The warnings appear once, because the apps are not signed with a paid developer account. Step by step, with updating, removing and common problems: **[Installing KEO Studio](docs/install.md)**.
+
+## Learn it
+
+- **[Using KEO Studio](docs/guide.md)**: from an empty project to a finished video
+- **[Keyboard shortcuts](docs/shortcuts.md)** for Mac and Windows
+- **[What is new](CHANGELOG.md)**
+- Inside the app, press **Ask KEO** and ask in English, Tamil or Hindi words
+
+## What it does
+
+| | |
+|---|---|
+| **Edit** | Layers, split, trim, duplicate, markers, speed ramps, split screens, blend modes, ten ready-made masks, safe zones for 9:16, 4:5, 1:1 and 16:9 |
+| **Library** | 268 effects, 139 filters, 133 transitions, 129 clip animations and 45 text animations with moving previews, and twenty templates |
+| **Captions** | Automatic captions in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and more, in their own or English letters |
+| **Transcript** | Read what is said and cut the video by its words |
+| **Background** | Remove or blur what is behind a person, without a green screen |
+| **Sound** | Take the sound off a video, put voice and background on two tracks, reduce noise, lower music under speech |
+| **Movement** | Keyframes, twenty moves, twenty curves and your own, a drawing pen, motion tracking |
+| **3D** | A camera with real depth and focus, and 3D turns for any layer |
+| **Motion graphics** | Nineteen, such as name tags, charts, counters, countdowns, tickers and credits |
+| **Colour** | Wheels for shadows, midtones and highlights, scopes, auto colour |
+| **Record** | Your voice or your screen, straight into the project |
+| **Export** | H.264, H.265, AV1 and ProRes, where the computer supports them |
+| **Your way** | Reorder and resize the workspace, change any keyboard shortcut |
+
+| | |
+|---|---|
+| ![Motion graphics](docs/pictures/graphics.jpg) | ![3D camera](docs/pictures/space.jpg) |
+| ![Ask KEO](docs/pictures/ask.jpg) | ![Keyboard shortcuts](docs/pictures/keys.jpg) |
+
+## Good to know
+
+- **Tamil and Hindi captions** need Better captions for good results: one download of 574 MB from huggingface.co. It is slower, above all on Windows, where it runs on the processor. Fast or mixed speech still needs correcting by hand.
+- **Audio separation** works best with one voice over quiet music or noise. It does not split a song into singing and instruments.
+- **Caption translation** and the writing assistant need your own AI provider key, or an AI app connected through KEO MCP. Everything else works without one.
+- The Windows version is built on a Mac and has had less testing. Please report problems under Issues.
 
 ## Updates
 
-KEO Studio looks for a newer version on this Releases page when it opens (Settings > General turns that off) and shows an Update button. Nothing is downloaded until you choose it, and a download that is not signed with the project's own key is refused.
-Versions before 0.6.0 cannot update themselves: install 0.6.0 once by hand.
-
-## AI on your computer
-
-Background removal and blur, motion tracking, face hiding, follow a person, auto captions, silence removal, auto colour and reframing run locally. Nothing is uploaded.
-
-## What is in the editor
-
-- Cut blocks between clips: click one to choose a transition, right-click to use it on every cut
-- Layers, split-screen layouts, blend modes and ten ready-made masks
-- 190 effects, 95 filters, 99 transitions and 112 animations, each with a moving preview. A whole family shares one picture, so they are easy to compare
-- Effects on one clip or on the whole picture, and colour wheels for shadows, midtones and highlights
-- Titles, automatic captions, a caption list and translation into 29 languages, all under Text
-- A Keyframes panel with twenty moves, twenty curves and your own curves; keyframes can be dragged on the timeline
-- Named markers in eight colours, a button for everything a clip can do, and duplicates after a clip or above it
-- Safe zones for 9:16, 4:5, 1:1 and 16:9, in the player and in the export window
-- A workspace you can reorder, resize and save, a small media monitor, and a guide that explains any button you point at
-- A dark grey workspace; the button colour in Settings changes only buttons and choices
+KEO Studio looks for a newer version on the Releases page when it opens (Settings > General turns that off) and shows an Update button. Nothing is downloaded until you choose it, and a download that is not signed with the project's own key is refused. This needs the repository to be public.
 
 ## KEO MCP
 
@@ -49,9 +79,9 @@ KEO Studio looks at memory, processor and graphics and picks a level: Light, Bal
 Light uses smaller previews, less memory, small copies of large videos, and fewer decoders. Exports keep full quality.
 Without a working graphics driver it draws with the processor instead.
 
-## Run
+## Build it yourself
 
-Needs Rust, Node 22 or newer, and the files listed in [vendor](vendor/README.md). `scripts/release.sh mac` and `scripts/release.sh windows` make the installers.
+Needs Rust, Node 22 or newer, and the files listed in [vendor](vendor/README.md). Everything is built on a Mac, the Windows installer too.
 
 ```bash
 npm --prefix ui install
@@ -62,7 +92,16 @@ cargo test --workspace --exclude keo-studio    # engine tests
 For interface work in a browser, start `cargo run -p keo-studio-engine --example keo-devserver`, then `npm --prefix ui run dev`.
 That server is a development tool on 127.0.0.1 and is not part of the app. Set `KEO_DATA_DIR` to keep test data apart.
 
-## Layout
+How a version is released:
+
+1. Set the version in `Cargo.toml`, `ui/package.json` and `src-tauri/tauri.conf.json`, and write what is new in `CHANGELOG.md`.
+2. Run the tests above.
+3. `scripts/release.sh mac` makes the .dmg, and `scripts/release.sh windows` the setup program. Both sign their update files with a key that is kept outside this project.
+4. Commit and push, then `scripts/release.sh publish` puts them on the Releases page, where installed copies find the update.
+
+## How it is made
+
+A Rust engine does the editing, drawing and exporting. A Tauri 2 window shows a React interface that only sends requests to it.
 
 | Crate | Work |
 |---|---|
@@ -86,3 +125,7 @@ That server is a development tool on 127.0.0.1 and is not part of the app. Set `
 - API keys live in the system keychain. They are never sent to the interface or written to logs and projects.
 - Nothing is sent to a provider until you allow it, and the request screen lists what will be sent.
 - Media is decoded and encoded by FFmpeg (LGPL build), which runs as a separate program.
+
+## Programs and models inside
+
+FFmpeg (LGPL), whisper.cpp and Whisper (MIT), MediaPipe Selfie Segmentation and MODNet (Apache 2.0), and YuNet (MIT). Details are in [vendor](vendor/README.md).

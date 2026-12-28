@@ -22,6 +22,15 @@ type Language = (&'static str, &'static str, &'static str, &'static [&'static st
 pub fn language(s: &str) -> Result<Language> { LANGUAGES.iter().find(|l| l.0.eq_ignore_ascii_case(s) || l.1.eq_ignore_ascii_case(s) || l.2 == s).copied().ok_or_else(|| KeoError::Invalid(format!("{s} is not in the list. Use one of: {}", LANGUAGES.iter().map(|l| l.1).collect::<Vec<_>>().join(", ")))) }
 pub fn languages() -> Value { json!(LANGUAGES.iter().map(|l| json!([l.0, l.1, l.2])).collect::<Vec<_>>()) }
 
+/// Give a text style the letters of a language: a typeface that has them, and nothing that would pull joined letters apart.
+pub fn dress(t: &mut TextProps, code: &str) {
+    let Ok(l) = language(code) else { return };
+    if l.3.is_empty() { return; }
+    let have = keo_render::vector::font_families();
+    t.tracking = 0.0; t.uppercase = false;
+    if let Some(f) = l.3.iter().find(|f| have.iter().any(|h| h == *f)) { t.font = f.to_string(); }
+    if matches!(t.animation_in, TextAnimation::Typewriter | TextAnimation::LetterFade) { t.animation_in = TextAnimation::Fade; }
+}
 fn words(c: &Clip) -> Option<&TextProps> { if let ClipSource::Text { text } = &c.source { Some(text) } else { None } }
 /// The chosen caption track, or the one that looks most like captions.
 pub fn captions<'a>(p: &'a Project, track: Option<&str>) -> Result<&'a Track> {
@@ -35,9 +44,6 @@ pub fn lines(t: &Track) -> Vec<(String, String)> { t.clips.iter().filter_map(|c|
 /// A new caption track with the same timing and look. The first one is hidden, or moved apart when both should stay.
 pub fn add(p: &Project, track: &str, to: Language, new: &[(String, String)], both: bool) -> Result<(Project, String)> {
     let old = captions(p, Some(track))?.clone();
-    let have = keo_render::vector::font_families();
-    let font = to.3.iter().find(|f| have.iter().any(|h| h == *f)).map(|f| f.to_string());
-    let latin = to.3.is_empty();
     let k = p.settings.width.min(p.settings.height) as f64 / 1080.0;
     let mut clips = vec![];
     for c in &old.clips {
@@ -45,7 +51,7 @@ pub fn add(p: &Project, track: &str, to: Language, new: &[(String, String)], bot
         if s.trim().is_empty() { continue; }
         let mut text = TextProps { content: s.trim().into(), ..w.clone() };
         // Letters of these scripts join, so they may not be spread apart or turned into capitals.
-        if !latin { text.tracking = 0.0; text.uppercase = false; if let Some(f) = &font { text.font = f.clone(); } if text.animation_in == TextAnimation::Typewriter || text.animation_in == TextAnimation::LetterFade { text.animation_in = TextAnimation::Fade; } }
+        dress(&mut text, to.0);
         // A translation can be much longer than the original, so it may use a second line instead of leaving the frame.
         if text.wrap_width <= 0.0 && text.align == TextAlign::Center { text.wrap_width = 0.88 * p.settings.width as f64 / k; }
         let mut n = c.clone();

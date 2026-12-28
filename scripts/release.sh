@@ -28,6 +28,7 @@ case "$1" in
     python3 scripts/manifest.py
     [[ -z "$(git status --porcelain)" ]] || { echo "Commit the changes first"; exit 1 }
     cd releases; awk -v v="## $V" '$0==v{on=1;next} /^## /{on=0} on' ../CHANGELOG.md > notes.tmp
+    { print "\n### Install\n\n- Mac (Apple silicon, macOS 12 or later): open the .dmg and drag KEO Studio onto Applications. The first time, choose System Settings > Privacy & Security > Open Anyway.\n- Windows 10 or 11, 64-bit: run the setup program. If Windows warns you, choose More info > Run anyway.\n\nStep by step: docs/install.md. The update.tar.gz and latest.json files are for the app's own updates.\n\n### SHA-256\n\n\`\`\`"; shasum -a 256 "KEO-Studio-$V-Mac.dmg" "KEO-Studio-$V-Windows-Setup.exe"; print "\`\`\`" } >> notes.tmp
     # A draft first, so nobody is offered an update whose files are still uploading.
     gh release create "v$V" --draft --target "$(git rev-parse HEAD)" --title "KEO Studio $V" --notes-file notes.tmp "KEO-Studio-$V-Mac.dmg" "KEO-Studio-$V-Mac-update.tar.gz" "KEO-Studio-$V-Windows-Setup.exe" latest.json
     gh release edit "v$V" --draft=false --latest; rm -f notes.tmp ;;

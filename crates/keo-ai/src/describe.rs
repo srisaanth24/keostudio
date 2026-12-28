@@ -12,9 +12,11 @@ fn clip(p: &Project, c: &Clip, full: bool) -> Value {
         ClipSource::Text { text } => { put("text", json!(text.content)); if full { put("text_style", json!({"font": text.font, "size": text.size, "color": text.color, "animation_in": text.animation_in, "animation_out": text.animation_out})); } }
         ClipSource::Shape { shape } => put("element", json!(shape.kind)),
         ClipSource::Solid { color } => put("solid", json!(color)),
-        ClipSource::Adjustment => put("type", json!("adjustment layer")),
+        ClipSource::Adjustment => put("type", json!(if c.camera.is_some() { "3d camera" } else { "adjustment layer" })),
         ClipSource::Sequence { sequence_id } => put("sequence", json!(sequence_id)),
     }
+    if c.three_d { put("three_d", json!(true)); }
+    if let Some(k) = &c.camera { put("camera", json!({"lens": param(&k.lens), "focus": param(&k.focus), "blur": param(&k.blur)})); }
     if !c.enabled { put("enabled", json!(false)); }
     if c.speed.animated() || c.speed.value != 1.0 { put("speed", param(&c.speed)); }
     if c.reverse { put("reverse", json!(true)); }
@@ -23,7 +25,7 @@ fn clip(p: &Project, c: &Clip, full: bool) -> Value {
     if !c.effects.is_empty() { put("effects", c.effects.iter().map(|e| if full { json!({"id": e.id, "effect": e.kind, "on": e.enabled, "params": e.params.iter().map(|(k, v)| (k.clone(), param(v))).collect::<Map<_, _>>()}) } else { json!(e.kind) }).collect()); }
     if full {
         let (t, d) = (&c.transform, Transform::default());
-        let tf: Map<String, Value> = [("x", &t.x, &d.x), ("y", &t.y, &d.y), ("scale", &t.scale, &d.scale), ("rotation", &t.rotation, &d.rotation), ("opacity", &t.opacity, &d.opacity)].into_iter().filter(|x| x.1 != x.2).map(|x| (x.0.to_string(), param(x.1))).collect();
+        let tf: Map<String, Value> = [("x", &t.x, &d.x), ("y", &t.y, &d.y), ("scale", &t.scale, &d.scale), ("z", &t.z, &d.z), ("rotation", &t.rotation, &d.rotation), ("rotation_x", &t.rotation_x, &d.rotation_x), ("rotation_y", &t.rotation_y, &d.rotation_y), ("opacity", &t.opacity, &d.opacity)].into_iter().filter(|x| x.1 != x.2).map(|x| (x.0.to_string(), param(x.1))).collect();
         if !tf.is_empty() { put("transform", Value::Object(tf)); }
         if !c.grade.is_neutral() { if let (Value::Object(g), Value::Object(n)) = (json!(c.grade), json!(Grade::default())) { put("grade", Value::Object(g.into_iter().filter(|(k, v)| n.get(k) != Some(v)).collect())); } }
         if c.audio.muted { put("muted", json!(true)); }
@@ -71,6 +73,8 @@ pub fn describe(p: &Project, c: &EditCommand) -> String {
         AddText { text, start, .. } => format!("Added text \"{}\" at {}", text.content.replace('\n', " "), at(*start)),
         AddShape { shape, start, .. } => format!("Added {} at {}", shape.kind.replace('_', " "), at(*start)),
         AddSolid { start, .. } => format!("Added a colour clip at {}", at(*start)), AddAdjustment { start, .. } => format!("Added an adjustment layer at {}", at(*start)),
+        AddGraphic { graphic, start, .. } => format!("Added {} at {}", graphic.replace('_', " "), at(*start)), StaggerClips { clip_ids, .. } => format!("Started {} one after another", some(clip_ids)),
+        AddCamera { start, .. } => format!("Added a 3D camera at {}", at(*start)), SpreadLayers { clip_ids, .. } => format!("Spread {} in depth", some(clip_ids)), Animate3d { clip_id, .. } => format!("3D move on {}", n(clip_id)),
         RemoveClips { clip_ids, .. } => format!("Removed {}", some(clip_ids)),
         MoveClip { clip_id, start, .. } => format!("Moved {} to {}", n(clip_id), at(*start)), MoveClips { clip_ids, .. } => format!("Moved {}", some(clip_ids)),
         TrimClip { clip_id, .. } => format!("Trimmed {}", n(clip_id)), SlipClip { clip_id, .. } => format!("Changed the part shown in {}", n(clip_id)),
@@ -84,7 +88,7 @@ pub fn describe(p: &Project, c: &EditCommand) -> String {
         ApplyCameraMove { clip_id, .. } => format!("Camera move on {}", n(clip_id)), SetGrade { clip_id, .. } => format!("Colour graded {}", n(clip_id)), ResetGrade { clip_id } => format!("Reset colour of {}", n(clip_id)),
         SetText { clip_id, .. } => format!("Changed text {}", n(clip_id)), SetShape { clip_id, .. } => format!("Changed {}", n(clip_id)),
         SetSpeed { clip_id, speed, .. } => format!("{} now plays at {:.0}%", n(clip_id), speed * 100.0), ApplySpeedRamp { clip_id, .. } => format!("Speed ramp on {}", n(clip_id)),
-        SetAudio { clip_id, .. } => format!("Changed sound of {}", n(clip_id)), DetachAudio { clip_id } => format!("Detached sound from {}", n(clip_id)),
+        SetAudio { clip_id, .. } => format!("Changed sound of {}", n(clip_id)), DetachAudio { clip_id } => format!("Detached sound from {}", n(clip_id)), SeparateAudio { clip_id } => format!("Separated voice and background of {}", n(clip_id)),
         GroupClips { clip_ids } => format!("Grouped {} clips", clip_ids.len()), UngroupClips { .. } => "Ungrouped clips".into(), LinkClips { clip_ids } => format!("Linked {} clips", clip_ids.len()), UnlinkClips { .. } => "Unlinked clips".into(),
         AddMask { clip_id, .. } | UpdateMask { clip_id, .. } => format!("Mask on {}", n(clip_id)), RemoveMask { clip_id, .. } => format!("Removed a mask from {}", n(clip_id)), SetClip { clip_id, .. } => format!("Changed options of {}", n(clip_id)),
         AddTrack { .. } => "Added a track".into(), SetTrack { .. } => "Changed a track".into(), RemoveTrack { .. } => "Removed a track".into(), MoveTrack { .. } => "Moved a track".into(), CloseGaps { .. } => "Closed gaps".into(), NestClips { name, .. } => format!("Grouped clips into \"{name}\""),

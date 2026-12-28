@@ -199,6 +199,12 @@ pub struct Clip {
     pub source: ClipSource,
     #[serde(default = "yes")] pub enabled: bool,
     #[serde(default)] pub transform: Transform,
+    /// The 3D camera above moves this clip.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub three_d: bool,
+    /// Continue the picture past its edges, mirrored, so a moving 3D camera never shows an empty border.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub mirror_edges: bool,
+    /// Makes this layer the 3D camera of the layers beneath it.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub camera: Option<Camera>,
     #[serde(default)] pub fit: Fit,
     /// Hidden parts of the picture as fractions from the left, top, right and bottom. What is left fills the frame.
     #[serde(default, skip_serializing_if = "no_crop")] pub crop: [f64; 4],
@@ -234,7 +240,7 @@ fn p1() -> Param { Param::from(1.0) }
 
 impl Clip {
     pub fn new(name: impl Into<String>, source: ClipSource, start: i64, duration: i64) -> Self {
-        Self { id: new_id("clip"), name: name.into(), start, duration, source_in: 0, source, enabled: true, transform: Default::default(), fit: Default::default(), crop: [0.0; 4], blend: Default::default(),
+        Self { id: new_id("clip"), name: name.into(), start, duration, source_in: 0, source, enabled: true, transform: Default::default(), three_d: false, mirror_edges: false, camera: None, fit: Default::default(), crop: [0.0; 4], blend: Default::default(),
             speed: p1(), reverse: false, preserve_pitch: true, frame_blend: false, motion_blur: 0.0, effects: vec![], grade: Default::default(), masks: vec![], transition_in: None, transition_out: None, animation_in: None, animation_out: None, animation_combo: None, audio: Default::default(), tracking: vec![], group: None, link: None }
     }
     pub fn end(&self) -> i64 { self.start + self.duration }
@@ -243,13 +249,14 @@ impl Clip {
 
     /// Resolve a property path such as `transform.scale` or `effects.<id>.radius`.
     pub fn param_mut(&mut self, path: &str) -> Result<&mut Param> {
-        let bad = || KeoError::Invalid(format!("Unknown animatable property \"{path}\". Use transform.(x|y|scale|scale_x|scale_y|rotation|opacity|anchor_x|anchor_y), audio.(volume_db|pan), speed, grade.intensity, effects.<effect_id>.<param> or masks.<mask_id>.(x|y|width|height|rotation|feather|opacity)"));
+        let bad = || KeoError::Invalid(format!("Unknown animatable property \"{path}\". Use transform.(x|y|z|scale|scale_x|scale_y|rotation|rotation_x|rotation_y|opacity|anchor_x|anchor_y), camera.(lens|focus|blur) on a 3D camera, audio.(volume_db|pan), speed, grade.intensity, effects.<effect_id>.<param> or masks.<mask_id>.(x|y|width|height|rotation|feather|opacity)"));
         let parts: Vec<&str> = path.split('.').collect();
         Ok(match parts.as_slice() {
             ["speed"] => &mut self.speed,
             ["transform", p] => { let t = &mut self.transform; match *p {
                 "x" => &mut t.x, "y" => &mut t.y, "scale" => &mut t.scale, "scale_x" => &mut t.scale_x, "scale_y" => &mut t.scale_y,
-                "rotation" => &mut t.rotation, "opacity" => &mut t.opacity, "anchor_x" => &mut t.anchor_x, "anchor_y" => &mut t.anchor_y, _ => return Err(bad()) } }
+                "rotation" => &mut t.rotation, "z" => &mut t.z, "rotation_x" => &mut t.rotation_x, "rotation_y" => &mut t.rotation_y, "opacity" => &mut t.opacity, "anchor_x" => &mut t.anchor_x, "anchor_y" => &mut t.anchor_y, _ => return Err(bad()) } }
+            ["camera", p] => { let c = self.camera.as_mut().ok_or_else(|| KeoError::Invalid("This clip is not a 3D camera".into()))?; match *p { "lens" => &mut c.lens, "focus" => &mut c.focus, "blur" => &mut c.blur, _ => return Err(bad()) } }
             ["audio", "volume_db"] => &mut self.audio.volume_db,
             ["audio", "pan"] => &mut self.audio.pan,
             ["grade", "intensity"] => &mut self.grade.intensity,
@@ -270,7 +277,8 @@ impl Clip {
     }
     pub fn all_params_mut(&mut self) -> Vec<&mut Param> {
         let t = &mut self.transform;
-        let mut v = vec![&mut t.x, &mut t.y, &mut t.scale, &mut t.scale_x, &mut t.scale_y, &mut t.rotation, &mut t.opacity, &mut t.anchor_x, &mut t.anchor_y, &mut self.speed, &mut self.audio.volume_db, &mut self.audio.pan, &mut self.grade.intensity];
+        let mut v = vec![&mut t.x, &mut t.y, &mut t.scale, &mut t.scale_x, &mut t.scale_y, &mut t.rotation, &mut t.z, &mut t.rotation_x, &mut t.rotation_y, &mut t.opacity, &mut t.anchor_x, &mut t.anchor_y, &mut self.speed, &mut self.audio.volume_db, &mut self.audio.pan, &mut self.grade.intensity];
+        if let Some(c) = &mut self.camera { v.extend([&mut c.lens, &mut c.focus, &mut c.blur]); }
         for e in &mut self.effects { v.extend(e.params.values_mut()); }
         for m in &mut self.masks { v.extend([&mut m.x, &mut m.y, &mut m.width, &mut m.height, &mut m.rotation, &mut m.feather, &mut m.opacity]); }
         v
@@ -280,13 +288,26 @@ impl Clip {
 /// Position is in project pixels from the centre; scale 1 is 100 %.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Transform { pub x: Param, pub y: Param, pub scale: Param, pub scale_x: Param, pub scale_y: Param, pub rotation: Param, pub opacity: Param, pub anchor_x: Param, pub anchor_y: Param, pub flip_h: bool, pub flip_v: bool }
+pub struct Transform { pub x: Param, pub y: Param, /// Distance in project pixels: positive is further away. On a camera, positive moves in.
+    pub z: Param, pub scale: Param, pub scale_x: Param, pub scale_y: Param, pub rotation: Param, /// Tilt and turn in depth, in degrees.
+    pub rotation_x: Param, pub rotation_y: Param, pub opacity: Param, pub anchor_x: Param, pub anchor_y: Param, pub flip_h: bool, pub flip_v: bool }
 impl Default for Transform {
     fn default() -> Self {
         let (z, o) = (|| Param::from(0.0), || Param::from(1.0));
-        Self { x: z(), y: z(), scale: o(), scale_x: o(), scale_y: o(), rotation: z(), opacity: o(), anchor_x: z(), anchor_y: z(), flip_h: false, flip_v: false }
+        Self { x: z(), y: z(), z: z(), scale: o(), scale_x: o(), scale_y: o(), rotation: z(), rotation_x: z(), rotation_y: z(), opacity: o(), anchor_x: z(), anchor_y: z(), flip_h: false, flip_v: false }
     }
 }
+/// What a 3D camera adds to its position and angle. It turns around the point it looks at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Camera { /// Focal length in mm. 50 shows a flat layer at its normal size.
+    pub lens: Param, /// Distance of the sharp plane from the middle, in project pixels.
+    pub focus: Param, /// How soft everything else is, 0..100.
+    pub blur: Param }
+impl Default for Camera { fn default() -> Self { Self { lens: Param::from(50.0), focus: Param::from(0.0), blur: Param::from(0.0) } } }
+/// How far the camera stands from the middle, so that a 50 mm lens shows a flat layer at its normal size.
+pub fn camera_distance(w: f64, h: f64) -> f64 { w.max(h) * 50.0 / 36.0 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Fit { /// Fill the frame, cropping the excess.
@@ -308,6 +329,8 @@ pub struct AudioProps {
     /// 0 off .. 1 strongest.
     pub noise_reduction: f64,
     pub voice_isolation: bool,
+    /// Everything except the voice: music, noise and room.
+    pub background_only: bool,
     /// Gains in dB at 120 Hz, 1 kHz and 8 kHz.
     pub eq_low: f64,
     pub eq_mid: f64,
@@ -316,7 +339,7 @@ pub struct AudioProps {
     pub is_voice: bool,
 }
 impl Default for AudioProps {
-    fn default() -> Self { Self { volume_db: Param::from(0.0), pan: Param::from(0.0), muted: false, fade_in: 0, fade_out: 0, noise_reduction: 0.0, voice_isolation: false, eq_low: 0.0, eq_mid: 0.0, eq_high: 0.0, is_voice: false } }
+    fn default() -> Self { Self { volume_db: Param::from(0.0), pan: Param::from(0.0), muted: false, fade_in: 0, fade_out: 0, noise_reduction: 0.0, voice_isolation: false, background_only: false, eq_low: 0.0, eq_mid: 0.0, eq_high: 0.0, is_voice: false } }
 }
 
 /// Colour grading. Sliders run -100..100 unless noted; exposure is in stops.
@@ -385,7 +408,21 @@ pub struct Mask {
 pub enum TextAlign { Left, #[default] Center, Right }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum TextAnimation { #[default] None, Fade, SlideUp, SlideDown, SlideLeft, SlideRight, Pop, Typewriter, WordByWord, LetterFade, BlurIn, Tracking, Karaoke, Wave }
+pub enum TextAnimation { #[default] None, Fade, SlideUp, SlideDown, SlideLeft, SlideRight, Pop, Typewriter, WordByWord, LetterFade, BlurIn, Tracking, Karaoke, Wave,
+    // The whole text at once.
+    Bounce, ZoomOut, Elastic, SpinIn, FlipIn, Stretch, LineRise,
+    // Word after word.
+    WordPop, WordBounce, WordRise, WordDrop, WordSpin, WordSlam,
+    // Letter after letter; whole words in scripts whose letters join.
+    LetterPop, LetterDrop, LetterSpin, LetterScatter, Scramble,
+    // For captions: the word being spoken stands out.
+    WordBox, WordBig, Marker, Underline,
+    // Keeps going for as long as the text shows.
+    Shake, Pulse, Float, Swing, Flicker, Glitch,
+    // Numbers in the text: up from zero as it enters, or down to zero over the whole clip.
+    CountUp, CountDown,
+    // Runs along from the right, or rolls up from below, once over the whole clip.
+    Ticker, Credits }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
@@ -450,10 +487,13 @@ pub struct ShapeProps {
     pub corner_radius: f64,
     /// Frames spent drawing the outline on; zero shows it immediately.
     pub draw_on: i64,
+    /// How much of the outline is drawn in the end, 0..1. Half a ring is 0.5.
+    #[serde(skip_serializing_if = "whole")] pub draw_to: f64,
     pub glow: f64,
 }
+fn whole(v: &f64) -> bool { *v == 1.0 }
 impl Default for ShapeProps {
-    fn default() -> Self { Self { kind: "rectangle".into(), width: 400.0, height: 400.0, fill: None, stroke: Some("#ffffff".into()), stroke_width: 6.0, corner_radius: 0.0, draw_on: 0, glow: 0.0 } }
+    fn default() -> Self { Self { kind: "rectangle".into(), width: 400.0, height: 400.0, fill: None, stroke: Some("#ffffff".into()), stroke_width: 6.0, corner_radius: 0.0, draw_on: 0, draw_to: 1.0, glow: 0.0 } }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

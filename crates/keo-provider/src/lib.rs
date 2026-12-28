@@ -1,5 +1,6 @@
 //! Connections to AI services. Keys live in the operating system's credential store and never leave this crate.
 mod claude;
+pub mod fetch;
 pub mod keys;
 mod openai;
 

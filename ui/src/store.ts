@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { blob, call } from "./api";
+import { blob, call, held } from "./api";
 import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, Show, State, Status, Track, Transition, Viewed } from "./types";
 import { loadIndex, mediaDone, MEDIA_TASKS, showNew } from "./modules/media/store";
 import { fps } from "./types";
@@ -7,7 +7,7 @@ import { fps } from "./types";
 export type Tab = "media" | "templates" | "effects" | "filters" | "transitions" | "text" | "elements" | "audio" | "colour" | "layers" | "motion" | "keyframes" | "ai";
 export type Toast = { id: number; text: string; kind: "info" | "error" | "good"; action?: { label: string; run: () => void } };
 export type Overlay = null | { mode: "track"; how: "point" | "object" | "planar" | "face" } | { mode: "mask"; id: string } | { mode: "path" };
-export type DragItem = { kind: "media" | "sound" | "scene" | "effect" | "transition" | "text" | "element" | "look"; id: string; label: string; seconds?: number; /** Everything being dragged, when it is more than one file or part of one. */ items?: Placed[] };
+export type DragItem = { kind: "media" | "sound" | "scene" | "effect" | "transition" | "text" | "element" | "graphic" | "look"; id: string; label: string; seconds?: number; /** Its own words, colour and length in frames. */ graphic?: { lines?: string[]; color?: string; duration?: number }; /** Everything being dragged, when it is more than one file or part of one. */ items?: Placed[] };
 export type Cut = { clip: string; edge: "in" | "out" };
 export type Placed = { media: string; range?: [number, number] | null; subclip?: string };
 type App = {
@@ -74,7 +74,24 @@ function share(a: any, b: any): any {
   for (const x of k) { b[x] = share(a[x], b[x]); if (b[x] !== a[x]) same = false; }
   return same ? a : b;
 }
-export function accept(v: State) {
+/** Puts back the parts the engine left out because they are the same as before. False when the answer belongs to another copy. */
+function whole(v: State): boolean {
+  if (!v.open || v.base == null) return true;
+  const old = app().st;
+  if (!old?.open || old.stamp !== v.base || old.project.id !== v.project.id) return false;
+  const clips = new Map<string, Clip>(), media = new Map(old.project.media.map((m) => [m.id, m]));
+  for (const s of old.project.sequences) for (const t of s.tracks) for (const c of t.clips) clips.set(c.id, c);
+  let ok = true;
+  const back = <T,>(m: Map<string, T>, x: any): T => { if (typeof x !== "string") return x; const y = m.get(x); if (!y) ok = false; return y as T; };
+  for (const s of v.project.sequences) for (const t of s.tracks) t.clips = t.clips.map((c) => back(clips, c));
+  v.project.media = v.project.media.map((m) => back(media, m));
+  return ok;
+}
+export function accept(v: State): State {
+  // Two answers can cross. The older one is dropped and the present state is asked for again.
+  if (v.open && v.stamp && app().st?.stamp && v.stamp < app().st!.stamp! && app().st!.project?.id === v.project.id) return v;
+  if (!whole(v)) { held.stamp = 0; call<State>("state").then(accept).catch(() => {}); return v; }
+  held.stamp = v.open ? v.stamp ?? 0 : 0;
   const old = app().st; if (old?.open && v.open && old !== v && old.project.id === v.project.id) v.project = share(old.project, v.project);
   const ids = new Set(v.open ? v.project.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips.map((c) => c.id))) : []);
   const same = app().st?.open && v.open && app().st!.project.id === v.project.id;
@@ -161,6 +178,7 @@ async function finished(t: Status["tasks"][number]) {
   if (t.kind === "record") { if (r.clip) put({ sel: [r.clip] }); return r.warn ? toast(r.warn, "error") : toast(r.clip ? "Recording added to the timeline" : "Recording added to Media", "good", { label: "Show file", run: () => import("./api").then((a) => a.reveal(r.path)) }); }
   if (t.kind === "archive") toast("Project archive saved", "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(r.path)) });
   if (t.kind === "voice" || t.kind === "picture") { toast(t.kind === "voice" ? "Voice-over added" : "Picture added", "good"); if (r.clip) put({ sel: [r.clip] }); }
+  if (t.kind === "speech_model") refreshLibrary();
   if (r.message) toast(r.message, "good");
 }
 function aiDone(t: Status["tasks"][number]) {
@@ -209,6 +227,7 @@ export async function place(i: DragItem, frame = now(), track?: string, clip?: s
   else if (i.kind === "sound" || i.kind === "scene") { const r = await act("add_" + i.kind, { id: i.id, start: frame, track }); if (r?.created) put({ sel: r.created.slice(-1) }); }
   else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id)!; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: f * 4, text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
   else if (i.kind === "element") { const e = l.elements.find((e) => e.id === i.id)!; const r = await edit([{ operation: "add_shape", start: frame, duration: f * 4, track_id: track, shape: { kind: e.id, width: e.width, height: e.height, fill: e.fill, stroke: e.stroke, stroke_width: e.stroke_width, glow: e.id.includes("glow") ? 1 : 0 } }], `Add ${e.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (i.kind === "graphic") { const r = await edit([{ operation: "add_graphic", graphic: i.id, start: frame, ...i.graphic }], `Add ${i.label}`); if (r?.created) put({ sel: r.created, clipTab: r.created.length > 1 ? "text" : "video", right: "props" }); }
   else if (i.kind === "effect" && !clip && (app().fxTo === "layer" || !target.length)) await overAll(i, frame, track);
   else if (i.kind === "transition" && !clip && app().cut) await cutTo(app().cut!, i.id, i.label);
   else if (!target.length) toast(`Select a clip first, or drag ${i.label} onto one`);

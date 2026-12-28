@@ -1,5 +1,6 @@
 //! AI that runs on this computer's own processor, on every platform. Models ship with the app and nothing is sent anywhere.
 //! Pictures use small networks through `rten`; speech uses whisper.cpp as a separate program, so a fault there cannot close the editor.
+pub mod letters;
 pub mod people;
 pub mod speech;
 

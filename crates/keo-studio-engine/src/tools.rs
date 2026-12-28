@@ -53,7 +53,7 @@ pub fn beats(m: &MediaAsset) -> Result<analyze::Beats> {
     Ok(b)
 }
 /// Seconds in the source shown at each clip frame.
-fn seconds(p: &Project, c: &Clip) -> Vec<f64> { (0..c.duration).map(|t| p.settings.fps.secs(time::source_pos(c, t as f64))).collect() }
+pub fn seconds(p: &Project, c: &Clip) -> Vec<f64> { (0..c.duration).map(|t| p.settings.fps.secs(time::source_pos(c, t as f64))).collect() }
 /// Silent stretches of a clip in timeline frames.
 pub fn silence(p: &Project, id: &str, threshold: f64, pause: f64, pad: f64) -> Result<Vec<(i64, i64)>> {
     let c = clip(p, id)?;
@@ -86,6 +86,36 @@ pub fn remove_silence(p: &Project, ids: &[String], threshold: f64, pause: f64, p
     }
     if n == 0 { return invalid("No silent parts longer than the chosen pause were found"); }
     Ok((q, format!("Removed {n} silent {} ({:.1} s)", if n == 1 { "part" } else { "parts" }, p.settings.fps.secs(frames as f64))))
+}
+/// Take pieces of time out of the whole timeline. Everything after them moves up together, so picture, sound and captions stay in step.
+/// Music that runs under a cut plays on and ends earlier. Locked tracks are left alone.
+pub fn cut_ranges(p: &Project, ranges: &[(i64, i64)]) -> Result<(Project, String)> {
+    let end = p.seq().duration();
+    let mut r: Vec<(i64, i64)> = ranges.iter().map(|(a, b)| ((*a).clamp(0, end), (*b).clamp(0, end))).filter(|(a, b)| b > a).collect();
+    r.sort();
+    let mut v: Vec<(i64, i64)> = vec![];
+    for (a, b) in r { match v.last_mut() { Some(l) if a <= l.1 => l.1 = l.1.max(b), _ => v.push((a, b)) } }
+    if v.is_empty() { return invalid("There is nothing to cut"); }
+    let mut q = p.clone();
+    let mut total = 0;
+    for (a, b) in v.iter().rev().copied() {
+        let d = b - a;
+        let bed = |t: &Track, c: &Clip| t.kind == TrackKind::Audio && c.link.is_none() && !c.audio.is_voice && c.start < a && c.end() > b;
+        let hit = |q: &Project, x: i64| -> Vec<String> { q.seq().tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter().filter(move |c| c.start < x && c.end() > x && !bed(t, c)).map(|c| c.id.clone())).collect() };
+        let beds: Vec<(String, i64)> = q.seq().tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter().filter(|c| bed(t, c)).map(|c| (c.id.clone(), c.end() - d))).collect();
+        // Linked clips are split together, so a second split of the same pair finds nothing left to do.
+        for x in [b, a] { for id in hit(&q, x) { if q.seq().clip(&id).is_some_and(|c| c.start < x && c.end() > x) { run(&mut q, vec![EditCommand::SplitClip { clip_id: id, frame: x }])?; } } }
+        let gone: Vec<String> = q.seq().tracks.iter().filter(|t| !t.locked).flat_map(|t| t.clips.iter().filter(|c| c.start >= a && c.end() <= b).map(|c| c.id.clone())).collect();
+        if !gone.is_empty() { run(&mut q, vec![EditCommand::RemoveClips { clip_ids: gone, ripple: false }])?; }
+        for (id, e) in beds { run(&mut q, vec![EditCommand::TrimClip { clip_id: id, start: None, end: Some(e), ripple: false }])?; }
+        let s = q.seq_mut();
+        for t in s.tracks.iter_mut().filter(|t| !t.locked) { for c in t.clips.iter_mut().filter(|c| c.start >= b) { c.start -= d; } }
+        s.markers.retain(|m| m.frame < a || m.frame >= b);
+        for m in s.markers.iter_mut().filter(|m| m.frame >= b) { m.frame -= d; }
+        total += d;
+    }
+    let q = ops::apply(&q, &[])?.0;
+    Ok((q, format!("Cut {} {} ({:.1} s)", v.len(), if v.len() == 1 { "part" } else { "parts" }, p.settings.fps.secs(total as f64))))
 }
 pub fn split_scenes(p: &Project, id: &str, a: &Analysis) -> Result<(Project, String)> {
     let c = clip(p, id)?;

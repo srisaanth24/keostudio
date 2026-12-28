@@ -59,6 +59,24 @@ fn long_timelines_fast_edits_bad_files_and_lost_graphics() {
     assert!(made.len() >= 600, "{}", made.len());
     println!("600 clips in {:.2} s", t.elapsed().as_secs_f64());
 
+    // Jumping back and forth while it plays shows the new place each time.
+    ok("seek", json!({"frame": 3000}));
+    ok("play", json!({"on": true}));
+    for f in [2400, 900, 2700, 60, 40, 1500, 0] {
+        std::thread::sleep(Duration::from_millis(400));
+        ok("seek", json!({"frame": f}));
+        let t = Instant::now();
+        let mut last = 0;
+        loop {
+            let b = blob("frame", json!({"after": last, "wait": 200})).unwrap();
+            let u = |i: usize| i32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap());
+            if u(2) > 0 && u(5) >= f && u(5) < f + 200 { break; }
+            last = u(0) as u32;
+            assert!(t.elapsed().as_secs() < 8, "no picture after jumping to {f}, last was {}", u(5));
+        }
+    }
+    ok("play", json!({"on": false}));
+
     // Edit, undo and redo quickly while it plays.
     ok("seek", json!({"frame": 0}));
     ok("play", json!({"on": true}));

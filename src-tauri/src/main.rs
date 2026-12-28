@@ -30,7 +30,7 @@ fn open_media(path: String) -> Result<(), String> {
     c.arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 /// Pages the interface may open in the browser.
-const SITES: [&str; 4] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/", "https://github.com/srisaanth24/KEO-EDIT-/"];
+const SITES: [&str; 4] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/", "https://github.com/srisaanth24/keostudio/"];
 #[tauri::command]
 fn link(url: String) -> Result<(), String> {
     if !SITES.iter().any(|s| url.starts_with(s)) || url.contains(['"', ' ', '&', '|', '^']) { return Err("That link is not allowed".into()); }

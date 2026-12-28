@@ -14,18 +14,19 @@ import { KeyPanel } from "./KeyPanel";
 import { Layers } from "./Layers";
 import { TextPanel } from "./Text";
 import { cutName } from "../Inspector";
+import { Elements } from "./Graphics";
 import { Templates } from "./Templates";
 import { Wave } from "./Wave";
 
 const fav = (id: string) => (app().settings.favorites ?? []).includes(id);
 const toggleFav = (id: string) => setting("favorites", fav(id) ? app().settings.favorites.filter((x: string) => x !== id) : [...(app().settings.favorites ?? []), id]);
 
-export function Library({ kind, items, title, note, wide, bare, top }: { bare?: boolean; top?: any; kind: DragItem["kind"]; items: { id: string; name: string; category: string; description?: string; plugin?: string | null; off?: string; group?: string }[]; title: string; note?: string; wide?: boolean }) {
+export function Library({ kind, items, title, note, wide, bare, top, pick }: { pick?: (id: string) => void; bare?: boolean; top?: any; kind: DragItem["kind"]; items: { id: string; name: string; category: string; description?: string; plugin?: string | null; off?: string; group?: string }[]; title: string; note?: string; wide?: boolean }) {
   const [q, setQ] = useState(""), [cat, setCat] = useState("all"), favs: string[] = useApp((s) => s.settings.favorites) ?? [], key = (id: string) => `${kind}:${id}`;
   const cats = useMemo(() => [...new Set(items.map((i) => i.category))], [items]);
   const list = items.filter((i) => (cat === "all" || (cat === "fav" ? favs.includes(key(i.id)) : i.category === cat)) && (i.name + i.category + (i.description ?? "")).toLowerCase().includes(q.toLowerCase()));
   return <>{!bare && <header className="ph"><h2>{title}</h2></header>}{top}<Search value={q} onChange={setQ} placeholder={`Search ${title.toLowerCase()}`} />{note && <p className="mute pad">{note}</p>}
-    <div className="shelf"><nav aria-label="Categories">{([["all", "All"], ["fav", "Favourites"], ...cats.map((c) => [c, nice(c).replace(/^Color$/, "Colour")])] as [string, string][]).map(([k, l]) => <button key={k} aria-current={cat === k} className={cx(cat === k && "on")} onClick={() => setCat(k)}>{l}</button>)}</nav><div className="pile" key={cat}><div className={cx("grid", wide && "two")}>{list.map((i) => <div key={i.id} className="tile" title={i.description ?? i.name}><button className="hit" onPointerDown={(e) => dragStart(e, { kind, id: i.id, label: i.name })} onClick={() => place({ kind, id: i.id, label: i.name })} aria-label={`Add ${i.name}`}><Pic strip={kind === "effect" ? (i.group === "filter" ? "wipe" : "fx") : kind === "transition" ? "cut" : kind === "text" ? "text" : undefined} args={{ kind, id: i.id }} /></button><span>{i.name}</span><button className={cx("heart", favs.includes(key(i.id)) && "on")} aria-label={`Favourite ${i.name}`} aria-pressed={favs.includes(key(i.id))} onClick={() => toggleFav(key(i.id))}><Heart size={12} fill={favs.includes(key(i.id)) ? "currentColor" : "none"} /></button></div>)}</div>{!list.length && <Empty title={cat === "fav" ? "No favourites yet" : "Nothing found"}>{cat === "fav" ? "Use the heart on any item to keep it here." : "Try another word or category."}</Empty>}</div></div></>;
+    <div className="shelf"><nav aria-label="Categories">{([["all", "All"], ["fav", "Favourites"], ...cats.map((c) => [c, nice(c).replace(/^Color$/, "Colour")])] as [string, string][]).map(([k, l]) => <button key={k} aria-current={cat === k} className={cx(cat === k && "on")} onClick={() => setCat(k)}>{l}</button>)}</nav><div className="pile" key={cat}><div className={cx("grid", wide && "two")}>{list.map((i) => <div key={i.id} className="tile" title={i.description ?? i.name}><button className="hit" onPointerDown={(e) => dragStart(e, { kind, id: i.id, label: i.name })} onClick={() => (pick ? pick(i.id) : place({ kind, id: i.id, label: i.name }))} aria-label={pick ? i.name : `Add ${i.name}`}><Pic strip={kind === "effect" ? (i.group === "filter" ? "wipe" : "fx") : kind === "transition" ? "cut" : kind === "text" || kind === "graphic" ? "text" : undefined} args={{ kind, id: i.id }} /></button><span>{i.name}</span><button className={cx("heart", favs.includes(key(i.id)) && "on")} aria-label={`Favourite ${i.name}`} aria-pressed={favs.includes(key(i.id))} onClick={() => toggleFav(key(i.id))}><Heart size={12} fill={favs.includes(key(i.id)) ? "currentColor" : "none"} /></button></div>)}</div>{!list.length && <Empty title={cat === "fav" ? "No favourites yet" : "Nothing found"}>{cat === "fav" ? "Use the heart on any item to keep it here." : "Try another word or category."}</Empty>}</div></div></>;
 }
 
 function AudioPanel() {
@@ -80,7 +81,7 @@ export function Panel() {
     case "filters": return <Library key="filters" kind="effect" title="Filters" items={fx(true)} top={<Target />} />;
     case "transitions": return <Library kind="transition" title="Transitions" items={lib.transitions} top={<Where />} />;
     case "text": return <TextPanel />; case "layers": return <Layers />; case "keyframes": return <KeyPanel />;
-    case "elements": return <Library kind="element" title="Elements" items={lib.elements} />;
+    case "elements": return <Elements />;
     case "audio": return <AudioPanel />; case "colour": return <ColourPanel />; case "motion": return <Motion />; case "ai": return <Mcp />;
   }
 }

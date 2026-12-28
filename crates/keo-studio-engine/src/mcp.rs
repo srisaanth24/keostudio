@@ -253,7 +253,7 @@ fn list() -> Vec<Tool> {
         t("edit_timeline", "Change the timeline. All commands are applied together as one undo step, or none if one fails. Returns the ids of new clips and tracks.", false, json!({}), &[]),
         t("undo", "Undo the last change.", false, json!({}), &[]),
         t("redo", "Redo what was undone.", false, json!({}), &[]),
-        t("list_library", "List what edits can use, with ids and parameters.", true, json!({"kind": {"type": "string", "enum": ["effects", "transitions", "animations", "filters", "elements", "text_styles", "sounds", "scenes", "fonts", "looks", "saved_looks", "export_formats"]}}), &["kind"]),
+        t("list_library", "List what edits can use, with ids and parameters.", true, json!({"kind": {"type": "string", "enum": ["effects", "transitions", "animations", "filters", "elements", "graphics", "text_styles", "sounds", "scenes", "fonts", "looks", "saved_looks", "export_formats"]}}), &["kind"]),
         t("import_media", "Add media files to the project by full path. Originals are never changed.", false, json!({"paths": l}), &["paths"]),
         t("analyze_media", "Measure a video or photo on this computer: shots, motion, brightness, sharpness, faces and the moment of most movement.", true, json!({"media_id": s}), &["media_id"]),
         t("get_transcript", "Listen to the timeline on this computer and return every word with its timeline frames.", true, json!({"from": i, "to": i, "language": lang}), &[]),

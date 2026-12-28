@@ -47,6 +47,8 @@ fn every_effect_draws_something_different() {
             continue;
         }
         let o = shot(&mut r, &q, 20);
+        // These draw around a person, and there is none in this picture.
+        if e.category == "Body" { cells.push(o); continue; }
         // Effects that follow a beat rest between beats, so other moments count too.
         let o = if diff(&base, &o) > 0.15 { o } else { [2, 5, 11, 31].iter().map(|f| (shot(&mut r, &q, *f), shot(&mut r, &p, *f))).find(|(a, b)| diff(a, b) > 0.15).unwrap_or_else(|| panic!("{} changes nothing", e.id)).0 };
         assert!(o.chunks(4).any(|c| c[0] as u32 + c[1] as u32 + c[2] as u32 > 60) || e.id == "remove_background", "{} is black", e.id);
@@ -116,7 +118,7 @@ fn looks_text_elements_and_nesting() {
     for g in [json!({"exposure":1.0}), json!({"temperature":60}), json!({"tint":60}), json!({"contrast":50}), json!({"shadows":70}), json!({"highlights":-70}), json!({"lift":[0,0,0.6,0]}), json!({"gain":[0.4,0,0,0]}), json!({"gamma":[0,0,0,0.6]}), json!({"curve_master":[[0,0],[0.3,0.12],[0.7,0.88],[1,1]]}), json!({"hsl":[[0,0,0],[0,0,0],[0,0,0],[0,0,0],[60,40,0],[60,40,0],[0,0,0],[0,0,0]]}), json!({"vibrance":80}), json!({"whites":60}), json!({"blacks":60})] { let (q, _) = go(&p, json!({"operation":"set_grade","clip_id":id,"grade":g})); let o = shot(&mut r, &q, 5); assert!(diff(&o, &base) > 0.4, "{g}"); cells.push(o); }
     sheet("grades", &cells, 7);
     let mut cells = vec![];
-    for a in ["none","fade","slide_up","slide_down","slide_left","slide_right","pop","typewriter","word_by_word","letter_fade","blur_in","tracking","karaoke","wave"] {
+    for a in ["none","fade","slide_up","slide_down","slide_left","slide_right","pop","typewriter","word_by_word","letter_fade","blur_in","tracking","karaoke","wave","bounce","zoom_out","elastic","spin_in","flip_in","stretch","line_rise","word_pop","word_bounce","word_rise","word_drop","word_spin","word_slam","letter_pop","letter_drop","letter_spin","letter_scatter","scramble","word_box","word_big","marker","underline","shake","pulse","float","swing","flicker","glitch"] {
         let (q, _) = go(&p, json!({"operation":"add_text","start":0,"duration":60,"text":{"content":"THE ORIGINS\nepisode one","size":150,"shadow":0.8,"animation_in":a,"animation_frames":20}}));
         for f in [6, 30] { let o = shot(&mut r, &q, f); assert!(f == 6 || diff(&o, &base) > 1.0, "{a}"); cells.push(o); }
     }
@@ -218,4 +220,118 @@ fn animations_follow_small_clips_and_mix() {
     let (p, _) = go(&p, json!({"operation":"set_animation","clip_id":c,"slot":"combo","animation":{"kind":"sway_loop","duration":37}}));
     let (q, _) = go(&p, json!({"operation":"split_clip","clip_id":c,"frame":23}));
     for f in [22, 23, 40, 59] { assert!(diff(&shot(&mut r, &p, f), &shot(&mut r, &q, f)) < 0.2, "the cut shows at {f}"); }
+}
+
+#[test]
+fn words_land_where_they_belong() {
+    let mut r = Renderer::new(64).unwrap();
+    let p = project();
+    let show = |r: &mut Renderer, a: &str, words: &str, f: i64, extra: serde_json::Value| {
+        let mut t = json!({"content":words,"size":130,"animation_in":a,"animation_frames":20,"highlight_color":"#ffd60a"});
+        for (k, v) in extra.as_object().unwrap() { t[k] = v.clone(); }
+        let (q, _) = go(&p, json!({"operation":"add_text","start":0,"duration":90,"text":t}));
+        shot(r, &q, f)
+    };
+    let mut cells = vec![];
+    // Pieces drawn on their own end exactly where the whole line is drawn.
+    for (words, extra) in [("MAKE IT MOVE\nword by word", json!({})), ("வணக்கம் KEO நண்பர்களே", json!({"align":"left"})), ("नमस्ते दुनिया", json!({"color2":"#ff5a5a","align":"right"}))] {
+        let plain = show(&mut r, "none", words, 60, extra.clone());
+        for a in ["word_pop", "letter_pop", "word_rise", "line_rise"] {
+            let near_end = show(&mut r, a, words, 19, extra.clone());
+            assert!(diff(&near_end, &plain) < 2.5, "{a} {words}: {}", diff(&near_end, &plain));
+        }
+        for a in ["word_pop","word_bounce","word_spin","word_slam","letter_drop","letter_scatter","scramble","word_box","word_big","marker","underline","glitch"] { cells.push(show(&mut r, a, words, 8, extra.clone())); }
+    }
+    sheet("words", &cells, 6);
+}
+#[test]
+fn the_camera_sees_layers_in_space() {
+    let prop = |p: &Project, id: &str, k: &str, v: f64| go(p, json!({"operation":"set_property","clip_id":id,"property":k,"value":v})).0;
+    let (p, back) = go(&project(), json!({"operation":"add_clip","media_id":"sunset","start":0,"duration":60}));
+    let (p, _) = go(&p, json!({"operation":"add_track","kind":"video"}));
+    let (p, card) = go(&p, json!({"operation":"add_solid","start":0,"duration":60,"color":"#20e040","track_id": p.seq().tracks.iter().rfind(|t| t.kind == TrackKind::Video).unwrap().id}));
+    let p = prop(&p, &card, "transform.scale", 0.3);
+    let mut r = Renderer::new(64).unwrap();
+    let green = |b: &[u8]| { let mut n = (0u32, W, 0u32); for y in 0..H { for x in 0..W { let c = at(b, x, y); if c[1] > 180 && c[0] < 90 && c[2] < 120 { n = (n.0 + 1, n.1.min(x), n.2.max(x)); } } } n };
+    let flat = shot(&mut r, &p, 30);
+    // A camera that has not moved changes nothing.
+    let (q, cam) = go(&p, json!({"operation":"add_camera","start":0,"duration":60}));
+    assert!(q.seq().clip(&back).unwrap().three_d && q.seq().clip(&card).unwrap().three_d);
+    assert!(diff(&flat, &shot(&mut r, &q, 30)) < 0.6, "a resting camera changes the picture: {}", diff(&flat, &shot(&mut r, &q, 30)));
+    let g0 = green(&flat);
+    // Further away is smaller, nearer is bigger, turned is narrower and taller on the near side.
+    let far = green(&shot(&mut r, &prop(&q, &card, "transform.z", 1500.0), 30));
+    let close = green(&shot(&mut r, &prop(&q, &card, "transform.z", -900.0), 30));
+    assert!(far.0 < g0.0 * 6 / 10 && close.0 > g0.0 * 13 / 10, "{far:?} {g0:?} {close:?}");
+    let side = shot(&mut r, &prop(&p, &card, "transform.rotation_y", 60.0), 30);
+    let gs = green(&side);
+    assert!((gs.2 - gs.1) * 10 < (g0.2 - g0.1) * 7 && gs.0 > 0, "{gs:?}");
+    assert!(green(&shot(&mut r, &prop(&p, &card, "transform.rotation_y", 90.0), 30)).0 < 200);
+    // Spreading keeps the look until the camera moves, and then the near layer slides further.
+    let (s, _) = go(&q, json!({"operation":"spread_layers","clip_ids":[back, card],"distance":800.0}));
+    assert!(diff(&flat, &shot(&mut r, &s, 30)) < 1.2, "{}", diff(&flat, &shot(&mut r, &s, 30)));
+    let truck = |p: &Project| prop(p, &cam, "transform.x", 300.0);
+    let (a, b) = (green(&shot(&mut r, &truck(&q), 30)), green(&shot(&mut r, &truck(&s), 30)));
+    assert!(a.1 + 20 < g0.1 && b.1 + 8 < a.1, "{g0:?} {a:?} {b:?}");
+    // Focus.
+    let soft = prop(&prop(&s, &cam, "camera.blur", 80.0), &cam, "camera.focus", 400.0);
+    let d = diff(&shot(&mut r, &s, 30), &shot(&mut r, &soft, 30)); assert!(d > 0.05, "focus {d}");
+    // The back layer goes on past its edges.
+    let wide = prop(&q, &cam, "transform.x", 700.0); let e = at(&shot(&mut r, &wide, 30), W - 4, 60); assert!(e.iter().any(|v| *v > 25), "empty border {e:?}");
+    // A layer that opts out stays where it is.
+    let (o, _) = go(&truck(&q), json!({"operation":"set_clip","clip_id":card,"options":{"three_d":false}}));
+    let go_ = green(&shot(&mut r, &o, 30)); assert!(go_.1.abs_diff(g0.1) <= 1, "{go_:?}");
+    let mut cells = vec![flat.clone(), side];
+    for m in ["orbit_left","orbit_right","push_in","pull_out","truck_left","truck_right","crane_up","crane_down","roll","fly_in","fly_out","vertigo","handheld","swing","turn","tumble","float"] {
+        for id in [&cam, &card] {
+            if m == "vertigo" && id == &card { continue; }
+            let (x, _) = go(&s, json!({"operation":"animate_3d","clip_id":id,"movement":m,"amount":0.5}));
+            let (u, v, w) = (shot(&mut r, &x, 2), shot(&mut r, &x, 26), shot(&mut r, &x, 57));
+            assert!(diff(&u, &v).max(diff(&v, &w)) > 0.15, "{m} does not move");
+            if id == &cam { cells.extend([u, v, w]); } else { cells.push(v); }
+        }
+    }
+    sheet("space", &cells, 8);
+    // Old projects without these settings still open.
+    let mut j = serde_json::to_value(&p).unwrap();
+    for t in j["sequences"][0]["tracks"].as_array_mut().unwrap() { for c in t["clips"].as_array_mut().unwrap() { let t = c["transform"].as_object_mut().unwrap(); for k in ["z", "rotation_x", "rotation_y"] { t.remove(k); } } }
+    assert_eq!(serde_json::from_value::<Project>(j).unwrap(), p);
+}
+
+#[test]
+fn ready_made_graphics_move_and_stay_in_the_picture() {
+    let (p, _) = go(&project(), json!({"operation":"add_clip","media_id":"city","start":0,"duration":400}));
+    let mut r = Renderer::new(64).unwrap();
+    let base = shot(&mut r, &p, 100);
+    let (mut wide, mut tall) = (vec![], vec![]);
+    for g in graphics::GRAPHICS {
+        let (q, o) = apply(&p, &[serde_json::from_value(json!({"operation":"add_graphic","graphic":g.id,"start":10})).unwrap()]).unwrap();
+        assert!((1..=4).contains(&o.created.len()), "{}: {} clips", g.id, o.created.len());
+        let n = (g.seconds * 30.0) as i64;
+        let v: Vec<Vec<u8>> = [0.06, 0.2, 0.6].iter().map(|t| shot(&mut r, &q, 10 + (n as f64 * t) as i64)).collect();
+        assert!(diff(&v[2], &base) > 0.3, "{} draws nothing", g.id);
+        assert!(diff(&v[0], &v[2]) > 0.05, "{} does not move", g.id);
+        let bare = shot(&mut r, &p, 10 + n + 5); let rest = diff(&shot(&mut r, &q, 10 + n + 5), &bare); assert!(rest < 0.01, "{} does not leave: {rest}, ends {:?}", g.id, q.seq().tracks.iter().flat_map(|t| &t.clips).map(|c| (c.start, c.end())).collect::<Vec<_>>());
+        // Upright video, longer words, another colour and a place of its own.
+        let mut up = p.clone(); up.settings.width = 1080; up.settings.height = 1920;
+        let lines: Vec<String> = g.lines.iter().map(|l| if l.1.ends_with(|c: char| c.is_ascii_digit() || c == '%') { l.1.into() } else { format!("{} and a little more", l.1) }).collect();
+        let (q, _) = go(&up, json!({"operation":"add_graphic","graphic":g.id,"start":0,"duration":90,"lines":lines,"color":"#3b82f6"}));
+        let o = r.render(&q, &q.active_sequence, 60, H, W).unwrap();
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        let mut c = vec![0u8; (W * H * 4) as usize];
+        for y in 0..H as usize { for x in 0..H as usize * H as usize / W as usize { let s = ((y * W as usize / H as usize) * H as usize + x * W as usize / H as usize) * 4; let t = (y * W as usize + x) * 4; c[t..t + 4].copy_from_slice(&o[s..s + 4]); } }
+        wide.extend(v); tall.push(c);
+    }
+    sheet("graphics", &wide, 9); sheet("graphics_tall", &tall, 7);
+    // An empty line leaves its part out, and what cannot work says why.
+    let made = |v: Value| apply(&p, &[serde_json::from_value(v).unwrap()]);
+    assert_eq!(made(json!({"operation":"add_graphic","graphic":"name_tag","start":0,"lines":["Only a name",""]})).unwrap().1.created.len(), 2);
+    assert!(made(json!({"operation":"add_graphic","graphic":"bars","start":0,"lines":["no numbers"]})).is_err());
+    assert!(made(json!({"operation":"add_graphic","graphic":"nothing","start":0})).is_err());
+    assert!(made(json!({"operation":"add_graphic","graphic":"ring","start":0,"lines":["1","2","3"]})).is_err());
+    // Clips can start one after another, also on one track.
+    let (mut q, mut ids) = (project(), vec![]);
+    for i in 0..3 { let (a, id) = go(&q, json!({"operation":"add_text","start":i * 30,"duration":30,"text":{"content":"A"}})); q = a; ids.push(id); }
+    let (q, _) = go(&q, json!({"operation":"stagger_clips","clip_ids":ids,"frames":10}));
+    assert_eq!(ids.iter().map(|i| q.seq().clip(i).unwrap().start).collect::<Vec<_>>(), [0, 10, 20]);
 }

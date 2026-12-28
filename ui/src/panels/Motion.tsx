@@ -5,6 +5,7 @@ import { Speed } from "../Inspector";
 import { Keyframes } from "./Keyframes";
 import { touch } from "../Preview";
 import { Animations } from "./Animations";
+import { Space } from "./Space";
 import { nice, timecode, type Clip } from "../types";
 import { Btn, cx, Empty, Icon, Row, Section, Select, Slider, Tabs, Toggle } from "../ui";
 
@@ -26,7 +27,7 @@ function Tracking({ c }: { c: Clip }) {
 export function Motion() {
   const f = useClip(), lib = useApp((s) => s.lib)!, p = useProject()!, tab = useApp((s) => s.motionTab), setTab = (motionTab: string) => put({ motionTab }), [amt, setAmt] = useState(15), [blur, setBlur] = useState(0);
   const c = f?.track.kind === "video" ? f.clip : null, fx = lib.person_tools && c;
-  return <><header className="ph"><h2>Motion</h2></header><Tabs tabs={[["animations", "Animate"], ["keyframes", "Keyframes"], ["camera", "Camera"], ["tracking", "Tracking"], ["speed", "Speed"]]} value={tab} onChange={setTab} />{!c ? <Empty title="Select a video clip">Then animate it, add keyframes or a camera move, track something in it, or change its speed.</Empty> : <div className="scrolly">
+  return <><header className="ph"><h2>Motion</h2></header><Tabs tabs={[["animations", "Animate"], ["keyframes", "Keys"], ["camera", "Moves"], ["space", "3D"], ["tracking", "Track"], ["speed", "Speed"]]} value={tab} onChange={setTab} />{tab === "space" ? <div className="scrolly"><Space /></div> : !c ? <Empty title="Select a video clip">Then animate it, add keyframes or a camera move, track something in it, or change its speed.</Empty> : <div className="scrolly">
     {tab === "animations" && <Animations key={c.id} c={c} />}
     {tab === "keyframes" && <Keyframes key={c.id} c={c} />}
     {tab === "camera" && <><Section title="Camera moves"><Row label="Strength"><Slider label="Strength" value={amt} min={2} max={50} unit="%" home={15} onChange={setAmt} /></Row><Row label="Motion blur"><Slider label="Motion blur" value={blur} min={0} max={100} unit="%" onChange={setBlur} /></Row><div className="moves">{MOVES.map(([k, l]) => <Btn key={k} onClick={() => edit(app().sel.map((id) => ({ operation: "apply_camera_move", clip_id: id, movement: k, amount: amt / 100, easing: "ease_in_out", motion_blur: blur / 100 })), l)}>{l}</Btn>)}</div><p className="mute">Writes position, scale and rotation keyframes across the clip. Change them any time in Keyframes.</p></Section><Section title="Framing"><Btn onClick={() => task("reframe", { clips: app().sel })}>Reframe around faces</Btn><p className="mute">Moves the crop so faces stay in the frame, useful for vertical video.</p></Section></>}

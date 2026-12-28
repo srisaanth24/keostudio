@@ -451,5 +451,450 @@
 "animation_in": "letter_fade",
 "animation_frames": 30
 }
+},
+{
+"id": "cap_box",
+"name": "Box on the Word",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "the word gets a box",
+"size": 80,
+"highlight_color": "#7c5cff",
+"stroke_width": 7,
+"stroke_color": "#000000",
+"uppercase": true,
+"animation_in": "word_box",
+"font": "Avenir Next",
+"weight": 800,
+"wrap_width": 900
+}
+},
+{
+"id": "cap_box_yellow",
+"name": "Yellow Box",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "follow every word",
+"size": 80,
+"highlight_color": "#ffd60a",
+"stroke_width": 6,
+"stroke_color": "#000000",
+"animation_in": "word_box",
+"font": "Avenir Next",
+"weight": 800,
+"wrap_width": 900
+}
+},
+{
+"id": "cap_big",
+"name": "Big Word",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "this word is louder",
+"size": 80,
+"highlight_color": "#3cff8f",
+"stroke_width": 8,
+"stroke_color": "#000000",
+"uppercase": true,
+"animation_in": "word_big",
+"font": "Avenir Next",
+"weight": 800,
+"wrap_width": 900
+}
+},
+{
+"id": "cap_pop",
+"name": "Pop Words",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "words pop in fast",
+"size": 86,
+"stroke_width": 8,
+"stroke_color": "#000000",
+"uppercase": true,
+"animation_in": "word_pop",
+"animation_frames": 16,
+"font": "Avenir Next",
+"weight": 800,
+"wrap_width": 900
+}
+},
+{
+"id": "cap_marker",
+"name": "Marker Caption",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "marked like in a book",
+"size": 70,
+"highlight_color": "#ffe14d",
+"animation_in": "marker",
+"animation_frames": 12,
+"font": "Avenir Next",
+"weight": 800,
+"wrap_width": 900
+}
+},
+{
+"id": "cap_soft",
+"name": "Soft Rise",
+"category": "Captions",
+"y": 320,
+"text": {
+"content": "calm and easy to read",
+"font": "Avenir Next",
+"weight": 600,
+"size": 60,
+"wrap_width": 1000,
+"shadow": 0.7,
+"animation_in": "word_rise",
+"animation_frames": 14
+}
+},
+{
+"id": "cap_regional",
+"name": "தமிழ் / हिन्दी",
+"category": "Captions",
+"y": 300,
+"text": {
+"content": "வணக்கம் नमस्ते",
+"font": "Avenir Next",
+"weight": 800,
+"size": 78,
+"wrap_width": 950,
+"highlight_color": "#ffd60a",
+"stroke_width": 7,
+"stroke_color": "#000000",
+"animation_in": "word_box"
+}
+},
+{
+"id": "slam_title",
+"name": "Slam",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "NO MORE\nEXCUSES",
+"font": "Impact",
+"size": 190,
+"weight": 700,
+"line_height": 0.95,
+"shadow": 0.6,
+"animation_in": "word_slam",
+"animation_out": "zoom_out",
+"animation_frames": 16
+}
+},
+{
+"id": "letter_rain",
+"name": "Falling Letters",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "LETTERS FALL",
+"font": "Futura",
+"size": 140,
+"weight": 700,
+"animation_in": "letter_drop",
+"animation_out": "fade",
+"animation_frames": 26
+}
+},
+{
+"id": "scatter",
+"name": "Scatter",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "IT ALL\nCOMES TOGETHER",
+"font": "Avenir Next",
+"size": 120,
+"weight": 800,
+"animation_in": "letter_scatter",
+"animation_out": "letter_scatter",
+"animation_frames": 24
+}
+},
+{
+"id": "scramble_title",
+"name": "Code Breaker",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "ACCESS GRANTED",
+"font": "Menlo",
+"size": 104,
+"weight": 700,
+"color": "#6dffb0",
+"glow": 0.6,
+"animation_in": "scramble",
+"animation_frames": 30
+}
+},
+{
+"id": "bounce_words",
+"name": "Bouncing Words",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "jump into it",
+"font": "Futura",
+"size": 140,
+"weight": 700,
+"color": "#ffd60a",
+"stroke_width": 6,
+"stroke_color": "#1a1a1a",
+"animation_in": "word_bounce",
+"animation_frames": 24
+}
+},
+{
+"id": "spin_words",
+"name": "Spinning Words",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "ROUND WE GO",
+"font": "Avenir Next",
+"size": 130,
+"weight": 800,
+"animation_in": "word_spin",
+"animation_frames": 22
+}
+},
+{
+"id": "elastic_title",
+"name": "Rubber",
+"category": "Kinetic",
+"y": 0,
+"text": {
+"content": "BOING",
+"font": "Futura",
+"size": 220,
+"weight": 700,
+"color": "#ff5fa2",
+"animation_in": "elastic",
+"animation_frames": 28
+}
+},
+{
+"id": "glitch_title",
+"name": "Glitch Title",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "GLITCH",
+"font": "Avenir Next",
+"size": 200,
+"weight": 800,
+"tracking": 6,
+"animation_in": "glitch",
+"animation_frames": 14
+}
+},
+{
+"id": "quake_title",
+"name": "Trembling",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "DO NOT ENTER",
+"font": "Impact",
+"size": 160,
+"weight": 700,
+"color": "#ff3131",
+"shadow": 0.8,
+"animation_in": "shake"
+}
+},
+{
+"id": "rising_lines",
+"name": "Rising Lines",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "A story\nabout people\nand places",
+"font": "Didot",
+"size": 100,
+"weight": 400,
+"animation_in": "line_rise",
+"animation_out": "fade",
+"animation_frames": 26
+}
+},
+{
+"id": "underline_title",
+"name": "Underlined",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "The Main Point",
+"font": "Georgia",
+"size": 120,
+"weight": 700,
+"highlight_color": "#ff4d4d",
+"animation_in": "underline",
+"animation_out": "fade",
+"animation_frames": 20
+}
+},
+{
+"id": "marker_title",
+"name": "Marker",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "Read this twice",
+"font": "Avenir Next",
+"size": 110,
+"weight": 800,
+"highlight_color": "#ffe14d",
+"animation_in": "marker",
+"animation_out": "fade",
+"animation_frames": 20
+}
+},
+{
+"id": "wide_title",
+"name": "Wide Open",
+"category": "Titles",
+"y": 0,
+"text": {
+"content": "HORIZON",
+"font": "Avenir Next",
+"size": 150,
+"weight": 300,
+"tracking": 24,
+"animation_in": "stretch",
+"animation_out": "stretch",
+"animation_frames": 24
+}
+},
+{
+"id": "neon_flicker",
+"name": "Broken Neon",
+"category": "Neon",
+"y": 0,
+"text": {
+"content": "OPEN LATE",
+"font": "Snell Roundhand",
+"size": 170,
+"weight": 700,
+"color": "#ff6ad5",
+"glow": 1.5,
+"animation_in": "flicker",
+"animation_frames": 20
+}
+},
+{
+"id": "neon_float",
+"name": "Floating Neon",
+"category": "Neon",
+"y": 0,
+"text": {
+"content": "dream on",
+"font": "Futura",
+"size": 150,
+"weight": 400,
+"color": "#7df9ff",
+"glow": 1.4,
+"animation_in": "float"
+}
+},
+{
+"id": "sale_pulse",
+"name": "Sale",
+"category": "Social",
+"y": 0,
+"text": {
+"content": "50% OFF",
+"font": "Avenir Next",
+"size": 150,
+"weight": 800,
+"color": "#ffffff",
+"background": "#e33b3b",
+"background_opacity": 1,
+"background_padding": 40,
+"background_radius": 24,
+"animation_in": "pulse"
+}
+},
+{
+"id": "follow_swing",
+"name": "Follow Me",
+"category": "Social",
+"y": 300,
+"text": {
+"content": "FOLLOW FOR MORE",
+"font": "Avenir Next",
+"size": 66,
+"weight": 800,
+"color": "#101010",
+"background": "#ffd60a",
+"background_opacity": 1,
+"background_padding": 28,
+"background_radius": 40,
+"animation_in": "swing"
+}
+},
+{
+"id": "flip_card",
+"name": "Flip Card",
+"category": "Social",
+"y": 0,
+"text": {
+"content": "PART 2",
+"font": "Futura",
+"size": 150,
+"weight": 700,
+"background": "#5b2bff",
+"background_opacity": 1,
+"background_padding": 46,
+"background_radius": 22,
+"animation_in": "flip_in",
+"animation_out": "flip_in",
+"animation_frames": 18
+}
+},
+{
+"id": "lower_flip",
+"name": "Flip Tag",
+"category": "Lower Thirds",
+"y": 380,
+"text": {
+"content": "Guest Name",
+"font": "Avenir Next",
+"size": 54,
+"weight": 700,
+"background": "#ffffff",
+"background_opacity": 1,
+"background_padding": 24,
+"background_radius": 6,
+"color": "#111111",
+"animation_in": "flip_in",
+"animation_out": "fade",
+"animation_frames": 16
+}
+},
+{
+"id": "lower_rise",
+"name": "Rising Name",
+"category": "Lower Thirds",
+"y": 360,
+"text": {
+"content": "First Last\nwhat they do",
+"font": "Avenir Next",
+"size": 58,
+"weight": 700,
+"align": "left",
+"shadow": 0.8,
+"animation_in": "line_rise",
+"animation_out": "line_rise",
+"animation_frames": 20
+}
 }
 ]

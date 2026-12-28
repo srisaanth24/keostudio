@@ -48,16 +48,16 @@ impl EditCommand {
     pub fn touches(&self) -> Vec<Id> {
         use EditCommand::*;
         match self {
-            RemoveClips { clip_ids, .. } | MoveClips { clip_ids, .. } | DuplicateClips { clip_ids, .. } | NestClips { clip_ids, .. } | GroupClips { clip_ids } | UngroupClips { clip_ids } | LinkClips { clip_ids } | UnlinkClips { clip_ids } => clip_ids.clone(),
+            RemoveClips { clip_ids, .. } | StaggerClips { clip_ids, .. } | SpreadLayers { clip_ids, .. } | MoveClips { clip_ids, .. } | DuplicateClips { clip_ids, .. } | NestClips { clip_ids, .. } | GroupClips { clip_ids } | UngroupClips { clip_ids } | LinkClips { clip_ids } | UnlinkClips { clip_ids } => clip_ids.clone(),
             MoveClip { clip_id, .. } | TrimClip { clip_id, .. } | SlipClip { clip_id, .. } | SplitClip { clip_id, .. } | SetTransition { clip_id, .. } | SetAnimation { clip_id, .. } | AddEffect { clip_id, .. } | UpdateEffect { clip_id, .. } | RemoveEffect { clip_id, .. }
-            | SetProperty { clip_id, .. } | SetKeyframes { clip_id, .. } | AddKeyframe { clip_id, .. } | RemoveKeyframe { clip_id, .. } | MoveKeyframes { clip_id, .. } | RemoveKeyframes { clip_id, .. } | ApplyCameraMove { clip_id, .. } | SetGrade { clip_id, .. } | ResetGrade { clip_id } | SetText { clip_id, .. } | SetShape { clip_id, .. }
-            | SetSpeed { clip_id, .. } | ApplySpeedRamp { clip_id, .. } | SetAudio { clip_id, .. } | DetachAudio { clip_id } | AddMask { clip_id, .. } | UpdateMask { clip_id, .. } | RemoveMask { clip_id, .. } | SetClip { clip_id, .. } | ReplaceMedia { clip_id, .. } | SetTracking { clip_id, .. } => vec![clip_id.clone()],
+            | SetProperty { clip_id, .. } | SetKeyframes { clip_id, .. } | AddKeyframe { clip_id, .. } | RemoveKeyframe { clip_id, .. } | MoveKeyframes { clip_id, .. } | RemoveKeyframes { clip_id, .. } | ApplyCameraMove { clip_id, .. } | Animate3d { clip_id, .. } | SetGrade { clip_id, .. } | ResetGrade { clip_id } | SetText { clip_id, .. } | SetShape { clip_id, .. }
+            | SetSpeed { clip_id, .. } | ApplySpeedRamp { clip_id, .. } | SetAudio { clip_id, .. } | DetachAudio { clip_id } | SeparateAudio { clip_id } | AddMask { clip_id, .. } | UpdateMask { clip_id, .. } | RemoveMask { clip_id, .. } | SetClip { clip_id, .. } | ReplaceMedia { clip_id, .. } | SetTracking { clip_id, .. } => vec![clip_id.clone()],
             _ => vec![],
         }
     }
     fn is_global(&self) -> bool {
         use EditCommand::*;
-        matches!(self, SetTrack { .. } | RemoveTrack { .. } | MoveTrack { .. } | CloseGaps { .. } | SetProject { .. } | RemoveMedia { .. } | OpenSequence { .. } | RemoveMarker { .. } | UpdateMarker { .. } | NestClips { .. })
+        matches!(self, SetTrack { .. } | RemoveTrack { .. } | MoveTrack { .. } | CloseGaps { .. } | SetProject { .. } | RemoveMedia { .. } | OpenSequence { .. } | RemoveMarker { .. } | UpdateMarker { .. } | NestClips { .. } | AddCamera { .. })
     }
 }
 
@@ -198,8 +198,130 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             add_generated(p, &mut out, ClipSource::Text { text: Box::new(text) }, name, start, duration, track_id, x, y)?;
         }
         AddShape { start, duration, track_id, shape, x, y } => { let n = shape.kind.replace('_', " "); add_generated(p, &mut out, ClipSource::Shape { shape }, n, start, duration, track_id, x, y)?; }
+        AddGraphic { graphic, start, duration, lines, color, x, y } => {
+            let made = crate::graphics::build(&p.settings, &graphic, start, duration, &lines, color.as_deref(), finite(x, "x")?, finite(y, "y")?)?;
+            let name = crate::graphics::GRAPHICS.iter().find(|g| g.id == graphic).map(|g| g.name).unwrap_or("Graphic");
+            // Many layers become one clip that can be opened; a few stay side by side as a group.
+            if made.len() > 4 {
+                let (a, b) = (start, made.iter().map(|c| c.end()).max().unwrap_or(start + 1));
+                let mut inner = Sequence { id: new_id("seq"), name: name.into(), tracks: vec![], markers: vec![] };
+                for (i, mut c) in made.into_iter().enumerate() { c.start -= a; let mut t = Track::new(TrackKind::Video, format!("V{}", i + 1)); t.clips.push(c); inner.tracks.push(t); }
+                let c = Clip::new(name, ClipSource::Sequence { sequence_id: inner.id.clone() }, a, b - a);
+                p.sequences.push(inner);
+                let ti = pick_track(p, None, TrackKind::Video, a, b, true)?;
+                out.created.push(c.id.clone());
+                insert_sorted(&mut p.seq_mut().tracks[ti], c);
+            } else {
+                let group = (made.len() > 1).then(|| new_id("group"));
+                for mut c in made {
+                    c.group = group.clone();
+                    let ti = pick_track(p, None, TrackKind::Video, c.start, c.end(), true)?;
+                    out.created.push(c.id.clone());
+                    insert_sorted(&mut p.seq_mut().tracks[ti], c);
+                }
+            }
+        }
+        StaggerClips { clip_ids, frames } => {
+            if clip_ids.len() < 2 { return invalid("Select two or more clips first"); }
+            if !(1..=100_000).contains(&frames) { return invalid("frames must be 1 or more"); }
+            let first = clip_ids.iter().map(|i| locate(p, i).map(|(t, c)| p.seq().tracks[t].clips[c].start)).collect::<Result<Vec<_>>>()?.into_iter().min().unwrap_or(0);
+            // Taken out first, so that they do not stand in each other's way.
+            let mut held = vec![];
+            for (n, id) in clip_ids.iter().enumerate() { let (t, i) = locate(p, id)?; let mut c = p.seq_mut().tracks[t].clips.remove(i); c.start = first + n as i64 * frames; held.push((t, c)); }
+            for (t, c) in held {
+                let tr = &p.seq().tracks[t];
+                let clash = tr.clips.iter().any(|x| x.start < c.end() && x.end() > c.start);
+                let kind = tr.kind;
+                let t = if clash { pick_track(p, None, kind, c.start, c.end(), kind == TrackKind::Video)? } else { t };
+                insert_sorted(&mut p.seq_mut().tracks[t], c);
+            }
+        }
         AddSolid { start, duration, track_id, color } => add_generated(p, &mut out, ClipSource::Solid { color }, "Solid".into(), start, duration, track_id, 0.0, 0.0)?,
         AddAdjustment { start, duration, track_id } => add_generated(p, &mut out, ClipSource::Adjustment, "Adjustment Layer".into(), start, duration, track_id, 0.0, 0.0)?,
+        AddCamera { start, duration } => {
+            if start < 0 || duration < 1 { return invalid("start must be 0 or later and duration at least 1 frame"); }
+            let s = p.seq_mut();
+            let hits = |c: &Clip| c.start < start + duration && c.end() > start;
+            if s.tracks.iter().flat_map(|t| &t.clips).any(|c| c.camera.is_some() && hits(c)) { return invalid("There is already a 3D camera at this time"); }
+            for t in s.tracks.iter_mut().filter(|t| t.kind == TrackKind::Video && !t.locked && !t.name.to_lowercase().contains("caption")) { for c in t.clips.iter_mut().filter(|c| hits(c) && !matches!(c.source, ClipSource::Adjustment)) { c.three_d = true; } }
+            // What lies at the very back fills the frame, so its edges must never show.
+            if let Some(t) = s.tracks.iter_mut().find(|t| t.kind == TrackKind::Video && !t.locked && t.clips.iter().any(&hits)) { for c in t.clips.iter_mut().filter(|c| c.three_d && hits(c) && c.media_id().is_some() && c.fit == Fit::Cover) { c.mirror_edges = true; } }
+            let i = add_track(s, TrackKind::Video, Some("3D camera".into()), None);
+            let mut c = Clip::new("3D camera", ClipSource::Adjustment, start, duration);
+            c.camera = Some(Camera::default());
+            out.created.push(c.id.clone());
+            place(&mut s.tracks[i], c, PlaceMode::Overwrite);
+        }
+        SpreadLayers { clip_ids, distance } => {
+            let gap = finite(distance, "distance")?.clamp(0.0, 2000.0);
+            let far = camera_distance(p.settings.width as f64, p.settings.height as f64);
+            let s = p.seq_mut();
+            let rows: Vec<usize> = s.tracks.iter().enumerate().filter(|(_, t)| t.kind == TrackKind::Video && t.clips.iter().any(|c| clip_ids.contains(&c.id) && c.camera.is_none() && !matches!(c.source, ClipSource::Adjustment))).map(|x| x.0).collect();
+            if rows.is_empty() { return invalid("Choose layers with a picture"); }
+            let middle = (rows.len() - 1) as f64 / 2.0;
+            // Many tracks share the depth, or the footage would end up far away behind them.
+            let gap = gap.min((1200f64.max(gap)) / (rows.len() as f64 - 1.0).max(1.0));
+            for (n, i) in rows.iter().enumerate() {
+                let z = ((middle - n as f64) * gap).max(-0.6 * far);
+                for c in s.tracks[*i].clips.iter_mut().filter(|c| clip_ids.contains(&c.id) && !matches!(c.source, ClipSource::Adjustment)) {
+                    // Moving away makes a layer look smaller, so it grows by the same amount.
+                    let k = (far + z) / (far + c.transform.z.at(0.0)).max(1.0);
+                    for q in [&mut c.transform.scale, &mut c.transform.x, &mut c.transform.y] { q.value *= k; for f in &mut q.keyframes { f.value *= k; } }
+                    c.transform.z = z.into(); c.three_d = true;
+                }
+            }
+        }
+        Animate3d { clip_id, movement, amount, easing } => {
+            let a = finite(amount, "amount")?.clamp(0.0, 1.0);
+            let far = camera_distance(p.settings.width as f64, p.settings.height as f64);
+            let (w, h) = (p.settings.width as f64, p.settings.height as f64);
+            let rate = p.settings.fps.fps();
+            let c = clip_mut(p, &clip_id)?;
+            let cam = c.camera.is_some();
+            if !cam && matches!(c.source, ClipSource::Adjustment) { return invalid("Only pictures, titles, elements and the 3D camera can move in 3D"); }
+            if !cam && c.media_id().is_some() && c.duration < 1 { return invalid("The clip is too short"); }
+            let end = (c.duration - 1).max(1);
+            let key = |x: f64, y: f64| { let mut q = Param::from(x); q.set_keys(vec![Keyframe { frame: 0, value: x, easing }, Keyframe { frame: end, value: y, easing: Easing::Linear }]); q };
+            let many = |f: &dyn Fn(f64) -> f64, step: f64| { let n = ((c.duration as f64 / (rate * step)).ceil() as i64).clamp(2, 400); let mut q = Param::from(f(0.0)); q.set_keys((0..=n).map(|i| { let t = i as f64 / n as f64; Keyframe { frame: (end as f64 * t).round() as i64, value: f(t), easing: Easing::EaseInOut } }).collect()); q };
+            let secs = c.duration as f64 / rate;
+            // Moving in is further along for a camera and nearer for a layer.
+            let near = if cam { 1.0 } else { -1.0 };
+            let side = if cam { 1.0 } else { -1.0 };
+            let old = c.transform.clone();
+            let base = (old.x.at(0.0), old.y.at(0.0), old.z.at(0.0));
+            let mut t = Transform { x: Param::from(base.0), y: Param::from(base.1), z: Param::from(base.2), rotation_x: 0.0.into(), rotation_y: 0.0.into(), rotation: old.rotation.at(0.0).into(), ..old };
+            let (turn, tilt) = (a * 60.0, a * 40.0);
+            use Move3d::*;
+            match movement {
+                OrbitLeft => t.rotation_y = key(-turn * 0.5, turn * 0.5),
+                OrbitRight => t.rotation_y = key(turn * 0.5, -turn * 0.5),
+                PushIn => t.z = key(base.2, base.2 + near * far * a * 0.6),
+                PullOut => t.z = key(base.2 + near * far * a * 0.6, base.2),
+                TruckLeft => t.x = key(base.0 + side * w * a * 0.4, base.0 - side * w * a * 0.4),
+                TruckRight => t.x = key(base.0 - side * w * a * 0.4, base.0 + side * w * a * 0.4),
+                CraneUp => { t.rotation_x = key(-tilt * 0.6, tilt * 0.4); t.y = key(base.1 + side * h * a * 0.2, base.1 - side * h * a * 0.1); }
+                CraneDown => { t.rotation_x = key(tilt * 0.6, -tilt * 0.4); t.y = key(base.1 - side * h * a * 0.2, base.1 + side * h * a * 0.1); }
+                Roll => t.rotation = key(-a * 30.0, a * 30.0),
+                FlyIn => { t.z = key(base.2 - near * far * (0.6 + a), base.2); t.rotation_x = key(-tilt, 0.0); t.rotation_y = key(turn * 0.6, 0.0); }
+                FlyOut => { t.z = key(base.2, base.2 - near * far * (0.6 + a)); t.rotation_x = key(0.0, tilt); t.rotation_y = key(0.0, -turn * 0.6); }
+                Vertigo => {
+                    let Some(k) = &mut c.camera else { return invalid("Vertigo needs a 3D camera") };
+                    // The lens widens as the camera moves in, so the middle keeps its size and the depth around it stretches.
+                    let q = 1.0 - a * 0.6; k.lens = key(50.0, 50.0 * q); t.z = key(0.0, far * (1.0 - q));
+                }
+                Handheld => {
+                    let wave = |p: f64, r: f64| move |x: f64| { let s = x * secs; ((s * 1.9 * r + p).sin() + (s * 3.1 * r + p * 2.3).sin() * 0.6 + (s * 5.3 * r + p * 0.7).sin() * 0.3) / 1.9 };
+                    let (f, g, u, v, z) = (wave(0.4, 1.0), wave(2.1, 1.15), wave(3.3, 0.8), wave(5.2, 0.9), wave(1.2, 0.6));
+                    t.rotation_y = many(&|x| f(x) * a * 6.0, 0.2); t.rotation_x = many(&|x| g(x) * a * 5.0, 0.2); t.rotation = many(&|x| u(x) * a * 2.5, 0.25);
+                    t.x = many(&|x| base.0 + v(x) * w * a * 0.02, 0.2); t.y = many(&|x| base.1 + z(x) * h * a * 0.02, 0.2);
+                }
+                Swing => t.rotation_y = many(&|x| (x * secs * 5.0).cos() * a * 70.0 * (-x * secs * 0.9).exp(), 0.12),
+                Turn => t.rotation_y = key(0.0, 360.0 * (a * 2.5).round().max(1.0)),
+                Tumble => { let n = 360.0 * (a * 2.5).round().max(1.0); t.rotation_x = key(0.0, n); t.rotation = key(0.0, n * 0.5); }
+                Float => { t.rotation_y = many(&|x| (x * secs * 1.1).sin() * a * 28.0, 0.25); t.rotation_x = many(&|x| (x * secs * 0.8 + 1.0).sin() * a * 18.0, 0.25); t.y = many(&|x| base.1 + (x * secs * 1.4).sin() * h * a * 0.03, 0.25); }
+            }
+            c.transform = t;
+        }
         RemoveClips { clip_ids, ripple: r } => {
             for id in &clip_ids {
                 let (t, c) = locate(p, id)?;
@@ -443,7 +565,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
                 d
             })?;
         }
-        SetAudio { clip_id, audio } => { let c = clip_mut(p, &clip_id)?; audio.apply(&mut c.audio); let a = &mut c.audio; a.noise_reduction = a.noise_reduction.clamp(0.0, 1.0); for v in [&mut a.eq_low, &mut a.eq_mid, &mut a.eq_high] { *v = v.clamp(-24.0, 24.0); } tidy(c); }
+        SetAudio { clip_id, audio } => { let c = clip_mut(p, &clip_id)?; let back = audio.background_only == Some(true); audio.apply(&mut c.audio); let a = &mut c.audio; if a.voice_isolation && a.background_only { a.voice_isolation = !back; a.background_only = back; } a.noise_reduction = a.noise_reduction.clamp(0.0, 1.0); for v in [&mut a.eq_low, &mut a.eq_mid, &mut a.eq_high] { *v = v.clamp(-24.0, 24.0); } tidy(c); }
         DetachAudio { clip_id } => {
             let (t, i) = locate(p, &clip_id)?;
             let c = p.seq().tracks[t].clips[i].clone();
@@ -460,6 +582,26 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             a.link = Some(l.clone());
             p.seq_mut().tracks[t].clips[i].link = Some(l);
             place(&mut p.seq_mut().tracks[ti], a, PlaceMode::Overwrite);
+        }
+        SeparateAudio { clip_id } => {
+            let (t, i) = locate(p, &clip_id)?;
+            let c = p.seq().tracks[t].clips[i].clone();
+            if !c.media_id().and_then(|m| p.media(m)).is_some_and(|m| m.has_audio || m.kind == MediaKind::Audio) { return invalid("This clip has no sound to separate"); }
+            if c.audio.muted { return invalid("The sound of this clip is muted or already separated"); }
+            let sound = p.seq().tracks[t].kind == TrackKind::Audio;
+            let l = c.link.clone().unwrap_or_else(|| new_id("link"));
+            // A sound clip becomes the voice itself; a video keeps its picture and hands its sound over.
+            for voice in [true, false] {
+                let mut a = Clip::new(format!("{} {}", c.name, if voice { "voice" } else { "background" }), c.source.clone(), c.start, c.duration);
+                (a.source_in, a.speed, a.reverse, a.audio) = (c.source_in, c.speed.clone(), c.reverse, c.audio.clone());
+                (a.audio.voice_isolation, a.audio.background_only, a.audio.is_voice) = (voice, !voice, voice);
+                a.link = Some(l.clone());
+                if voice && sound { let b = &mut p.seq_mut().tracks[t].clips[i]; (b.name, b.audio, b.link) = (a.name, a.audio, a.link); out.created.push(b.id.clone()); continue; }
+                let ti = pick_track(p, None, TrackKind::Audio, c.start, c.end(), false)?;
+                out.created.push(a.id.clone());
+                place(&mut p.seq_mut().tracks[ti], a, PlaceMode::Overwrite);
+            }
+            if !sound { let (t, i) = locate(p, &clip_id)?; let b = &mut p.seq_mut().tracks[t].clips[i]; b.audio.muted = true; b.link = Some(l); }
         }
         AddMask { clip_id, shape, x, y, width, height, feather, inverted, mode, points } => {
             if shape == MaskShape::Polygon && !(3..=32).contains(&points.len()) { return invalid("A polygon mask needs 3 to 32 points"); }
@@ -490,6 +632,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let c = clip_mut(p, &clip_id)?;
             if let Some(v) = o.name { c.name = v; } if let Some(v) = o.enabled { c.enabled = v; } if let Some(v) = o.blend { c.blend = v; } if let Some(v) = o.fit { c.fit = v; }
             if let Some(v) = o.reverse { c.reverse = v; } if let Some(v) = o.preserve_pitch { c.preserve_pitch = v; } if let Some(v) = o.frame_blend { c.frame_blend = v; } if let Some(v) = o.motion_blur { c.motion_blur = v.clamp(0.0, 1.0); }
+            if let Some(v) = o.three_d { c.three_d = v; } if let Some(v) = o.mirror_edges { c.mirror_edges = v; }
             if let Some(v) = o.crop {
                 if v.iter().any(|x| !x.is_finite() || *x < 0.0) || v[0] + v[2] > 0.95 || v[1] + v[3] > 0.95 { return invalid("A crop has to leave part of the picture"); }
                 if v != [0.0; 4] && !matches!(c.source, ClipSource::Media { .. }) { return invalid("Only photos and videos can be cropped"); }

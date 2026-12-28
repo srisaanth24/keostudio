@@ -4,7 +4,8 @@ import { HelpModal } from "./Help";
 import { RecordDialog } from "./Record";
 import { Export } from "./Export";
 import { useEffect, useState } from "react";
-import { call, inApp, mac, openLink, pickSave, reveal, keyText } from "./api";
+import { Shortcuts } from "./KeysModal";
+import { call, inApp, openLink, pickSave, reveal } from "./api";
 import { act, app, edit, fail, findClip, length, poll, project, put, refreshSettings, setting, task, toast, useApp, useProject } from "./hooks";
 import { RATES } from "./panels/Templates";
 import { SettingsPages } from "./panels/Settings";
@@ -43,7 +44,6 @@ function Consent({ m }: { m: any }) {
   return <Modal title={`What is sent to ${p.name}`} foot={<><Btn onClick={shut}>Cancel</Btn><Btn kind="main" onClick={yes}>{m.then ? "Allow and continue" : "Save"}</Btn></>}><p>{p.data}</p><ul className="plain"><li>Your video files are never uploaded.</li><li>Requests go straight from this computer to {p.name} with your key, and are billed to you.</li><li>AI changes arrive as a draft. Your project changes only when you accept.</li></ul><Row label="Also send small preview frames"><Toggle label="Also send small preview frames" on={fr} onChange={setFr} /></Row><p className="mute">Frames let the AI see your footage. They may show people or private places. Leave this off to send only text and measurements.</p></Modal>;
 }
 function TrackMix({ m }: { m: any }) { const p = useProject()!, t = p.sequences.flatMap((s) => s.tracks).find((t) => t.id === m.id); if (!t) return null; const set = (o: object, l: string) => edit([{ operation: "set_track", track_id: t.id, options: o }], l); return <Modal title={`${t.name} sound`} foot={<Btn kind="main" onClick={shut}>Done</Btn>}><Row label="Volume"><Slider label="Volume" value={t.volume_db} min={-60} max={12} digits={1} unit=" dB" fill="green" onChange={(v, d) => d && set({ volume_db: v }, "Track volume")} /></Row><Row label="Duck under speech"><Slider label="Duck under speech" value={t.ducking_db} min={0} max={30} unit=" dB" onChange={(v, d) => d && set({ ducking_db: v }, "Ducking")} /></Row></Modal>; }
-const K = mac ? "⌘" : "Ctrl "; const KEYS: [string, [string, string][]][] = [["Playback", [["Space", "Play or pause"], ["← →", "One frame"], ["⇧ ← →", "One second"], ["↑ ↓", "Previous or next cut"], ["Home End", "Start or end"], ["F", "Full preview"]]], ["Editing", [["S", "Split at playhead"], ["Q / W", "Trim the start or end to the playhead"], ["B / V", "Blade or select tool"], [K + "G", "Group"], ["⇧" + K + "G", "Ungroup"], ["⌫", "Delete"], ["⇧⌫", "Delete and close gap"], [", .", "Nudge one frame"], ["M", "Add a marker and name it"], ["I / O", "Range start or end"], ["N", "Snapping"], ["R", "Record your voice"], ["⌥ drag", "Copy a clip"], [K + "D", "Duplicate after it"], ["⇧" + K + "D", "Duplicate above it, as an overlay"]]], ["Media player", [["J K L", "Backwards, stop, forwards"], ["I / O", "In and Out"], [",", "Insert at the playhead"], [".", "Add at the playhead"], ["↩", "Add selected media"], ["Esc", "Back to the timeline"]]], ["Keyframes", [["K", "Add or remove at the playhead"], ["J / L", "Previous or next"], ["G", "Graph editor"]]], ["General", [[K + "Z", "Undo"], ["⇧" + K + "Z", "Redo"], [K + "S", "Save"], [K + "I", "Import"], [K + "E", "Export"], [K + "K", "KEO assistant"], ["+ −", "Zoom timeline"], ["⇧Z", "Fit timeline"], ["Esc", "Clear selection"]]]];
 export function Modals() {
   const m = useApp((s) => s.modal), [gpu, setGpu] = useState<any>(null); useEffect(() => { if (m?.kind === "about") call("about").then(setGpu); if (m?.kind === "srt") { const { id } = m; shut(); pickSave("Save subtitles", `${project()?.name}.srt`, [{ name: "SubRip", extensions: ["srt"] }]).then((f) => { if (f) call("srt_export", { track: id, path: f }).then(() => toast("Subtitles saved", "good", { label: "Show", run: () => reveal(f) })).catch(fail); }); } }, [m]);
   if (!m) return null;
@@ -54,7 +54,7 @@ export function Modals() {
     case "confirm": { const out = () => put({ modal: m.back ?? null }); return <Modal title={m.title} onClose={out} foot={<><Btn onClick={out}>Cancel</Btn><Btn kind="danger" onClick={() => { out(); m.run(); }}>{m.yes}</Btn></>}><p>{m.text}</p></Modal>; }
     case "unsaved": return <Modal title="Save your changes?" foot={<><Btn kind="danger" onClick={() => { shut(); m.then(); }}>Don't save</Btn><span className="grow" /><Btn onClick={shut}>Cancel</Btn><Btn kind="main" autoFocus onClick={async () => { if (await act("save")) { shut(); m.then(); } }}>Save</Btn></>}><p>{project()?.name} has changes that are not saved yet.</p></Modal>;
     case "record": return <RecordDialog kind={m.what} />;
-    case "keys": return <Modal title="Keyboard shortcuts" wide foot={<Btn kind="main" onClick={shut}>Close</Btn>}><div className="keys">{KEYS.map(([t, l]) => <div key={t}><h3>{t}</h3>{l.map(([k, d]) => <p key={k}><kbd>{keyText(k)}</kbd>{d}</p>)}</div>)}</div></Modal>;
+    case "keys": return <Shortcuts />;
     case "settings": return <Modal title="Settings" wide><SettingsPages /></Modal>;
     case "crop": return <CropModal key={m.clip} id={m.clip} />;
     case "help": return <HelpModal page={m.page} />;

@@ -18,6 +18,10 @@ pub enum Edge { In, Out }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CameraMove { ZoomIn, ZoomOut, PanLeft, PanRight, TiltUp, TiltDown, PushRotate, KenBurns, Drift }
+/// Vertigo works on a camera only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Move3d { OrbitLeft, OrbitRight, PushIn, PullOut, TruckLeft, TruckRight, CraneUp, CraneDown, Roll, FlyIn, FlyOut, Vertigo, Handheld, Swing, Turn, Tumble, Float }
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SpeedPoint { /// Position in the clip, 0..1.
     pub position: f64, /// Playback rate, 0.05..20.
@@ -34,10 +38,27 @@ pub enum EditCommand {
         #[serde(default)] x: f64, #[serde(default)] y: f64 },
     /// Add a vector element such as a rectangle, circle, arrow or frame.
     AddShape { start: i64, duration: i64, #[serde(default)] track_id: Option<Id>, shape: ShapeProps, #[serde(default)] x: f64, #[serde(default)] y: f64 },
+    /// Add a ready-made motion graphic such as a name tag, number counter, bar chart, percent ring, checklist, callout, news ticker or end credits. See list_library "graphics" for the ids and what each line of text is for. It is built from ordinary titles and elements that can be changed afterwards.
+    AddGraphic { graphic: String, start: i64, /// Frames; left out, the graphic's own length.
+        #[serde(default)] duration: Option<i64>, /// Its texts in order. Left out, examples are used; an empty one leaves that part out.
+        #[serde(default)] lines: Vec<String>, /// Accent colour such as #ffd60a.
+        #[serde(default)] color: Option<String>, /// Offset in project pixels.
+        #[serde(default)] x: f64, #[serde(default)] y: f64 },
+    /// Let clips start one after another, in the order given. Each is moved to begin `frames` after the one before.
+    StaggerClips { clip_ids: Vec<Id>, frames: i64 },
     /// Add a solid colour clip.
     AddSolid { start: i64, duration: i64, #[serde(default)] track_id: Option<Id>, color: String },
     /// Add an adjustment layer; its effects and grade affect all tracks beneath.
     AddAdjustment { start: i64, duration: i64, #[serde(default)] track_id: Option<Id> },
+    /// Add a 3D camera above the footage. Every picture, title and element beneath it in that time is moved by it, except captions; use set_clip with three_d to change that. Animate it with animate_3d, or with transform.(x|y|z|rotation|rotation_x|rotation_y) and camera.(lens|focus|blur).
+    AddCamera { start: i64, duration: i64 },
+    /// Put layers at different distances from the 3D camera, the ones behind furthest away, so they slide past each other when it moves. They look the same size as before while the camera is still. 0 puts them back on one plane.
+    SpreadLayers { clip_ids: Vec<Id>, /// Distance between two layers in project pixels, 0..2000. 250 is a good default.
+        distance: f64 },
+    /// Animate a clip, or the 3D camera, in three dimensions across its whole length.
+    #[serde(rename = "animate_3d")]
+    Animate3d { clip_id: Id, movement: Move3d, /// 0.1 subtle .. 1 strong; 0.4 is a good default.
+        amount: f64, #[serde(default)] easing: Easing },
     /// Remove clips. With ripple, later clips close the gap.
     RemoveClips { clip_ids: Vec<Id>, #[serde(default)] ripple: bool },
     /// Move a clip to a new start and optionally another track of the same kind.
@@ -65,7 +86,7 @@ pub enum EditCommand {
         #[serde(default)] index: Option<usize> },
     /// Remove an effect from a clip.
     RemoveEffect { clip_id: Id, effect_id: Id },
-    /// Set a constant value for a property, or the value at one frame if it is already animated and frame is given. Properties: transform.(x|y|scale|scale_x|scale_y|rotation|opacity|anchor_x|anchor_y), audio.(volume_db|pan), grade.intensity, effects.<effect_id>.<param>, masks.<mask_id>.(x|y|width|height|rotation|feather|opacity).
+    /// Set a constant value for a property, or the value at one frame if it is already animated and frame is given. Properties: transform.(x|y|z|scale|scale_x|scale_y|rotation|rotation_x|rotation_y|opacity|anchor_x|anchor_y), camera.(lens|focus|blur), audio.(volume_db|pan), grade.intensity, effects.<effect_id>.<param>, masks.<mask_id>.(x|y|width|height|rotation|feather|opacity).
     SetProperty { clip_id: Id, property: String, value: f64, /// Frame relative to clip start.
         #[serde(default)] frame: Option<i64> },
     /// Replace all keyframes of a property (same property names as set_property). Frames are relative to the clip start. An empty list removes the animation.
@@ -99,6 +120,8 @@ pub enum EditCommand {
     SetAudio { clip_id: Id, audio: AudioPatch },
     /// Move a video clip's sound onto its own audio track clip.
     DetachAudio { clip_id: Id },
+    /// Split the sound of a clip into its voice and its background, each on its own audio track.
+    SeparateAudio { clip_id: Id },
     /// Add a mask in project pixels relative to the centre. Polygon points are shares of its width and height (-0.5 to 0.5).
     AddMask { clip_id: Id, shape: MaskShape, #[serde(default)] x: f64, #[serde(default)] y: f64, width: f64, height: f64, #[serde(default)] feather: f64, #[serde(default)] inverted: bool, #[serde(default)] mode: MaskMode, #[serde(default)] points: Vec<[f64; 2]> },
     /// Change mask options; use set_property for its numbers.
@@ -177,7 +200,7 @@ fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resu
 patch!(TextPatch for TextProps { content: String, font: String, size: f64, weight: u16, italic: bool, underline: bool, uppercase: bool, align: TextAlign, color: String,
     #[serde(deserialize_with = "nullable")] color2: Option<String>, tracking: f64, line_height: f64, stroke_width: f64, stroke_color: String, shadow: f64, shadow_color: String, shadow_distance: f64, shadow_blur: f64, glow: f64,
     #[serde(deserialize_with = "nullable")] background: Option<String>, background_opacity: f64, background_padding: f64, background_radius: f64, wrap_width: f64, animation_in: TextAnimation, animation_out: TextAnimation, animation_frames: i64, highlight_color: String });
-patch!(ShapePatch for ShapeProps { kind: String, width: f64, height: f64, #[serde(deserialize_with = "nullable")] fill: Option<String>, #[serde(deserialize_with = "nullable")] stroke: Option<String>, stroke_width: f64, corner_radius: f64, draw_on: i64, glow: f64 });
+patch!(ShapePatch for ShapeProps { kind: String, width: f64, height: f64, #[serde(deserialize_with = "nullable")] fill: Option<String>, #[serde(deserialize_with = "nullable")] stroke: Option<String>, stroke_width: f64, corner_radius: f64, draw_on: i64, draw_to: f64, glow: f64 });
 patch!(/// Sliders run -100..100; exposure is in stops; wheels are [r, g, b, master] in -1..1.
     GradePatch for Grade { exposure: f64, contrast: f64, saturation: f64, vibrance: f64, temperature: f64, tint: f64, highlights: f64, shadows: f64, whites: f64, blacks: f64, lift: [f64; 4], gamma: [f64; 4], gain: [f64; 4],
     curve_master: Vec<[f64; 2]>, curve_r: Vec<[f64; 2]>, curve_g: Vec<[f64; 2]>, curve_b: Vec<[f64; 2]>, hsl: [[f64; 3]; 8], /// `builtin:<name>` or the path of a .cube file.
@@ -185,7 +208,9 @@ patch!(/// Sliders run -100..100; exposure is in stops; wheels are [r, g, b, mas
 patch!(AudioPatch for AudioProps { muted: bool, /// Frames.
     fade_in: i64, /// Frames.
     fade_out: i64, /// 0..1.
-    noise_reduction: f64, voice_isolation: bool, eq_low: f64, eq_mid: f64, eq_high: f64, is_voice: bool });
+    noise_reduction: f64, /// Keep only the voice.
+    voice_isolation: bool, /// Keep everything except the voice.
+    background_only: bool, eq_low: f64, eq_mid: f64, eq_high: f64, is_voice: bool });
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -195,6 +220,10 @@ pub struct ClipPatch {
     pub motion_blur: Option<f64>, pub flip_h: Option<bool>, pub flip_v: Option<bool>, pub color: Option<String>,
     /// Hide the edges of a photo or video: fractions 0..0.95 from the left, top, right and bottom.
     pub crop: Option<[f64; 4]>,
+    /// The 3D camera above moves this clip.
+    pub three_d: Option<bool>,
+    /// Continue the picture past its edges, so a moving 3D camera never shows an empty border.
+    pub mirror_edges: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]

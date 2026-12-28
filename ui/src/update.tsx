@@ -9,7 +9,7 @@ import { app, fail, put, setting, toast, useApp } from "./hooks";
 import { bytes } from "./types";
 import { Btn, Modal, Row, Toggle } from "./ui";
 
-export const RELEASES = "https://github.com/srisaanth24/KEO-EDIT-/releases";
+export const RELEASES = "https://github.com/srisaanth24/keostudio/releases";
 type Found = { version: string; current: string; notes?: string | null; ready: boolean };
 /** One place for the state of an update, so closing the card does not stop or forget a download. */
 export const useUpdate = create<{ found: Found | null; busy: "" | "check" | "load" | "install"; got: number; total: number | null; ready: boolean; error: string }>(() => ({ found: null, busy: "", got: 0, total: null, ready: false, error: "" }));

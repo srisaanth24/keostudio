@@ -148,6 +148,7 @@ pub fn transcribe(p: &Arc<Project>, from: i64, to: i64, language: Option<&str>, 
 /// Speech to text for part of the timeline, on this computer. An empty language is detected.
 pub fn listen(p: &Arc<Project>, from: i64, to: i64, language: Option<&str>, translate: bool, c: &Ctx) -> Result<(Vec<(String, f64, f64)>, String)> {
     if !keo_local_ai::speech::available() { return invalid("The speech model is missing. Reinstall KEO Studio."); }
+    let p = &Arc::new(crate::transcript::only_talk(p, c)?);
     let fps = p.settings.fps;
     let chunk = fps.frame(600.0).max(1);
     let (mut out, mut heard) = (vec![], language.map(str::to_string));

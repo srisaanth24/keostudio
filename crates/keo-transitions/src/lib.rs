@@ -1,5 +1,6 @@
 //! Transition library. Each transition is a WGSL function `tr(uv, p)` mixing `A(uv)` (outgoing) and `B(uv)` (incoming).
 pub mod animation;
+mod bold;
 mod more;
 
 use keo_core::{invalid, Result};
@@ -64,7 +65,7 @@ impl Transition {
 
 fn registry() -> &'static RwLock<Vec<Arc<TransitionDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<TransitionDef>>>> = OnceLock::new();
-    R.get_or_init(|| RwLock::new(library().into_iter().chain(more::all()).map(Arc::new).collect()))
+    R.get_or_init(|| RwLock::new(library().into_iter().chain(more::all()).chain(bold::all()).map(Arc::new).collect()))
 }
 pub fn all() -> Vec<Arc<TransitionDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<TransitionDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

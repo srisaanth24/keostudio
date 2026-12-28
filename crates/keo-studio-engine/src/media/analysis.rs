@@ -135,6 +135,16 @@ pub fn heard(k: &str) -> Option<Heard> { store().fact(k, "audio", AUDIO) }
 pub fn moments(k: &str) -> Vec<Moment> { store().fact::<Seen>(k, "objects", OBJECTS).map(|s| s.moments).unwrap_or_default() }
 pub fn words(k: &str) -> Vec<Word> { store().fact(k, "transcript", SPEECH).unwrap_or_default() }
 
+/// Whether a file is a short sound effect: a few seconds of sound without a voice. Speech recognition "hears" words in whooshes.
+/// Longer files are never judged here, because a voice over music measures as music.
+pub fn effect(m: &MediaAsset, k: &str, c: &Ctx) -> Result<bool> {
+    Ok(m.kind == MediaKind::Audio && m.duration > 0.0 && m.duration <= 8.0 && voiceless(m, k, c)?)
+}
+/// Whether no voice on its own was found in a file. A voice over music counts as music, so this alone does not prove silence.
+pub fn voiceless(m: &MediaAsset, k: &str, c: &Ctx) -> Result<bool> {
+    let h = match heard(k) { Some(h) => h, None => { let h = hear(m, k, c)?; store().set_fact(k, "audio", AUDIO, &h)?; h } };
+    Ok(h.speech.is_empty())
+}
 fn hear(m: &MediaAsset, k: &str, c: &Ctx) -> Result<Heard> {
     let pcm = c.heavy(|| keo_audio::pcm::store().wait(&keo_audio::pcm::Variant::plain(&m.path)))?;
     let one = super::details(m, k).ok().and_then(|d| d["audio"][0]["channels"].as_u64()) == Some(1);

@@ -45,7 +45,7 @@ fn tools(a: &Ask) -> Vec<Tool> {
     let obj = |p: Value, r: Value| json!({"type": "object", "properties": p, "required": r});
     let mut v = vec![
         t("get_timeline", "Read the current draft timeline: tracks, clips with ids, times in frames, effects, colour and text. Use from/to to read part of a long timeline in full.", obj(json!({"from": {"type": "integer"}, "to": {"type": "integer"}}), json!([]))),
-        t("list_library", "List what can be used in edits, with ids and parameters.", obj(json!({"kind": {"type": "string", "enum": ["effects", "filters", "transitions", "animations", "text_styles", "elements", "sounds", "fonts", "looks"]}}), json!(["kind"]))),
+        t("list_library", "List what can be used in edits, with ids and parameters.", obj(json!({"kind": {"type": "string", "enum": ["effects", "filters", "transitions", "animations", "text_styles", "elements", "graphics", "sounds", "fonts", "looks"]}}), json!(["kind"]))),
         t("analyze_media", "Measure a video or photo on this computer: shots with start and end in seconds, motion, brightness, sharpness, faces and the moment of most movement.", obj(json!({"media_id": {"type": "string"}}), json!(["media_id"]))),
         t("detect_beats", "Find the tempo and beat times in seconds of an audio or video file.", obj(json!({"media_id": {"type": "string"}}), json!(["media_id"]))),
         t("find_silence", "Find silent parts of a clip as timeline frame ranges.", obj(json!({"clip_id": {"type": "string"}}), json!(["clip_id"]))),

@@ -12,10 +12,12 @@ import { Btn, cx, Empty, Icon, menu, Num, Row, Select } from "../ui";
 export type Animated = { path: string; name: string; p: Param; scale: number };
 export function props(c: Clip, lib: any): Animated[] {
   const t = c.transform, l: Animated[] = c.source.type === "adjustment" ? [] : ([["x", "Position X", 1], ["y", "Position Y", 1], ["scale", "Scale", 100], ["rotation", "Rotation", 1]] as [string, string, number][]).map(([k, n, s]) => ({ path: "transform." + k, name: n, p: (t as any)[k], scale: s }));
+  if (c.camera) return [["transform.z", "Move in", t.z], ["transform.rotation_y", "Orbit", t.rotation_y], ["transform.rotation_x", "Height", t.rotation_x], ["transform.rotation", "Roll", t.rotation], ["transform.x", "Slide X", t.x], ["transform.y", "Slide Y", t.y], ["camera.lens", "Lens", c.camera.lens], ["camera.focus", "Sharp at", c.camera.focus], ["camera.blur", "Background blur", c.camera.blur]].map(([path, name, p]) => ({ path, name, p, scale: 1 }) as Animated);
   l.push({ path: "transform.opacity", name: "Opacity", p: t.opacity, scale: 100 }); if (c.audio) l.push({ path: "audio.volume_db", name: "Volume", p: c.audio.volume_db, scale: 1 });
   l.push({ path: "grade.intensity", name: "Colour intensity", p: c.grade.intensity, scale: 100 });
   c.effects.forEach((e) => { const d = lib.effects.find((x: any) => x.id === e.kind); d?.params.forEach((q: any) => q.kind !== "toggle" && q.kind !== "color" && l.push({ path: `effects.${e.id}.${q.id}`, name: `${d.name}: ${q.name}`, p: e.params[q.id] ?? { value: q.default }, scale: 1 })); });
   c.masks.forEach((m, i) => (["x", "y", "width", "height", "rotation", "feather", "opacity"] as const).forEach((k) => l.push({ path: `masks.${m.id}.${k}`, name: `Mask ${i + 1}: ${nice(k)}`, p: m[k], scale: 1 })));
+  if (c.source.type !== "adjustment") ([["rotation_y", "Turn (3D)"], ["rotation_x", "Tilt (3D)"], ["z", "Distance (3D)"]] as const).forEach(([k, n]) => l.push({ path: "transform." + k, name: n, p: t[k], scale: 1 }));
   (["scale_x", "scale_y"] as const).forEach((k) => l.push({ path: "transform." + k, name: k === "scale_x" ? "Width" : "Height", p: t[k], scale: 100 })); return l;
 }
 /** Which property and keyframe the graph, the presets and the keyframe buttons work on. */
