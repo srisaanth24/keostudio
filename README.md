@@ -8,8 +8,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.7.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.7.0/KEO-Studio-0.7.0-Mac.dmg) (about 107 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.7.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.7.0/KEO-Studio-0.7.0-Windows-Setup.exe) (about 127 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.9.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.9.0/KEO-Studio-0.9.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.9.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.9.0/KEO-Studio-0.9.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -33,10 +33,12 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | | |
 |---|---|
 | **Edit** | Layers, split, trim, duplicate, markers, speed ramps, split screens, blend modes, ten ready-made masks, safe zones for 9:16, 4:5, 1:1 and 16:9 |
-| **Library** | 268 effects, 139 filters, 133 transitions, 129 clip animations and 45 text animations with moving previews, and twenty templates |
+| **Library** | 348 effects, 139 filters, 133 transitions, 129 clip animations and 45 text animations with moving previews, and twenty templates |
 | **Captions** | Automatic captions in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and more, in their own or English letters |
+| **Translation** | Captions into 102 languages, offline and free, with the same timing |
 | **Transcript** | Read what is said and cut the video by its words |
-| **Background** | Remove or blur what is behind a person, without a green screen |
+| **Styles** | Eighty looks in five groups: Folk Art, Materials, Illustration, Darkroom and VFX. They are live filters on your own footage, and many find the person and change what is behind them |
+| **Background** | Remove or blur what is behind a person, without a green screen, and put a title behind them |
 | **Sound** | Take the sound off a video, put voice and background on two tracks, reduce noise, lower music under speech |
 | **Movement** | Keyframes, twenty moves, twenty curves and your own, a drawing pen, motion tracking |
 | **3D** | A camera with real depth and focus, and 3D turns for any layer |
@@ -44,7 +46,8 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | **Colour** | Wheels for shadows, midtones and highlights, scopes, auto colour |
 | **Record** | Your voice or your screen, straight into the project |
 | **Export** | H.264, H.265, AV1 and ProRes, where the computer supports them |
-| **Your way** | Reorder and resize the workspace, change any keyboard shortcut |
+| **Pictures that explain** | Tools, blend modes, masks, looks, speed ramps and equaliser settings are shown as pictures instead of described in words |
+| **Your way** | Reorder and resize the workspace, five greys, button and clip colours, corners, letters, usual lengths, and any keyboard shortcut |
 
 | | |
 |---|---|
@@ -53,9 +56,10 @@ The warnings appear once, because the apps are not signed with a paid developer 
 
 ## Good to know
 
-- **Tamil and Hindi captions** need Better captions for good results: one download of 574 MB from huggingface.co. It is slower, above all on Windows, where it runs on the processor. Fast or mixed speech still needs correcting by hand.
+- **Captions** use the better speech model, which is built in. On an older computer, above all on Windows, where it runs on the processor, choose the fast one under Settings > Editing. Fast or mixed speech still needs correcting by hand.
+- **The offline translator** adds itself the first time KEO Studio opens: one download of 1.35 GB from huggingface.co. It can be switched off or removed under Settings > Editing. It is good with most Indian and world languages, weaker with Sinhala and Assamese, and poor when the speech itself is Tanglish. Check the lines before you publish.
 - **Audio separation** works best with one voice over quiet music or noise. It does not split a song into singing and instruments.
-- **Caption translation** and the writing assistant need your own AI provider key, or an AI app connected through KEO MCP. Everything else works without one.
+- **The writing assistant** needs your own AI provider key, or an AI app connected through KEO MCP. Everything else works without one.
 - The Windows version is built on a Mac and has had less testing. Please report problems under Issues.
 
 ## Updates
@@ -70,7 +74,7 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 82 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 83 tools cover editing, media, settings, panels, versions, captions, templates and exports.
 They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops
@@ -113,7 +117,7 @@ A Rust engine does the editing, drawing and exporting. A Tauri 2 window shows a 
 | `keo-export` | Render queue and encoders |
 | `keo-project` | Project files, autosave, recovery, versions, archives, history |
 | `keo-templates`, `keo-plugin` | [Template format](docs/template-format.md), [plugins](docs/plugins.md) |
-| `keo-local-ai` | On-device models: people, faces, speech |
+| `keo-local-ai` | On-device models: people, faces, speech, translation |
 | `keo-provider`, `keo-ai` | Provider connections; planning and checked edit commands |
 | `keo-studio-engine` | One open project; `dispatch` and `blob` are the whole interface used by the window |
 | `src-tauri` | The window: passes requests to the engine |
@@ -128,4 +132,8 @@ A Rust engine does the editing, drawing and exporting. A Tauri 2 window shows a 
 
 ## Programs and models inside
 
-FFmpeg (LGPL), whisper.cpp and Whisper (MIT), MediaPipe Selfie Segmentation and MODNet (Apache 2.0), and YuNet (MIT). Details are in [vendor](vendor/README.md).
+FFmpeg (LGPL), whisper.cpp, llama.cpp and Whisper (MIT), Hy-MT3 by Tencent (Apache 2.0), MediaPipe Selfie Segmentation and MODNet (Apache 2.0), and YuNet (MIT). Details are in [vendor](vendor/README.md), and every licence is in the app under Help > Rights and licences.
+
+## Rights
+
+KEO Studio is built by KEO Library. © 2026 KEO Library. All rights reserved. See [LICENSE](LICENSE). What you make with it is yours.

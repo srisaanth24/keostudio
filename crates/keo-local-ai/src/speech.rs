@@ -15,23 +15,30 @@ pub struct Heard { pub words: Vec<Word>, /// Two-letter code of the language tha
 
 fn program() -> Option<PathBuf> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") && std::is_x86_feature_detected!("f16c") && std::is_x86_feature_detected!("bmi2") { if let Some(p) = bundled("speech", "keo-speech-avx2.exe") { return Some(p); } }
+    if crate::modern() { if let Some(p) = bundled("speech", "keo-speech-avx2.exe") { return Some(p); } }
     bundled("speech", if cfg!(windows) { "keo-speech.exe" } else { "keo-speech" })
 }
-/// The larger model the user can add: Whisper Large v3 Turbo. It is far better for Indian languages.
+/// Whisper Large v3 Turbo, which comes with the app. It is far better than the small one, above all for Indian languages.
 pub struct Better;
 impl Better {
-    pub const URL: &'static str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin";
     pub const BYTES: u64 = 574_041_195;
-    pub const SHA256: &'static str = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2";
-    pub fn path() -> PathBuf { keo_core::data_dir().join("models").join("speech-better.bin") }
-    /// The size is checked here; the contents were checked when it was downloaded.
-    pub fn ready() -> bool { std::fs::metadata(Self::path()).is_ok_and(|m| m.len() == Self::BYTES) }
+    /// Versions before 0.9 downloaded it to here.
+    pub fn old() -> PathBuf { keo_core::data_dir().join("models").join("speech-better.bin") }
+    fn found() -> Option<PathBuf> { bundled("models", "speech-better.bin").into_iter().chain([Self::old()]).find(|p| std::fs::metadata(p).is_ok_and(|m| m.len() == Self::BYTES)) }
+    pub fn ready() -> bool { Self::found().is_some() }
+    /// The copy an older version downloaded is not needed when the app has its own. Frees 574 MB.
+    pub fn tidy() { if bundled("models", "speech-better.bin").is_some_and(|p| std::fs::metadata(p).is_ok_and(|m| m.len() == Self::BYTES)) { for f in [Self::old(), Self::old().with_extension("part")] { if f.is_file() { let _ = std::fs::remove_file(f); } } } }
 }
-fn model() -> Option<PathBuf> { if Better::ready() { Some(Better::path()) } else { bundled("models", "speech.bin") } }
+static FAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Listen with the small model: about five times faster, but weaker outside English.
+pub fn prefer_fast(on: bool) { FAST.store(on, std::sync::atomic::Ordering::Relaxed); }
+/// The better model is there and in use.
+pub fn best() -> bool { !FAST.load(std::sync::atomic::Ordering::Relaxed) && Better::ready() }
+fn small() -> Option<PathBuf> { bundled("models", "speech.bin") }
+fn model() -> Option<PathBuf> { if best() { Better::found() } else { small().or_else(Better::found) } }
 pub fn available() -> bool { program().is_some() && model().is_some() }
 /// Name of the model in use, stored with its results.
-pub fn model_name() -> &'static str { if Better::ready() { "whisper-turbo" } else { "whisper-base" } }
+pub fn model_name() -> &'static str { if best() { "whisper-turbo" } else { "whisper-base" } }
 /// Languages the models know that need many letters per second of speech, so only short pieces fit.
 pub const INDIAN: &[&str] = &["ta", "hi", "te", "ml", "kn", "bn", "mr", "gu", "pa", "ur", "as", "ne", "si", "sd", "sa"];
 
@@ -76,7 +83,8 @@ fn pieces(s: &[i16], most: f64) -> Vec<(usize, usize)> {
 pub fn listen(file: &Path, language: Option<&str>, translate: bool, go: &dyn Fn(f64) -> bool) -> Result<Heard> { listen_to(file, None, language, translate, go) }
 /// The same for part of a file, in seconds. Times count from the start of the file.
 pub fn listen_to(file: &Path, part: Option<(f64, f64)>, language: Option<&str>, translate: bool, go: &dyn Fn(f64) -> bool) -> Result<Heard> {
-    let (Some(exe), Some(model)) = (program(), model()) else { return Err(KeoError::Invalid("The speech model is missing. Reinstall KEO Studio.".into())) };
+    // The better model was not taught to translate, the small one was.
+    let (Some(exe), Some(model)) = (program(), if translate { small().or_else(model) } else { model() }) else { return Err(KeoError::Invalid("The speech model is missing. Reinstall KEO Studio.".into())) };
     let lang = language.unwrap_or("auto");
     if !lang.chars().all(|c| c.is_ascii_lowercase()) || lang.len() > 8 { return Err(KeoError::Invalid("That language is not known".into())); }
     let dir = keo_core::cache_dir("speech").join(keo_core::new_id("w"));

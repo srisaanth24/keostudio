@@ -380,6 +380,28 @@ pub fn hide_tracked(p: &Project, from: &str, tracking: &str, effect: &str, w: f6
     Ok((q, "Hid the tracked area".into()))
 }
 
+/// Put a title between a person and what is behind them: the person is copied, cut out, onto a new track over the title.
+pub fn text_behind(p: &Project, id: &str) -> Result<(Project, String)> {
+    let (t, x) = p.seq().tracks.iter().enumerate().find_map(|(i, t)| t.clips.iter().find(|c| c.id == id).map(|c| (i, c))).ok_or_else(|| KeoError::NotFound("That clip is no longer on the timeline".into()))?;
+    if p.seq().tracks[t].kind != TrackKind::Video || x.media_id().is_some() { return invalid("Select a title or element that lies over a person"); }
+    let (a, b) = (x.start, x.end());
+    let cut = |c: &Clip| c.effects.iter().any(|e| e.enabled && e.kind == "remove_background");
+    let shown = |t: &Track| -> Vec<Clip> { if t.kind != TrackKind::Video || t.hidden { return vec![]; } t.clips.iter().filter(|c| c.start < b && c.end() > a && c.media_id().is_some()).cloned().collect() };
+    let under = p.seq().tracks[..t].iter().rev().map(shown).find(|l| !l.is_empty()).ok_or_else(|| KeoError::Invalid("There is no video or picture under this title".into()))?;
+    if p.seq().tracks[t + 1..].iter().any(|q| shown(q).iter().any(|c| cut(c) && under.iter().any(|u| u.media_id() == c.media_id()))) { return invalid("This is already behind the person"); }
+    let mut q = p.clone();
+    let track = run(&mut q, vec![EditCommand::AddTrack { kind: TrackKind::Video, name: Some("Person".into()), index: Some(t + 1) }])?.remove(0);
+    for u in under {
+        let c = run(&mut q, vec![EditCommand::DuplicateClips { clip_ids: vec![u.id.clone()], start: None, above: true }])?.remove(0);
+        run(&mut q, vec![
+            EditCommand::MoveClip { clip_id: c.clone(), start: u.start, track_id: Some(track.clone()), mode: Default::default() },
+            EditCommand::TrimClip { clip_id: c.clone(), start: Some(a.max(u.start)), end: Some(b.min(u.end())), ripple: false },
+        ])?;
+        if !cut(&u) { run(&mut q, vec![EditCommand::AddEffect { clip_id: c, effect: "remove_background".into(), params: Default::default() }])?; }
+    }
+    Ok((q, "Put the title behind the person".into()))
+}
+
 /// Group words into short lines that respect pauses and sentence ends. Returns (start, end, text) in seconds.
 pub fn lines(words: &[(String, f64, f64)], per: usize) -> Vec<(f64, f64, String)> {
     let mut out: Vec<(f64, f64, String)> = vec![];

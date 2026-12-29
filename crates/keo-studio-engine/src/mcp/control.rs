@@ -34,6 +34,10 @@ fn options() -> Value {
         "accent": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Colour of buttons and options"},
         "scale": pick(json!([0.8, 0.9, 1.0, 1.1, 1.25]), "Text and button size"),
         "previews": pick(json!(["auto", "hover", "off"]), "Moving previews in the effect panels"),
+        "listen_with": pick(json!(["best", "fast"]), "Speech model: best is far better outside English, fast is quicker on an old computer"),
+        "shade": pick(json!(["charcoal", "black", "grey", "slate", "warm"]), "Grey of the workspace"), "corners": pick(json!(["square", "soft", "round"]), "Corners of buttons and cards"),
+        "examples": on("Explaining pictures on the tools"), "follow_play": on("The timeline scrolls along while playing"), "start_with": pick(json!(["home", "last"]), "Open the opening screen or the last project"),
+        "still_seconds": num(0.2, 60.0, "Length of a new picture"), "title_seconds": num(0.2, 60.0, "Length of a new title"), "transition_seconds": num(0.1, 4.0, "Length of a new transition"),
         "power": pick(json!(["auto", "light", "normal", "strong"]), "How fast this computer is"),
         "autosave": num(5.0, 600.0, "Seconds between recovery copies"),
         "new_width": num(64.0, 8192.0, "Width of new projects"), "new_height": num(64.0, 8192.0, "Height of new projects"), "new_fps": num(10.0, 120.0, "Frame rate of new projects"),
@@ -177,6 +181,7 @@ fn act(e: &'static Engine, name: &str, a: &Value, who: &str) -> Result<(Value, V
         "add_scene" => go("add_scene", json!({"id": need("scene")?, "start": a["start"].as_i64().unwrap_or(0).max(0), "duration": a["duration"]}))?,
         "mark_beats" => task("beat_markers", json!({"music": need("music_clip_id")?}))?,
         "hide_tracked" => go("track_hide", json!({"clip": need("clip_id")?, "tracking": a["tracking"].as_str().unwrap_or(""), "effect": if a["style"] == "blur" { "gaussian_blur" } else { "pixelate" }, "width": a["width"], "height": a["height"]}))?,
+        "text_behind_person" => go("text_behind", json!({"clip": need("clip_id")?}))?,
         "delete_tracking" => { let (c, t) = (need("clip_id")?, need("tracking")?); let p = e.project()?; if !tools::clip(&p, &c)?.tracking.iter().any(|x| x.id == t) { return Err(KeoError::NotFound("tracking".into())); } go("track_delete", json!({"clip": c, "tracking": t}))? }
         "import_captions" => { let p = need("path")?; existing(&p, &["srt", "vtt"])?; go("srt_import", json!({"path": p, "style": a["style"].as_str().unwrap_or("subtitle")}))? }
         "export_captions" => { let p = e.project()?; let f = made("Exports", a["name"].as_str().unwrap_or(&p.name), "srt")?; run(e, "srt_export", &json!({"track": need("track_id")?, "path": f}))?; json!({"file": f}) }
@@ -310,6 +315,7 @@ pub(super) fn list() -> Vec<Tool> {
         t("save_frame", "Save one timeline frame as a PNG in the Exports folder.", false, json!({"frame": i, "name": s}), &["frame"]),
         t("add_scene", "Place a built-in background scene on the timeline.", false, json!({"scene": s, "start": i, "duration": i}), &["scene", "start"]),
         t("mark_beats", "Put a marker on every beat of a music clip.", false, json!({"music_clip_id": s}), &["music_clip_id"]),
+        t("text_behind_person", "Put a title or element behind the person in the footage under it. The person is cut out and copied onto a new track above it.", false, json!({"clip_id": s}), &["clip_id"]),
         t("hide_tracked", "Cover the area followed by a tracking, such as a number plate.", false, json!({"clip_id": s, "tracking": s, "style": {"enum": ["pixelate", "blur"]}, "width": n, "height": n}), &["clip_id"]),
         t("delete_tracking", "Remove a tracking from a clip.", false, json!({"clip_id": s, "tracking": s}), &["clip_id", "tracking"]),
         t("import_captions", "Add captions from an SRT or VTT file.", false, json!({"path": s, "style": s}), &["path"]),

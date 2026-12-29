@@ -4,7 +4,7 @@ use super::library::{c, e, s, t};
 use super::EffectDef;
 
 /// Shared shader helpers, only added to the effects that use them.
-const MOVE: &str = r#"
+pub(super) const MOVE: &str = r#"
 fn asp() -> vec2f { return vec2f(u.res.x / u.res.y, 1.0); }
 fn turned(uv: vec2f, a: f32, z: f32) -> vec2f { let d = (uv - 0.5) * asp() / z; return vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) / asp() + 0.5; }
 fn wob(x: f32, k: f32) -> f32 { return noise(vec2f(x, k)) * 2.0 - 1.0; }

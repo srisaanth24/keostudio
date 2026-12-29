@@ -10,6 +10,11 @@ use keo_keyframes::{Easing, Keyframe, Param};
 pub struct Scope { pub clips: Vec<Id>, pub range: Option<(i64, i64)> }
 
 /// Validate and run a batch atomically. Returns the new project.
+static STILL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(5000);
+/// How long a picture is when nobody says so.
+pub fn still_seconds() -> f64 { STILL.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1000.0 }
+pub fn set_still_seconds(v: f64) { STILL.store((v.clamp(0.1, 600.0) * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed); }
+
 pub fn apply(p: &Project, cmds: &[EditCommand]) -> Result<(Project, Outcome)> {
     let mut q = p.clone();
     let mut out = Outcome::default();
@@ -181,7 +186,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let sin = source_in.unwrap_or(0).max(0);
             if let Some(t) = total { if sin >= t { return invalid(format!("source_in {sin} is past the end of \"{}\" ({t} frames)", m.name)); } }
             let avail = total.map(|t| t - sin);
-            let d = duration.unwrap_or_else(|| avail.unwrap_or_else(|| fps.frame(5.0)));
+            let d = duration.unwrap_or_else(|| avail.unwrap_or_else(|| fps.frame(still_seconds()).max(1)));
             if d < 1 { return invalid("duration must be at least 1 frame"); }
             let d = avail.map(|a| d.min(a)).unwrap_or(d);
             let kind = if m.kind == MediaKind::Audio { TrackKind::Audio } else { TrackKind::Video };

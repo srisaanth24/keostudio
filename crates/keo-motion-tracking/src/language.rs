@@ -140,8 +140,8 @@ pub fn speech(lang: &str) -> Speech { let s = system_speech(lang); if s != Speec
 /// Words in a short sound file.
 pub fn transcribe(file: &std::path::Path, lang: &str, go: &dyn Fn() -> bool) -> Result<Vec<Word>> {
     let code = lang.split(['-', '_']).next().unwrap_or("en").to_ascii_lowercase();
-    // The larger model the user added knows Indian languages better than the system does.
-    let ours = keo_local_ai::speech::Better::ready() && keo_local_ai::speech::INDIAN.contains(&code.as_str());
+    // The better model knows Indian languages better than the system does.
+    let ours = keo_local_ai::speech::best() && keo_local_ai::speech::INDIAN.contains(&code.as_str());
     if !ours && system_speech(lang) == Speech::Ready { return system_transcribe(file, lang, go); }
     Ok(keo_local_ai::speech::listen(file, Some(&code), false, &|_| go())?.words.into_iter().map(|w| Word { text: w.text, start: w.start, end: w.end, confidence: w.confidence }).collect())
 }

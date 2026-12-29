@@ -12,7 +12,7 @@ pub(super) fn c(id: &str, name: &str, rgb: u32) -> ParamDef {
     ParamDef { id: id.into(), name: name.into(), min: 0.0, max: 16777215.0, default: rgb as f64, unit: String::new(), kind: ParamKind::Color }
 }
 pub(super) fn e(id: &str, name: &str, category: &str, description: &str, params: Vec<ParamDef>, passes: &[&str]) -> EffectDef {
-    EffectDef { id: id.into(), name: name.into(), category: category.into(), description: description.into(), params, passes: passes.iter().map(|p| p.to_string()).collect(), needs_matte: false, plugin: None, group: "effect".into() }
+    EffectDef { id: id.into(), name: name.into(), category: category.into(), description: description.into(), params, passes: passes.iter().map(|p| p.to_string()).collect(), needs_matte: false, wants_matte: false, plugin: None, group: "effect".into() }
 }
 
 /// One axis of a Gaussian. `r` is an expression for the radius in 1080p pixels.

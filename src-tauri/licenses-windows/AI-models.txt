@@ -4,7 +4,13 @@ person-fast.onnx  MediaPipe Selfie Segmentation, by Google. Apache License 2.0.
 person-best.onnx  MODNet, by Zhanghan Ke and others. Apache License 2.0.
 faces.onnx        YuNet, by Shiqi Yu and others. Copyright (c) 2020 Shiqi Yu. MIT License.
 speech.bin        Whisper base, by OpenAI. Copyright (c) 2022 OpenAI. MIT License. Converted and quantised for whisper.cpp.
+speech-better.bin Whisper Large v3 Turbo, by OpenAI. Copyright (c) 2022 OpenAI. MIT License. Converted and quantised for whisper.cpp.
 keo-speech        whisper.cpp. Copyright (c) 2023-2026 The ggml authors. MIT License.
+keo-translate     Made with llama.cpp. Copyright (c) 2023-2026 The ggml authors. MIT License.
+
+Added by itself the first time KEO Studio opens, and removable in Settings:
+
+translate.gguf    Hy-MT3 1.8B, by Tencent. Copyright (C) 2026 Tencent. Apache License 2.0. Quantised.
 
 ======== MIT License ========
 

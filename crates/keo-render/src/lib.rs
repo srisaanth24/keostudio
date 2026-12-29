@@ -22,7 +22,8 @@ pub struct Renderer {
     rasters: HashMap<u64, (Img, u64)>,
     luts: HashMap<String, std::result::Result<Img, String>>,
     curves: HashMap<u64, Img>,
-    mattes: HashMap<(String, i64, [u64; 4]), (Img, u64)>,
+    /// The cut-out, whether anybody is in it, and when it was last used.
+    mattes: HashMap<(String, i64, [u64; 4]), (Img, bool, u64)>,
     /// Pictures that never change stay on the graphics card.
     stills: HashMap<(String, u32, u32, [u64; 4]), (Img, u64)>,
     tick: u64,
@@ -43,7 +44,7 @@ pub struct Renderer {
 struct Ctx<'a> { p: &'a Project, w: u32, h: u32, depth: u32, /// The 3D camera over this layer and its own frame.
     cam: Option<(&'a Clip, f64)> }
 /// A clip's picture before it is placed: size on the canvas in pixels and how to read it.
-struct Picture { a: Img, b: Option<(Img, f32)>, w: f32, h: f32, straight: bool, hdr: f32, matte: Option<Img> }
+struct Picture { a: Img, b: Option<(Img, f32)>, w: f32, h: f32, straight: bool, hdr: f32, matte: Option<(Img, bool)> }
 
 fn raster_key(svg: &str, w: u32, h: u32) -> u64 { keo_core::hash64(svg) ^ ((w as u64) << 32 | h as u64).wrapping_mul(0x9E3779B97F4A7C15) }
 /// Letters are drawn by the processor, which can take longer than one picture may. This does it a little ahead, on a thread of its own.
@@ -131,7 +132,7 @@ impl Renderer {
         if self.rasters.len() > 48 { let t = self.tick; self.rasters.retain(|_, v| t - v.1 < 24); }
         let most = keo_core::machine::pick(12, 32, 64);
         if self.stills.len() > most { let mut t: Vec<u64> = self.stills.values().map(|v| v.1).collect(); t.sort_unstable(); let cut = t[t.len() - most * 3 / 4]; self.stills.retain(|_, v| v.1 >= cut); }
-        if self.mattes.len() > 48 { let t = self.tick; self.mattes.retain(|_, v| t - v.1 < 24); }
+        if self.mattes.len() > 48 { let t = self.tick; self.mattes.retain(|_, v| t - v.2 < 24); }
         Ok(px)
     }
     /// Get one more of the project's shaders ready, so that playback does not stop where an effect first appears. False when all are.
@@ -280,7 +281,9 @@ impl Renderer {
                     return Ok(Some((full(i), still)));
                 }
                 let (src, idx, dw, dh, frac) = self.locate(x.p, c, local, x.w, x.h).ok_or_else(|| KeoError::Media("no picture".into()))?;
-                let needs = c.effects.iter().any(|e| e.enabled && keo_effects::get(&e.kind).is_some_and(|d| d.needs_matte));
+                // An effect that only likes a cut-out still works on the whole picture without one.
+                let must = c.effects.iter().any(|e| e.enabled && keo_effects::get(&e.kind).is_some_and(|d| d.needs_matte));
+                let needs = c.effects.iter().any(|e| e.enabled && keo_effects::get(&e.kind).is_some_and(|d| d.needs_matte || d.wants_matte));
                 let hdr = match m.transfer.as_str() { "arib-std-b67" => 1.0, "smpte2084" => 2.0, _ => 0.0 };
                 let (kw, kh) = kept(&c.crop);
                 let (fw, fh) = fitted(c.fit, m.width.max(1) as f64 * kw, m.height.max(1) as f64 * kh, x.w as f64, x.h as f64);
@@ -306,13 +309,19 @@ impl Renderer {
                 let matte = if needs {
                     let k = (src.path.clone(), if src.fps > 0.0 { idx } else { 0 }, c.crop.map(f64::to_bits));
                     let tick = self.tick;
-                    Some(if let Some((i, t)) = self.mattes.get_mut(&k) { *t = tick; i.clone() } else {
-                        let q = keo_motion_tracking::vision::person_matte(&f.data, f.w, f.h, self.best_matte)?;
-                        let (d, w, h) = cropped(&q.data, q.w, q.h, 1, &c.crop);
-                        let i = self.g.upload(w, h, &d, wgpu::TextureFormat::R8Unorm, false);
-                        self.mattes.insert(k, (i.clone(), tick));
-                        i
-                    })
+                    if let Some((i, some, t)) = self.mattes.get_mut(&k) { *t = tick; Some((i.clone(), *some)) } else {
+                        match keo_motion_tracking::vision::person_matte(&f.data, f.w, f.h, self.best_matte) {
+                            Err(e) if must => return Err(e),
+                            Err(_) => None,
+                            Ok(q) => {
+                                let (d, w, h) = cropped(&q.data, q.w, q.h, 1, &c.crop);
+                                let i = self.g.upload(w, h, &d, wgpu::TextureFormat::R8Unorm, false);
+                                let some = d.iter().filter(|v| **v > 128).count() * 200 > d.len();
+                                self.mattes.insert(k, (i.clone(), some, tick));
+                                Some((i, some))
+                            }
+                        }
+                    }
                 } else { None };
                 (Picture { a, b, w: fw as f32, h: fh as f32, straight, hdr, matte }, still)
             }
@@ -410,7 +419,7 @@ impl Renderer {
             return self.animate(r, x, &playing, local, l, &tf(local), span(&c.transform, local)).map(Some);
         }
         let mut l = place(r, &pic.a, pic.b.as_ref(), pic.w, pic.h, pic.straight, pic.hdr, true, ID, ID, 1.0)?;
-        let matte = match &pic.matte { Some(m) => Some(place(r, m, None, pic.w, pic.h, false, 0.0, true, ID, ID, 1.0)?), None => None };
+        let matte = match &pic.matte { Some((m, some)) => Some((place(r, m, None, pic.w, pic.h, false, 0.0, true, ID, ID, 1.0)?, *some)), None => None };
         l = self.grade(r, x, &c.grade, local, l)?;
         l = self.effects(r, x, c, local, l, matte.as_ref())?;
         if soft > 0.0 { for q in [passes::GAUSS_X, passes::GAUSS_Y] { l = r.pass(q, FX, Uniforms::new(&[soft as f32]), Inputs { src: Some(&l), ..Default::default() }, x.w, x.h, FMT)?; } }
@@ -447,7 +456,7 @@ impl Renderer {
         let op = c.transform.opacity.at(local) * fade(&c.transition_in, local + 1.0) * fade(&c.transition_out, c.duration as f64 - local);
         r.pass(passes::ADJUST, FX, Uniforms::new(&[op as f32, m.is_some() as i32 as f32]), Inputs { src: Some(&canvas), aux: Some(&l), matte: m.as_ref(), ..Default::default() }, x.w, x.h, FMT)
     }
-    fn effects(&mut self, r: &mut Recorder, x: &Ctx, c: &Clip, local: f64, mut l: Img, matte: Option<&Img>) -> Result<Img> {
+    fn effects(&mut self, r: &mut Recorder, x: &Ctx, c: &Clip, local: f64, mut l: Img, matte: Option<&(Img, bool)>) -> Result<Img> {
         for e in c.effects.iter().filter(|e| e.enabled) {
             let Some(d) = keo_effects::get(&e.kind) else { self.problem(format!("Effect \"{}\" is not installed", e.kind))?; continue };
             if d.needs_matte && matte.is_none() { self.problem(format!("{} works on photo and video clips", d.name))?; continue; }
@@ -457,7 +466,9 @@ impl Renderer {
                 let mut u = Uniforms::new(&vals);
                 u.time = (local / x.p.settings.fps.fps()) as f32;
                 u.prog = (local / c.duration.max(1) as f64) as f32;
-                l = r.pass(q, FX, u, Inputs { src: Some(&l), aux: Some(&first), matte, ..Default::default() }, x.w, x.h, FMT)?;
+                // 1 when there is somebody to work on. Effects that need a person leave an empty picture alone; the others style all of it.
+                u.mb = matte.is_some_and(|m| m.1 || d.needs_matte) as i32 as f32;
+                l = r.pass(q, FX, u, Inputs { src: Some(&l), aux: Some(&first), matte: matte.map(|m| &m.0), ..Default::default() }, x.w, x.h, FMT)?;
             }
         }
         Ok(l)

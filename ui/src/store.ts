@@ -225,15 +225,15 @@ export async function place(i: DragItem, frame = now(), track?: string, clip?: s
   const target = clip ? [clip] : app().sel;
   if (i.kind === "media") { const m = p.media.find((m) => m.id === i.id); if (m?.offline) return toast(`${m.name} is missing. Relink it first.`, "error"); const r = await act("media_place", { items: i.items ?? [{ media: i.id, range: m?.marks }], start: frame, track }); if (r?.created) { put({ sel: r.created.slice(0, 1), focus: "clip" }); if (app().source) (await import("./modules/media/services")).closeSource(); } }
   else if (i.kind === "sound" || i.kind === "scene") { const r = await act("add_" + i.kind, { id: i.id, start: frame, track }); if (r?.created) put({ sel: r.created.slice(-1) }); }
-  else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id)!; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: f * 4, text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
-  else if (i.kind === "element") { const e = l.elements.find((e) => e.id === i.id)!; const r = await edit([{ operation: "add_shape", start: frame, duration: f * 4, track_id: track, shape: { kind: e.id, width: e.width, height: e.height, fill: e.fill, stroke: e.stroke, stroke_width: e.stroke_width, glow: e.id.includes("glow") ? 1 : 0 } }], `Add ${e.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id)!; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: Math.max(1, Math.round(rate() * (app().settings.title_seconds ?? 4))), text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (i.kind === "element") { const e = l.elements.find((e) => e.id === i.id)!; const r = await edit([{ operation: "add_shape", start: frame, duration: Math.max(1, Math.round(rate() * (app().settings.title_seconds ?? 4))), track_id: track, shape: { kind: e.id, width: e.width, height: e.height, fill: e.fill, stroke: e.stroke, stroke_width: e.stroke_width, glow: e.id.includes("glow") ? 1 : 0 } }], `Add ${e.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
   else if (i.kind === "graphic") { const r = await edit([{ operation: "add_graphic", graphic: i.id, start: frame, ...i.graphic }], `Add ${i.label}`); if (r?.created) put({ sel: r.created, clipTab: r.created.length > 1 ? "text" : "video", right: "props" }); }
   else if (i.kind === "effect" && !clip && (app().fxTo === "layer" || !target.length)) await overAll(i, frame, track);
   else if (i.kind === "transition" && !clip && app().cut) await cutTo(app().cut!, i.id, i.label);
   else if (!target.length) toast(`Select a clip first, or drag ${i.label} onto one`);
   else if (i.kind === "effect") { if (await edit(target.map((c) => ({ operation: "add_effect", clip_id: c, effect: i.id })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
   else if (i.kind === "look") await edit(target.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: i.id, lut_intensity: 1 } })), `Apply ${i.label}`);
-  else if (i.kind === "transition") { const t = { kind: i.id, duration: Math.round(f * 0.6) }; if (await edit(target.map((c) => ({ operation: "set_transition", clip_id: c, edge: "in", transition: t })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
+  else if (i.kind === "transition") { const t = { kind: i.id, duration: Math.max(1, Math.round(rate() * (app().settings.transition_seconds ?? 0.6))) }; if (await edit(target.map((c) => ({ operation: "set_transition", clip_id: c, edge: "in", transition: t })), `Add ${i.label}`)) put({ sel: target, clipTab: "effects", right: "props" }); }
 }
 /** Puts an effect over the whole picture for a few seconds, as an adjustment layer. */
 export async function overAll(i: DragItem, frame: number, track?: string) {
@@ -248,7 +248,7 @@ const fits = (n: number, ...c: (Clip | undefined)[]) => Math.max(1, Math.min(n, 
 export async function cutTo(k: Cut, kind: string | null, label = "transition") {
   const p = project(), c = findClip(p, k.clip); if (!p || !c) return put({ cut: null });
   const was = k.edge === "in" ? c.clip.transition_in : c.clip.transition_out, a = k.edge === "in" ? joins(p).find((x) => x.c.id === k.clip)?.a : undefined;
-  const v = await edit([{ operation: "set_transition", clip_id: k.clip, edge: k.edge, transition: kind ? { ...(was ?? {}), kind, duration: was?.duration ?? fits(Math.round(rate() * 0.6), c.clip, a) } : null }], kind ? `Add ${label}` : "Remove transition");
+  const v = await edit([{ operation: "set_transition", clip_id: k.clip, edge: k.edge, transition: kind ? { ...(was ?? {}), kind, duration: was?.duration ?? fits(Math.round(rate() * (app().settings.transition_seconds ?? 0.6)), c.clip, a) } : null }], kind ? `Add ${label}` : "Remove transition");
   if (v) put({ cut: k });
 }
 /** The same transition on every cut of the video tracks. */

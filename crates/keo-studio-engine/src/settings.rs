@@ -10,6 +10,11 @@ fn defaults() -> Value {
     "accent": "#2f7cf6", "guides": "none", "safe_area": false, "motion_path": true, "power": "auto", "previews": "auto",
     // Ask GitHub for a newer version when the app opens
     "updates": true,
+    // The user's look, and what new things start with
+    "shade": "charcoal", "corners": "soft", "app_font": "", "clip_colors": {}, "examples": true, "start_with": "home", "follow_play": true,
+    "still_seconds": 5.0, "title_seconds": 4.0, "transition_seconds": 0.6,
+    // Speech and translation on this computer
+    "listen_with": "best", "translator": true, "translate_with": "", "translate_to": "ta",
     // AI apps on this computer
     "mcp": false, "mcp_frames": false }).as_object().unwrap().clone());
     d
@@ -39,5 +44,7 @@ pub fn apply() {
     let dir = |k: &str| get(k).as_str().filter(|s| !s.is_empty()).map(Into::into);
     keo_core::set_cache_folder(dir("cache_folder")); keo_core::set_projects_folder(dir("projects_folder"));
     keo_core::machine::choose(get("power").as_str().unwrap_or("auto"));
+    keo_local_ai::speech::prefer_fast(get("listen_with") == "fast");
+    keo_timeline::ops::set_still_seconds(get("still_seconds").as_f64().unwrap_or(5.0));
     keo_media::thumbs::set_quality(get("thumb_quality").as_u64().unwrap_or(320) as u32);
 }

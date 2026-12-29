@@ -465,6 +465,14 @@ mod shaping {
     }
     #[test]
     #[cfg(target_os = "macos")]
+    fn vowel_signs_do_not_lie_on_the_next_letter() {
+        for (font, both, a, b) in [("Tamil Sangam MN", "நாநா", "நா", "நா"), ("Kohinoor Devanagari", "काका", "का", "का"), ("Malayalam Sangam MN", "പോപോ", "പോ", "പോ"), ("Kohinoor Bangla", "কোকো", "কো", "কো"), ("Noto Sans Kannada", "ಚಾಚಾ", "ಚಾ", "ಚಾ")] {
+            let t = TextProps { font: font.into(), ..Default::default() };
+            assert!(extent(&t, both) > (extent(&t, a) + extent(&t, b)) * 0.97, "{font}: {} {}", extent(&t, both), extent(&t, a));
+        }
+    }
+    #[test]
+    #[cfg(target_os = "macos")]
     fn a_word_is_as_wide_beside_english_as_alone() {
         for (font, w) in [("Tamil Sangam MN", "விலிருந்து"), ("Kohinoor Devanagari", "नमस्ते")] {
             let t = TextProps { font: font.into(), ..Default::default() };

@@ -1,7 +1,7 @@
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call } from "../api";
-import { fail, put, task, useApp } from "../hooks";
+import { fail, put, refreshLibrary, task, useApp } from "../hooks";
 import { Btn } from "../ui";
 
 /** What the speech models can listen to. Indian languages first. */
@@ -12,12 +12,14 @@ export const isIndian = (l: string) => INDIAN.some((x) => x[0] === l);
 export const canLatin = (l: string) => isIndian(l) && l !== "ur";
 export const latinName = (l: string) => (l === "ta" ? "Tanglish" : l === "hi" ? "Hinglish" : "English letters");
 
-/** Offers the larger speech model, says what it costs, and shows how far the download is. */
-export function Better({ lang, always }: { lang: string; always?: boolean }) {
-  const ready = useApp((s) => s.lib?.better_captions), t = useApp((s) => s.status?.tasks.find((t) => t.kind === "speech_model" && t.state === "running")), [part, setPart] = useState(0);
-  useEffect(() => { if (!ready && !t) call("speech_model").then((v) => setPart(v.part)).catch(() => {}); }, [ready, !!t]);
-  if (ready) return always ? <div className="better on"><b>Better captions are on</b><p>Every language is heard with the larger model.</p><Btn kind="quiet" onClick={() => put({ modal: { kind: "confirm", title: "Remove better captions?", text: "This frees 574 MB. Captions go back to the smaller model, which is weaker in Indian languages. You can download it again.", yes: "Remove", run: () => call("speech_model_remove").then(() => import("../hooks").then((h) => h.refreshLibrary())).catch(fail) } })}>Remove</Btn></div> : null;
-  if (!t && !always && !isIndian(lang) && lang !== "") return null;
-  return <div className="better"><b>Better captions for Tamil, Hindi and more</b><p>{t ? `Downloading… ${Math.round(t.progress * 100)}% of 574 MB. You can keep editing.` : isIndian(lang) && lang !== "ta" ? "The small model that comes with KEO cannot write this language well. This larger one can." : "A larger speech model that is much more accurate in Indian languages. It runs on this computer."}</p>
-    {t ? <div className="row"><progress max={1} value={t.progress} /><Btn kind="quiet" onClick={() => call("task_cancel", { id: t.id }).catch(fail)}>Stop</Btn></div> : <Btn onClick={() => task("speech_model_get")}><Download size={13} />{part > 0 ? `Continue download (${Math.round((part / 574041195) * 100)}% done)` : "Download once, 574 MB"}</Btn>}{!t && <small>Whisper Large v3 Turbo, from huggingface.co. Free. Slower than the small model.</small>}</div>;
+const useAdding = () => useApp((s) => s.status?.tasks.find((t) => t.kind === "translator" && t.state === "running"));
+/** The offline translator: adds itself once, and says how far it is. */
+export function Translator({ always }: { always?: boolean }) {
+  const ready = useApp((s) => s.lib?.translator), t = useAdding(), [m, setM] = useState<any>(null);
+  useEffect(() => { let live = true; call("translator").then((v) => live && setM(v)).catch(() => {}); return () => { live = false; }; }, [ready, !!t]);
+  useEffect(() => { if (!t && m?.ready && !ready) refreshLibrary().catch(fail); }, [t, m, ready]);
+  if (ready) return always ? <div className="better on"><b>Offline translator is ready</b><p>102 languages. Nothing leaves your computer.</p><Btn kind="quiet" onClick={() => put({ modal: { kind: "confirm", title: "Remove the offline translator?", text: "This frees 1.35 GB. Captions can then only be translated by an AI provider or through KEO MCP. You can add it again.", yes: "Remove", run: () => call("translator_remove").then(refreshLibrary).catch(fail) } })}>Remove</Btn></div> : null;
+  if (!m?.supported) return null;
+  return <div className="better"><b>{t ? "Adding the offline translator" : "Offline translator"}</b><p>{t ? `${Math.round(t.progress * 100)}% of 1.35 GB. You can keep editing. Translation works as soon as it is here.` : "Translates captions into 102 languages on this computer, free and private."}</p>
+    {t ? <div className="row"><progress max={1} value={t.progress} aria-label="Download" /><Btn kind="quiet" onClick={() => call("task_cancel", { id: t.id }).catch(fail)}>Stop</Btn></div> : <Btn onClick={() => task("translator_get")}><Download size={13} />{m.part > 0 ? `Continue (${Math.round((m.part / m.bytes) * 100)}% done)` : "Add it, 1.35 GB once"}</Btn>}{!t && <small>{m.name}, from {m.from}. Apache 2.0 licence.</small>}</div>;
 }

@@ -1,5 +1,30 @@
 # What is new
 
+## 0.9.0
+
+- The better speech model is built in and used from the start. Nothing to download for good captions in Tamil, Hindi and other languages
+- Offline translator for 102 languages. It adds itself once, the first time KEO Studio opens (1.35 GB), and then captions are translated on your computer, free and private
+- Pictures instead of words on the right: every AI tool shows what it does, and blend modes, masks, looks, speed ramps, equaliser settings and starter effects are picked by picture
+- The sound of a clip is drawn with its real volume and fades
+- Opening screen with new pictures, who made KEO Studio, its rights and licences, and what is new
+- Make it yours: five greys, any button colour, colours for clips, square, soft or round corners, your own interface font, usual lengths for pictures, titles and transitions, and what opens first
+- Windows: opening a project while KEO Studio is running uses the window you have instead of starting a second copy. New pictures in the setup program
+- Mac: a new installer window full of drawings
+- Fixed: letters with vowel signs in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and other scripts were drawn on top of each other in titles and captions
+- Fixed: tools that cannot work on the selected clip are no longer offered on it
+- If you had downloaded Better captions before, that copy is removed, because the same model now comes with the app
+
+## 0.8.0
+
+- Eighty new effects in five groups
+  - Folk Art: Madhubani, Warli, Tanjore, Kalamkari, Patachitra, Mughal Miniature, Gond, Pichwai, papel picado and more
+  - Materials: moss, stone, chrome, jelly, resin, kintsugi, latte art, gingerbread, chalk, beads and more
+  - Illustration: scratchboard, stippling, travel poster, pulp cover, sticker, manga hatching, dreamcore, cassette futurism and more
+  - Darkroom: pinhole, star trails, light ribbon, panning blur, caustics, schlieren, ambrotype, solarization, photogram and more
+  - VFX: crumble to dust, cake, freeze and shatter, liquid metal, outfit colour, infinite zoom, 3D parallax, portal, HUD and more
+- Text behind person: one press puts a title between a person and their background
+- New cover pictures for effects, filters, animations and transitions, and a new picture on the start page
+
 ## 0.7.0
 
 - Smoother playback: no freeze when it starts, and edits in long projects no longer slow the window down

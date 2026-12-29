@@ -1,4 +1,6 @@
 //! Recording into a project. A tone and a test picture stand in for the microphone and the screen.
+//! Left out of release builds: the stand-ins do not exist there, and the test would open the real microphone.
+#![cfg(debug_assertions)]
 use keo_studio_engine::dispatch;
 use serde_json::{json, Value};
 use std::path::PathBuf;

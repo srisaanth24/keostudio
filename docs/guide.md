@@ -8,6 +8,8 @@ Lost? Press **Ask KEO** at the top (⌘F) and ask in English, Tamil or Hindi wor
 
 ## 1. Start
 
+![Opening screen](pictures/start.jpg)
+
 Choose Blank project, one of twenty templates, or the sample film. Set the frame shape below the player: 9:16 for Reels and Shorts, 16:9 for YouTube.
 
 ## 2. Bring in files
@@ -29,8 +31,13 @@ You can also record your voice (R), or the screen under Tools > Record.
 
 ## 4. Make it look good
 
+Select a clip and look at the right. Tools show a picture of what they do; the small i explains them in words. Blend modes, masks, looks, speed ramps and equaliser settings are picked by picture.
+
+![The right side](pictures/right.jpg)
+
 - **Transitions:** click the block between two clips.
-- **Effects and filters:** pick one for the selected clip or for the whole picture.
+- **Effects and filters:** pick one for the selected clip or for the whole picture. Folk Art, Materials, Illustration, Darkroom and VFX look best on a clip with a person: they find the person and change what is behind them.
+- **Effects that build up**, such as Crumble to Dust or Turn to Cake, run over the length of the clip. Begins At and Gone At set when.
 - **Colour:** wheels for shadows, midtones and highlights, plus auto colour.
 - **Background:** select a clip and press Cut out (⇧B). Put a picture on the track below.
 
@@ -39,7 +46,9 @@ You can also record your voice (R), or the screen under Tools > Record.
 ## 5. Words
 
 - **Titles** are under Text > Add, with In and Out animations on the right.
-- **Automatic captions** are under Text > Captions (⇧C): Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi, Urdu, Assamese, Nepali, Sanskrit, English and more. Choose the language's own letters, or English letters (Tanglish, Hinglish).
+- **A title behind a person:** select the title and press Put behind the person on the right.
+- **Automatic captions** are under Text > Captions (⇧C): Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi, Urdu, Assamese, Nepali, Sanskrit, English and more. Choose the language's own letters, or English letters (Tanglish, Hinglish). **Write them in** puts them straight into another language.
+- **Translate** makes finished captions again in one of 102 languages, on your computer. The translator adds itself once, the first time KEO Studio opens (1.35 GB). Read the lines before you publish.
 - **Motion graphics** such as name tags, charts, counters and countdowns are under Elements.
 
 ![Text](pictures/text.jpg)
@@ -64,3 +73,10 @@ You can also record your voice (R), or the screen under Tools > Record.
 Press **Export** (⌘E). Pick where the video is for, check the name, and press Export. H.264 plays everywhere; H.265, AV1 and ProRes are offered where the computer supports them.
 
 Save your project with ⌘S. KEO Studio also keeps a recovery copy while you work, and older saves are under the project name > Version history.
+
+## 9. Make it yours
+
+- **Customise** at the top right moves and resizes panels, chooses which buttons are shown, and saves layouts. Its Look page has five greys, the button colour, clip colours, corners, letters and sizes.
+- **Settings > Editing** holds the usual spoken language, the language to translate into, the caption style, and how long new pictures, titles and transitions are.
+- **Settings > General** decides what opens first, how hard KEO Studio works, and whether tools show pictures or words.
+- **Keyboard shortcuts** can all be changed from the keyboard button at the top.

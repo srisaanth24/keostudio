@@ -3,6 +3,7 @@ import { useState } from "react";
 import { app, edit, live, play, put, rate, seek, settle, useApp, usePlay, useProject } from "../hooks";
 import { touch } from "../Preview";
 import { seqOf } from "../store";
+import { Face, Try } from "../Picks";
 import type { AnimationDef, Clip, ClipAnimation, Slot } from "../types";
 import { Btn, cx, Empty, Icon, Pic, Row, Search, Section, Slider, Tabs } from "../ui";
 
@@ -37,14 +38,14 @@ export function AnimationCard({ c, slot }: { c: Clip; slot: Slot }) {
   if (!a) return null;
   const other = slot === "in" ? c.animation_out : slot === "out" ? c.animation_in : null, max = slot === "combo" ? 10 : Math.max(0.1, Math.min(5, slot === "out" ? (c.duration - (other?.duration ?? 0)) / r : c.duration / r));
   const set = (v: Partial<ClipAnimation>, done: boolean) => live(`${c.id}an${slot}`, [{ operation: "set_animation", clip_id: c.id, slot, animation: { ...a, ...v } }], "Change animation").then(() => { if (done) settle(); });
-  return <div className="card"><header><b>{SLOTS.find((x) => x[0] === slot)![1]}: {d?.name ?? a.kind}</b><button className="link" onClick={() => watch(c, slot)}>Play</button><Icon label={`Remove ${slot} animation`} onClick={() => send([c], slot, () => null, "Remove animation")}><Trash2 size={12} /></Icon></header>
+  return <div className="card"><header><Face kind="animation" id={`${slot}:${a.kind}`} strip={slot} /><b>{SLOTS.find((x) => x[0] === slot)![1]}: {d?.name ?? a.kind}</b><button className="link" onClick={() => watch(c, slot)}>Play</button><Icon label={`Remove ${slot} animation`} onClick={() => send([c], slot, () => null, "Remove animation")}><Trash2 size={12} /></Icon></header>
     <Row label={slot === "combo" ? "Cycle" : "Length"}><Slider label={slot === "combo" ? "Length of one cycle" : "Length"} value={a.duration / r} min={0.1} max={max} digits={2} unit="s" home={d?.seconds ?? 0.6} onChange={(v, done) => set({ duration: Math.max(1, Math.round(v * r)) }, done)} /></Row>
     {d?.adjustable && <Row label="Intensity"><Slider label="Intensity" value={a.intensity * 100} min={0} max={200} unit="%" home={100} onChange={(v, done) => set({ intensity: v / 100 }, done)} /></Row>}</div>;
 }
 /** Shown with a clip's other effects. */
 export function AnimationSection({ c }: { c: Clip }) {
-  const none = SLOTS.every(([s]) => !animationOf(c, s));
-  return canAnimate(c) ? <Section title="Animations" right={<button className="link" onClick={() => put({ tab: "motion", motionTab: "animations" })}>Browse</button>}>{none && <p className="mute">No animations on this clip.</p>}{SLOTS.map(([s]) => <AnimationCard key={s} c={c} slot={s} />)}</Section> : null;
+  const lib = useApp((s) => s.lib)!, none = SLOTS.every(([s]) => !animationOf(c, s));
+  return canAnimate(c) ? <Section title="Animations" right={<button className="link" onClick={() => put({ tab: "motion", motionTab: "animations" })}>Browse</button>}>{none && <Try kind="animation" strip="in" ids={["pop", "rise", "zoom_in"].filter((id) => lib.animations.some((a) => a.id === id && !a.combo)).slice(0, 3)} run={(id) => { const d = lib.animations.find((a) => a.id === id && !a.combo); if (d) apply(d, "in"); }} />}{SLOTS.map(([s]) => <AnimationCard key={s} c={c} slot={s} />)}</Section> : null;
 }
 export function Animations({ c }: { c: Clip }) {
   const lib = useApp((s) => s.lib)!, n = useApp((s) => s.sel.length), [slot, setSlot] = useState<Slot>("in"), [q, setQ] = useState(""), [cat, setCat] = useState("all"), on = animationOf(c, slot);

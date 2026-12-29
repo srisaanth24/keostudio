@@ -1,0 +1,3 @@
+// The picture without the person: their place is filled with what is around them.
+fn clean(q: vec2f) -> f32 { return 1.0 - smoothstep(0.02, 0.2, matte(q)); }
+fn fx(uv: vec2f) -> vec4f { let o = tex(uv); if (!has()) { return o; } let m = grow(uv, 26.0); if (m < 0.01) { return o; } var r = vec4f(0.0); var w = 0.0; let j = hash(uv * u.res) * 6.28; for (var i = 0; i < 64; i++) { let a = f32(i) * 2.39996 + j * 0.15; let d = 34.0 + 640.0 * (f32(i) + 0.5) / 64.0; let q = uv + vec2f(cos(a), sin(a) * 0.8) * px(d); let k = clean(q) * clean(q - vec2f(cos(a), sin(a)) * px(26.0)) * inside(q) / (d * d); r += tex(q) * k; w += k; } if (w < 0.00000001) { return o; } return mix(o, r / w, m); }

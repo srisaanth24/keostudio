@@ -1,4 +1,6 @@
 //! Uses a tone and a test picture. Every test starts with `dir()`, which switches them on, so no microphone or screen is opened.
+//! Left out of release builds: the stand-ins do not exist there, and the test would open the real microphone.
+#![cfg(debug_assertions)]
 use keo_capture::{screen, wav::Wav, Mic, Shot};
 use std::path::{Path, PathBuf};
 use std::time::Duration;

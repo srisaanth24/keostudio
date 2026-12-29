@@ -12,6 +12,7 @@ vendor/webview2/
 vendor/speech/
 vendor/speech-windows/
 vendor/models/speech.bin
+vendor/models/speech-better.bin
 # Private notes
 docs/capcut-*.md
 docs/images/

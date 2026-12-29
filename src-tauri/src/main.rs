@@ -85,6 +85,36 @@ fn guard(app: &tauri::App) {
         ffi::class_addMethod(ffi::object_getClass(d).cast_mut(), sel!(applicationShouldTerminate:), imp, c"Q@:@".as_ptr());
     }
 }
+/// One KEO Studio at a time on Windows: two copies would write the same settings and recovery files.
+/// A second start, for example a double-click on a project, passes the file to the first copy and ends.
+#[cfg(windows)]
+mod one {
+    use std::{path::PathBuf, sync::OnceLock, time::Duration};
+    use windows_sys::Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{AllowSetForegroundWindow, PostMessageW, RegisterWindowMessageW, ASFW_ANY, HWND_BROADCAST}};
+    fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+    fn note() -> PathBuf { keo_core::data_dir().join("open-request.txt") }
+    pub fn message() -> u32 { static M: OnceLock<u32> = OnceLock::new(); *M.get_or_init(|| { let n = wide("KEO Studio: open a project"); /* SAFETY: a valid string that ends in zero. */ unsafe { RegisterWindowMessageW(n.as_ptr()) } }) }
+    /// What a second start asked for. Empty when it only wants the window to come forward.
+    pub fn take() -> Option<String> { let t = std::fs::read_to_string(note()).ok()?; let _ = std::fs::remove_file(note()); Some(t) }
+    /// True when another copy took over and this one should end.
+    pub fn hand_over(file: Option<&str>) -> bool {
+        let n = wide("Local\\KEO Studio is open");
+        // SAFETY: a valid name; the handle is kept until the program ends, which is what marks it as open.
+        let there = unsafe { let h = CreateMutexW(std::ptr::null(), 0, n.as_ptr()); !h.is_null() && GetLastError() == ERROR_ALREADY_EXISTS };
+        let _ = std::fs::create_dir_all(keo_core::data_dir());
+        if !there { let _ = std::fs::remove_file(note()); return false; }
+        if std::fs::write(note(), file.unwrap_or_default()).is_err() { return false; }
+        // The other copy may still be starting, so ask more than once. If it never answers it has stopped, and this copy opens as usual.
+        for _ in 0..40 {
+            // SAFETY: plain messages without pointers.
+            unsafe { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(HWND_BROADCAST, message(), 0, 0); }
+            std::thread::sleep(Duration::from_millis(200));
+            if !note().exists() { return true; }
+        }
+        let _ = std::fs::remove_file(note());
+        false
+    }
+}
 /// Shutting down or signing out of Windows. Windows shows the reason and lets the user go back or continue anyway.
 #[cfg(windows)]
 fn guard(app: &tauri::App) {
@@ -100,6 +130,13 @@ fn guard(app: &tauri::App) {
                     return 0;
                 }
                 ShutdownBlockReasonDestroy(h);
+            }
+            if m == one::message() {
+                if let (Some(a), Some(file)) = (APP.get(), one::take()) {
+                    if let Some(w) = a.webview_windows().values().next() { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+                    if !file.is_empty() { *a.state::<Pending>().0.lock().unwrap() = Some(file.clone()); let _ = a.emit("keo-open", file); }
+                }
+                return 0;
             }
             if m == WM_ENDSESSION && w == 0 { ShutdownBlockReasonDestroy(h); }
             DefSubclassProc(h, m, w, l)
@@ -129,6 +166,8 @@ fn main() {
     // Started by an AI app such as Claude: speak to it instead of opening a window.
     if std::env::args().any(|a| a == "--mcp") { return keo_studio_engine::mcp::stdio(); }
     let first = std::env::args().skip(1).find(|a| a.ends_with(".keo") || a.ends_with(".keoz"));
+    #[cfg(windows)]
+    if one::hand_over(first.as_deref()) { return; }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

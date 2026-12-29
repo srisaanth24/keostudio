@@ -42,7 +42,7 @@ fn every_tool_works() {
 
     // Footage: a face that drifts across the picture while someone talks, with a pause.
     let (face, voice, film) = (root.join("face.jpg"), root.join("voice.aiff"), root.join("talk.mp4"));
-    std::fs::write(&face, include_bytes!("../assets/portrait.jpg")).unwrap();
+    std::fs::write(&face, include_bytes!("../assets/hiker.jpg")).unwrap();
     let spoken = cfg!(target_os = "macos") && std::process::Command::new("say").arg("-o").arg(&voice).arg("Hello and welcome to my channel. [[slnc 1500]] Today we are going to the beach.").status().is_ok_and(|s| s.success());
     let mut c = keo_media::ffmpeg();
     c.args(["-loop", "1", "-framerate", "30", "-i"]).arg(&face);
@@ -134,6 +134,14 @@ fn every_tool_works() {
     a.go("track_motion", json!({"clip_id": clip}));
     a.go("attach_to_motion", json!({"tracked_clip_id": clip, "clip_id": title, "follow_size": false}));
     a.go("hide_tracked", json!({"clip_id": clip, "style": "blur", "width": 200, "height": 200}));
+    // A title over footage goes behind the person: their cut-out lands right above it, for as long as the title lasts, without sound.
+    let o = a.go("edit_timeline", json!({"commands": [{"operation": "add_text", "start": 10, "duration": 30, "text": {"content": "BEHIND"}}]}));
+    let over = o["created"].as_array().unwrap().last().unwrap().clone();
+    a.go("text_behind_person", json!({"clip_id": over}));
+    let q = dispatch("state", json!({})).unwrap()["project"]["sequences"][0]["tracks"].as_array().unwrap().clone();
+    let at = q.iter().position(|t| t["clips"].as_array().unwrap().iter().any(|c| c["id"] == over)).unwrap();
+    let copy = &q[at + 1]["clips"][0];
+    assert!(copy["start"] == 10 && copy["duration"] == 30 && copy["audio"]["muted"] == true && copy["effects"].as_array().unwrap().iter().any(|e| e["kind"] == "remove_background"), "{copy}");
     let p = dispatch("state", json!({})).unwrap()["project"].clone();
     let t = p["sequences"][0]["tracks"].as_array().unwrap().iter().flat_map(|t| t["clips"].as_array().unwrap()).find(|c| c["id"] == json!(clip)).unwrap()["tracking"][0]["id"].clone();
     a.go("delete_tracking", json!({"clip_id": clip, "tracking": t}));

@@ -1,8 +1,8 @@
 //! What is said in the project, word by word. Each file is listened to once, on this computer; the words are kept with the file,
-//! so the transcript follows the timeline through every later edit. Also looks after the larger speech model the user can add.
+//! so the transcript follows the timeline through every later edit.
 use crate::{media, tasks::{self, Ctx}, tools, translate, Engine};
 use keo_core::{invalid, KeoError, Result};
-use keo_local_ai::{letters, speech::{self, Better}};
+use keo_local_ai::{letters, speech};
 use keo_project::store;
 use keo_timeline::*;
 use serde::{Deserialize, Serialize};
@@ -19,27 +19,12 @@ const KIND: &str = "words";
 const VERSION: &str = "keo-words-1";
 fn read(k: &str) -> Option<Spoken> { store().fact(k, KIND, VERSION) }
 
-// The larger speech model
-pub fn model() -> Value {
-    let part = std::fs::metadata(Better::path().with_extension("part")).map(|m| m.len()).unwrap_or(0);
-    json!({"ready": Better::ready(), "bytes": Better::BYTES, "part": part, "name": "Whisper Large v3 Turbo", "from": "huggingface.co", "indian": speech::INDIAN})
-}
-pub fn get_model() -> Value {
-    tasks::spawn("speech_model", "Downloading better captions", |c| {
-        if Better::ready() { return Ok(json!({"message": "Better captions are ready"})); }
-        c.note("From huggingface.co. You can keep editing.");
-        keo_provider::fetch::download("The speech model", Better::URL, &Better::path(), Better::BYTES, Better::SHA256, &|v| c.progress(v))?;
-        Ok(json!({"message": "Better captions are ready"}))
-    })
-}
-pub fn remove_model() -> Result<()> { for f in [Better::path(), Better::path().with_extension("part")] { if f.exists() { std::fs::remove_file(f)?; } } Ok(()) }
-
 /// Stops with a clear reason when the small model wrote a language in the letters of another one.
 fn check_letters(words: &[Said], lang: &str) -> Result<()> {
     let all: String = words.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ");
     if all.is_empty() || letters::right_script(lang, &all) { return Ok(()); }
     let name = translate::language(lang).map(|l| l.1).unwrap_or("this language");
-    invalid(if Better::ready() { format!("The speech was not clear enough to write in {name}. Check the spoken language and try again.") } else { format!("The small speech model cannot write {name} properly. Add Better captions (574 MB, once) in Text, Captions, and try again.") })
+    invalid(if speech::best() { format!("The speech was not clear enough to write in {name}. Check the spoken language and try again.") } else { format!("The fast speech model cannot write {name} properly. Choose Best quality in Settings, Editing, and try again.") })
 }
 pub fn to_latin(w: &mut [Said], lang: &str) { for x in w { x.0 = letters::latin(&x.0, lang); } }
 /// Captions from words, with letters and typeface that suit the language.
@@ -100,7 +85,7 @@ fn lines(p: &Project) -> (Vec<Line>, Vec<(String, String)>) {
 }
 pub fn view(p: &Project) -> Value {
     let (l, todo) = lines(p);
-    let old = !Better::ready() && l.iter().any(|l| speech::INDIAN.contains(&l.language.as_str()));
+    let old = !speech::best() && l.iter().any(|l| speech::INDIAN.contains(&l.language.as_str()));
     json!({"parts": l.iter().map(|l| json!({"clip": l.clip, "media": l.media, "name": l.name, "language": l.language, "start": l.start, "end": l.end, "words": l.words})).collect::<Vec<_>>(), "todo": todo, "small_model": old})
 }
 /// Every word on the timeline with its times in seconds, and the language of most of them.

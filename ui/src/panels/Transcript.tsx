@@ -4,8 +4,8 @@ import { call, pickSave } from "../api";
 import { act, app, fail, now, rate, seek, setting, task, toast, useApp, usePlay } from "../hooks";
 import { touch } from "../Preview";
 import { clock } from "../types";
-import { Btn, cx, Empty, Icon, menu, Num, Row, Search, Section, Select, Toggle } from "../ui";
-import { Better, SPOKEN } from "./Speech";
+import { Btn, cx, Empty, Icon, menu, Num, Row, Search, Section, Select, Toggle, Example } from "../ui";
+import { SPOKEN } from "./Speech";
 
 /** Index in the file, text, first and last frame on the timeline. */
 type Word = [number, string, number, number];
@@ -61,10 +61,9 @@ export function Transcript() {
   const pick = <Row label="Spoken language"><Select label="Spoken language" value={lang} options={SPOKEN} onChange={(x) => { setLang(x); setting("spoken", x); }} /></Row>;
   if (!v) return null;
   const busy = !!running;
-  if (!words.length) return <><Section title="Transcript"><p className="mute">Turns the speech on your timeline into text. Then you can find any sentence, jump to it, and cut the video by deleting words. It runs on this computer.</p>{pick}<Better lang={lang} /><Btn kind="main" disabled={busy || (!v.todo.length && !v.parts.length)} onClick={() => make({ again: !v.todo.length })}><Wand2 size={13} />{busy ? `Listening… ${Math.round(running!.progress * 100)}%` : "Write the transcript"}</Btn></Section>{!v.todo.length && !busy && <Empty title={v.parts.length ? "No speech was found" : "No speech on the timeline"}>{v.parts.length ? "Check the spoken language and try again." : "Add a video or a recording with someone talking."}</Empty>}</>;
+  if (!words.length) return <><Section title="Transcript"><Example id="transcript" alt="Speech turned into text, with one word cut out" /><p className="mute">Delete words to cut the video. It runs on this computer.</p>{pick}<Btn kind="main" disabled={busy || (!v.todo.length && !v.parts.length)} onClick={() => make({ again: !v.todo.length })}><Wand2 size={13} />{busy ? `Listening… ${Math.round(running!.progress * 100)}%` : "Write the transcript"}</Btn></Section>{!v.todo.length && !busy && <Empty title={v.parts.length ? "No speech was found" : "No speech on the timeline"}>{v.parts.length ? "Check the spoken language and try again." : "Add a video or a recording with someone talking."}</Empty>}</>;
   return <div className="script">
     {!!v.todo.length && <div className="note"><span>{v.todo.length === 1 ? `${v.todo[0][1]} is not written down yet.` : `${v.todo.length} files are not written down yet.`}</span><Btn disabled={busy} onClick={() => make()}>{busy ? `Listening… ${Math.round(running!.progress * 100)}%` : "Write them down"}</Btn></div>}
-    {v.small_model && <Better lang="ta" />}
     <div className="find"><Search value={q} onChange={(x) => { setQ(x); setHit(0); }} placeholder="Find words" />{q.trim() && <button className="count" title="Go to the next one" onClick={() => next()}>{hits.length ? `${hit + 1} of ${hits.length}` : "None"}</button>}{!!hits.length && <Icon label="Next match" onClick={() => next()}><SkipForward size={13} /></Icon>}</div>
     <div className="words" ref={box} tabIndex={0} role="textbox" aria-readonly aria-label="Transcript" onPointerDown={press} onPointerMove={drag} onDoubleClick={(e) => { const i = word(e); if (i !== null) setFixing(i); }} onKeyDown={keys} onContextMenu={(e) => { const i = word(e); if (i === null) return; if (!sel || i < sel[0] || i > sel[1]) setSel([i, i]); const s: [number, number] = sel && i >= sel[0] && i <= sel[1] ? sel : [i, i]; menu(e, [{ label: "Cut from the video", key: "Del", run: () => cut([around(words, s[0], s[1])], "Cut from the transcript") }, { label: "Correct the word", key: "Enter", run: () => setFixing(i) }, null, { label: "Mark as range", run: () => useApp.setState({ range: [words[s[0]].a, words[s[1]].b] }) }, { label: "Copy", run: () => navigator.clipboard.writeText(text(s[0], s[1])) }]); }}>
       {paras.map((p, n) => <Para key={`${p}:${words[p].media}:${words[p].i}`} from={p} words={words.slice(p, paras[n + 1] ?? words.length)} time={clock(words[p].a / r)} hits={hitset} />)}</div>

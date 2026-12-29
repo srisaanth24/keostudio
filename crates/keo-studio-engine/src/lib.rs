@@ -260,6 +260,8 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
             let (rev, dirty) = e.open.lock().as_ref().map(|o| (o.revision(), o.saved != o.revision())).unwrap_or((0, false));
             json!({"revision": rev, "dirty": dirty, "playing": playing, "frame": frame, "quality": quality, "loop": loop_range, "volume": volume, "recording": record::status(), "tasks": tasks::list(), "exports": keo_export::queue().list(), "problems": *view().problems.lock(), "error": *view().error.lock(), "sound_busy": keo_audio::pcm::store().busy(), "demo": *e.demo.lock(), "source": media::source::status(), "media_rev": media::rev(), "imports": media::import::status(), "audition": e.audition.lock().is_some(), "show": mcp::control::for_window().0, "changes": mcp::control::for_window().1, "level": keo_core::machine::name()})
         }
+        "news" => json!({"text": include_str!("../../../CHANGELOG.md")}),
+        "licences" => json!([{"name": "Speech, translation and vision", "text": include_str!("../../../src-tauri/licenses/AI-models.txt")}, {"name": "FFmpeg", "text": if cfg!(windows) { concat!(include_str!("../../../src-tauri/licenses-windows/FFmpeg.txt"), "\n\n", include_str!("../../../src-tauri/licenses-windows/LGPL-3.0.txt")) } else { include_str!("../../../src-tauri/licenses/FFmpeg.txt") }}, {"name": "Libraries", "text": include_str!("../../../src-tauri/licenses/Libraries.txt")}]),
         "about" => json!({"version": env!("CARGO_PKG_VERSION"), "gpu": keo_render::gpu::gpu().map(|g| g.name.clone()).unwrap_or_else(|e| e.to_string()), "projects": projects_dir(), "data": keo_core::data_dir(), "level": keo_core::machine::name(), "memory_gb": keo_core::machine::memory_gb().round(), "cores": keo_core::machine::cores()}),
         "library" => library::all(),
 
@@ -476,13 +478,20 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "hide_face" => { let (id, fx) = (s("clip")?.to_string(), a["effect"].as_str().unwrap_or("pixelate").to_string()); tool("Hide face", Box::new(move |p, c| tools::hide_face(p, &id, &fx, c))) }
         "track_attach" => { let p = e.project()?; let c = tools::attach(&p, s("clip")?, a["tracking"].as_str().unwrap_or(""), s("target")?, a["mask"].as_str(), a["scale"] == json!(true), a["rotation"] == json!(true))?; e.commit("Attach to motion", "", |p| ops::apply(p, &c))?; e.state()? }
         "track_hide" => { let p = e.project()?; let (q, _) = tools::hide_tracked(&p, s("clip")?, a["tracking"].as_str().unwrap_or(""), a["effect"].as_str().unwrap_or("pixelate"), a["width"].as_f64().unwrap_or(260.0), a["height"].as_f64().unwrap_or(260.0))?; e.commit("Hide tracked area", "", |_| Ok((q, ())))?; e.state()? }
+        "text_behind" => { let p = e.project()?; let (q, _) = tools::text_behind(&p, s("clip")?)?; e.commit("Text behind person", "", |_| Ok((q, ())))?; e.state()? }
         "track_delete" => { let (id, t) = (s("clip")?, s("tracking")?); e.commit("Delete tracking", "", |p| { let mut v = tools::clip(p, id)?.tracking.clone(); v.retain(|x| x.id != t); ops::apply(p, &[EditCommand::SetTracking { clip_id: id.into(), tracking: v }]) })?; e.state()? }
 
         // Captions
         "captions" => {
             let (style, words, lang) = (caption_style(a["style"].as_str().unwrap_or("caption_box")), n("words").unwrap_or(7).clamp(1, 20) as usize, a["language"].as_str().map(str::to_string));
             let range: Option<(i64, i64)> = arg(a, "range")?;
-            let (cloud, english, latin) = (a["engine"] == "openai", a["translate"] == json!(true), a["letters"] == "latin");
+            let (cloud, latin) = (a["engine"] == "openai", a["letters"] == "latin");
+            // Captions can be written in another language straight away.
+            let into = match a["into"].as_str().filter(|s| !s.is_empty()) { Some(s) => Some(translate::language(s)?), None if a["translate"] == json!(true) => Some(translate::language("en")?), None => None };
+            let own = keo_local_ai::translate::available();
+            // Without the translator, the small speech model can still write English.
+            let english = into.is_some_and(|l| l.0 == "en") && !own && !cloud;
+            if into.is_some() && !own && !english { return invalid("Add the offline translator first. It is in Text, Translate."); }
             if cloud { assistant::allowed("openai")?; }
             tasks::spawn("captions", "Creating captions", move |c| {
                 let p = e.project()?;
@@ -490,14 +499,26 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
                 if y <= x { return invalid("The timeline is empty"); }
                 let (mut w, mut l) = if cloud { (assistant::transcribe(&p, x, y, lang.as_deref(), c)?, lang.clone().unwrap_or_default()) } else { assistant::listen(&p, x, y, lang.as_deref(), english, c)? };
                 if english { l = "en".into(); }
+                if let Some(to) = into.filter(|t| own && t.0 != l) {
+                    let lines = tools::lines(&w, words);
+                    if lines.is_empty() { return invalid("No speech was found"); }
+                    c.note(&format!("Translating to {}", to.1));
+                    let said: Vec<(String, bool)> = lines.iter().enumerate().map(|(i, x)| (x.2.clone(), lines.get(i + 1).is_none_or(|n| n.0 - x.1 > 0.8))).collect();
+                    let new = translate::here(&said, to, &|v| c.progress(0.9 + v * 0.1))?;
+                    let l: Vec<(f64, f64, String)> = lines.into_iter().zip(new).filter(|(_, t)| !t.trim().is_empty()).map(|(x, t)| (x.0, x.1, t)).collect();
+                    let mut st = style.clone(); translate::dress(&mut st.0, to.0);
+                    let m = e.commit("Add captions", "", |p| tools::add_captions(p, &l, x, &st.0, st.1))?;
+                    return Ok(json!({"message": m, "language": to.0}));
+                }
                 if latin { transcript::to_latin(&mut w, &l); }
                 let m = e.commit("Add captions", "", |p| transcript::caption(p, &w, words, x, style.clone(), if latin { "en" } else { &l }))?;
                 Ok(json!({"message": m, "language": l}))
             })
         }
-        "speech_model" => transcript::model(),
-        "speech_model_get" => transcript::get_model(),
-        "speech_model_remove" => { transcript::remove_model()?; transcript::model() }
+        "translator" => translate::model(),
+        "translator_auto" => translate::auto(),
+        "translator_get" => translate::get_model()?,
+        "translator_remove" => { translate::remove_model()?; translate::model() }
         "transcript" => transcript::view(&*e.project()?),
         "transcript_make" => transcript::make(e, a)?,
         "transcript_fix" => { transcript::fix(&*e.project()?, s("media")?, a["index"].as_u64().unwrap_or(u64::MAX) as usize, a["text"].as_str().unwrap_or(""))?; Value::Null }

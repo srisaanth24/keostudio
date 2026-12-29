@@ -46,6 +46,26 @@ fn memory() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s.total)
 }
 
+/// Bytes that can still be written where `at` is. `None` when the system does not say.
+#[cfg(unix)]
+pub fn free_space(at: &std::path::Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let p = std::ffi::CString::new(at.as_os_str().as_bytes()).ok()?;
+    let mut s = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `p` is a C string and `s` is only read after the call filled it.
+    unsafe { if libc::statvfs(p.as_ptr(), s.as_mut_ptr()) != 0 { return None; } let s = s.assume_init(); Some(s.f_bavail as u64 * s.f_frsize as u64) }
+}
+#[cfg(windows)]
+pub fn free_space(at: &std::path::Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn GetDiskFreeSpaceExW(at: *const u16, mine: *mut u64, all: *mut u64, free: *mut u64) -> i32; }
+    let p: Vec<u16> = at.as_os_str().encode_wide().chain([0]).collect();
+    let mut n = 0u64;
+    // SAFETY: `p` ends with a zero, `n` is a valid place for the answer, and the other two may be null.
+    (unsafe { GetDiskFreeSpaceExW(p.as_ptr(), &mut n, std::ptr::null_mut(), std::ptr::null_mut()) } != 0).then_some(n)
+}
+
 /// The rule behind [`level`]. Apple's integrated graphics are fast, so they count as dedicated.
 pub fn judge(cores: usize, gb: f64, g: Graphics, apple: bool) -> Level {
     let good = apple || g == Graphics::Dedicated;

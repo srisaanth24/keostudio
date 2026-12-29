@@ -48,7 +48,7 @@ fn every_effect_draws_something_different() {
         }
         let o = shot(&mut r, &q, 20);
         // These draw around a person, and there is none in this picture.
-        if e.category == "Body" { cells.push(o); continue; }
+        if e.needs_matte { cells.push(o); continue; }
         // Effects that follow a beat rest between beats, so other moments count too.
         let o = if diff(&base, &o) > 0.15 { o } else { [2, 5, 11, 31].iter().map(|f| (shot(&mut r, &q, *f), shot(&mut r, &p, *f))).find(|(a, b)| diff(a, b) > 0.15).unwrap_or_else(|| panic!("{} changes nothing", e.id)).0 };
         assert!(o.chunks(4).any(|c| c[0] as u32 + c[1] as u32 + c[2] as u32 > 60) || e.id == "remove_background", "{} is black", e.id);

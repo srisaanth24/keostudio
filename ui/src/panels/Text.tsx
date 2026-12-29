@@ -1,13 +1,14 @@
 import { Copy, Languages, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
-import { pickFiles } from "../api";
+import { PC, pickFiles } from "../api";
 import { act, app, edit, openSettings, put, seek, setting, task, toast, useApp, usePlay, useProject } from "../hooks";
 import { withConsent } from "../Assistant";
 import { touch } from "../Preview";
 import { timecode, type Clip } from "../types";
-import { Btn, cx, Empty, Icon, Row, Section, Select, Tabs, Text, Toggle } from "../ui";
+import { Btn, cx, Empty, Example, Icon, Row, Section, Select, Tabs, Text, Toggle } from "../ui";
 import { Library } from "./Panel";
 import { CaptionTool } from "./Mcp";
+import { Translator } from "./Speech";
 import { Transcript } from "./Transcript";
 
 const useRunning = (kind: string) => !!useApp((s) => s.status?.tasks.some((t) => t.kind === kind && t.state === "running"));
@@ -24,17 +25,18 @@ function Lines() {
     <div className="chips"><Btn onClick={() => put({ modal: { kind: "srt", id: t.id } })}>Save as SRT…</Btn></div></>;
 }
 const own = (t: string) => navigator.clipboard.writeText(t).then(() => toast("Copied. Paste it to your AI app.", "good"), () => toast("It could not be copied", "error"));
-/** Captions in another language. The words come from the user's AI, the timing and look from the captions that are there. */
+/** Captions in another language, with the timing and look of the captions that are there. */
 function Translate() {
   const p = useProject()!, lib = useApp((s) => s.lib)!, seq = p.sequences.find((s) => s.id === p.active_sequence)!, tracks = seq.tracks.filter((t) => t.clips.some((c) => c.source.type === "text")), pick = tracks.find((t) => /caption|subtitle/i.test(t.name) && !t.hidden) ?? tracks.find((t) => !t.hidden) ?? tracks[0], [id, setId] = useState(""), t = tracks.find((t) => t.id === id) ?? pick;
-  const [to, setTo] = useState<string>(app().settings.translate_to ?? "ta"), [both, setBoth] = useState(false), busy = useRunning("translate"), pro = useApp((s) => s.providers).filter((x) => x.connected), main = useApp((s) => s.settings.provider), [by, setBy] = useState(""), use = pro.find((x) => x.id === (by || main)) ?? pro[0], mcp = !!useApp((s) => s.settings.mcp), name = lib.languages.find((l) => l[0] === to)?.[1] ?? to;
-  if (!t) return <Empty title="Make captions first">Then they can be put in another language, with the same timing.</Empty>;
-  const go = () => withConsent(() => task("translate_captions", { language: to, track: t.id, both, provider: use!.id }), use!.id);
-  return <><Section title="Translate captions">{tracks.length > 1 && <Row label="From"><Select label="Captions to translate" value={t.id} options={tracks.map((t) => [t.id, t.name])} onChange={setId} /></Row>}
+  const [to, setTo] = useState<string>(app().settings.translate_to ?? "ta"), [both, setBoth] = useState(false), busy = useRunning("translate"), pro = useApp((s) => s.providers).filter((x) => x.connected), by = useApp((s) => s.settings.translate_with) ?? "", use = pro.find((x) => x.id === by), mcp = !!useApp((s) => s.settings.mcp), name = lib.languages.find((l) => l[0] === to)?.[1] ?? to;
+  if (!t) return <Empty title="Make captions first" pic="translate">Then they can be put in another language, with the same timing.</Empty>;
+  const go = () => { const f = () => task("translate_captions", { language: to, track: t.id, both, provider: use?.id ?? "" }); use ? withConsent(f, use.id) : f(); };
+  return <><Section title="Translate captions"><Example id="translate" alt="The same caption in English and in Tamil" />{tracks.length > 1 && <Row label="From"><Select label="Captions to translate" value={t.id} options={tracks.map((t) => [t.id, t.name])} onChange={setId} /></Row>}
       <Row label="Into"><Select label="Language" value={to} options={lib.languages.map(([k, n, o]) => [k, n === o ? n : `${n}  ${o}`])} onChange={(v) => { setTo(v); setting("translate_to", v); }} /></Row><Row label="Show both" hint="The new language sits above the first"><Toggle label="Show both languages" on={both} onChange={setBoth} /></Row>
-      {use ? <>{pro.length > 1 && <Row label="With"><Select label="AI provider" value={use.id} options={pro.map((x) => [x.id, x.name])} onChange={setBy} /></Row>}<Btn kind="main" disabled={busy} onClick={go}><Languages size={13} />{busy ? "Translating…" : `Translate to ${name}`}</Btn><p className="mute">Only the caption text goes to {use.name}, with your key. It is billed to you.</p></> : <p className="mute">Translating needs an AI. You can use Claude through KEO MCP, or connect a provider of your own.</p>}</Section>
-    <Section title="With Claude, through KEO MCP" open={!use}><p className="mute">{mcp ? "Send this to the AI app that is connected to KEO Studio. The captions appear here when it is done." : "Turn on KEO MCP and connect Claude or another AI app. It can then translate for you."}</p>{mcp ? <><pre className="code">{`Translate the captions in KEO Studio to ${name}${both ? " and keep both languages" : ""}.`}</pre><Btn onClick={() => own(`Translate the captions in KEO Studio to ${name}${both ? " and keep both languages" : ""}.`)}><Copy size={12} />Copy</Btn></> : <div className="chips"><Btn onClick={() => put({ tab: "ai", leftOpen: true })}>Open KEO MCP</Btn><Btn kind="quiet" onClick={() => openSettings("connections")}>Connect a provider</Btn></div>}</Section>
-    <p className="mute pad">The captions you have are hidden, not removed. Show them again with the eye on their track. For English from speech, Auto captions has a switch that works on this computer.</p></>;
+      {pro.length > 0 && <Row label="With"><Select label="Translate with" value={use?.id ?? ""} options={[["", `This ${PC}`], ...pro.map((x) => [x.id, x.name] as [string, string])]} onChange={(v) => setting("translate_with", v)} /></Row>}
+      <Btn kind="main" disabled={busy || (!use && !lib.translator)} onClick={go}><Languages size={13} />{busy ? "Translating…" : `Translate to ${name}`}</Btn>{use && <p className="mute">Only the caption text goes to {use.name}, with your key. It is billed to you.</p>}</Section><Translator always />
+    <Section title="With Claude, through KEO MCP" open={false}><p className="mute">{mcp ? "Send this to the AI app that is connected to KEO Studio. The captions appear here when it is done." : "Turn on KEO MCP and connect Claude or another AI app. It can then translate for you."}</p>{mcp ? <><pre className="code">{`Translate the captions in KEO Studio to ${name}${both ? " and keep both languages" : ""}.`}</pre><Btn onClick={() => own(`Translate the captions in KEO Studio to ${name}${both ? " and keep both languages" : ""}.`)}><Copy size={12} />Copy</Btn></> : <div className="chips"><Btn onClick={() => put({ tab: "ai", leftOpen: true })}>Open KEO MCP</Btn><Btn kind="quiet" onClick={() => openSettings("connections")}>Connect a provider</Btn></div>}</Section>
+    <p className="mute pad">The captions you have are hidden, not removed. Show them again with the eye on their track.</p></>;
 }
 let last: "add" | "captions" | "transcript" | "translate" | "lines" = "add";
 let turn: ((v: typeof last) => void) | null = null;

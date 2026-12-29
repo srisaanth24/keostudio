@@ -2,6 +2,6 @@
   "bundle": {
     "targets": ["nsis"],
     "resources": { "../vendor/ffmpeg/": null, "licenses/": null, "../vendor/speech/": null, "../vendor/speech-windows/": "speech/", "../vendor/ffmpeg-windows/": "ffmpeg/", "licenses-windows/": "licenses/", "../vendor/webview2/WebView2Loader.dll": "WebView2Loader.dll" },
-    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" } }
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "sidebarImage": "../packaging/windows/side.bmp", "headerImage": "../packaging/windows/head.bmp" } }
   }
 }

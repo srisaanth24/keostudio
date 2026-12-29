@@ -13,6 +13,7 @@ mod library;
 mod extra;
 mod fresh;
 mod more;
+pub mod styles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -44,6 +45,8 @@ pub struct EffectDef {
     pub passes: Vec<String>,
     /// Needs the person matte from the segmentation model.
     pub needs_matte: bool,
+    /// Gets the person matte when there is one, and `u.mb` says whether somebody is in the picture.
+    pub wants_matte: bool,
     /// `None` for built-in effects, the plugin id otherwise.
     pub plugin: Option<String>,
     /// "effect", or "filter" for a one-click colour filter. A clip has at most one filter.
@@ -66,9 +69,9 @@ fn yes() -> bool { true }
 fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<EffectDef>>>> = OnceLock::new();
     // Families in the order people look for them; within one the order stays as written.
-    const ORDER: &[&str] = &["Body", "Shake", "Motion Shake", "Zoom", "Motion", "Light", "Glitch", "Blur", "Distortion", "Split", "Weather", "Retro", "Film", "Overlay", "Stylize", "Color", "Keying"];
+    const ORDER: &[&str] = &["Body", "Folk Art", "Materials", "Illustration", "Darkroom", "VFX", "Shake", "Motion Shake", "Zoom", "Motion", "Light", "Glitch", "Blur", "Distortion", "Split", "Weather", "Retro", "Film", "Overlay", "Stylize", "Color", "Keying"];
     R.get_or_init(|| {
-        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(bold::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).chain(bold::filters()).collect();
+        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(bold::effects()).chain(styles::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).chain(bold::filters()).collect();
         l.sort_by_key(|e| if e.group == "filter" { ORDER.len() + 1 } else { ORDER.iter().position(|c| *c == e.category).unwrap_or(ORDER.len()) });
         // Filters keep their own families together too.
         let first: Vec<String> = l.iter().filter(|e| e.group == "filter").map(|e| e.category.clone()).collect();

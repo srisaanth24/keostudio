@@ -11,7 +11,7 @@ import { removeSel, splitAt } from "./timeline/edits";
 import { Keys } from "./timeline/Keys";
 import { FlagLines, Flags, MarkerCard } from "./timeline/Markers";
 import { ClipBar, ToolBar } from "./timeline/tools";
-import { at, fps, timecode, type Clip, type Media, type Project, type Track } from "./types";
+import { at, fps, timecode, type Clip, type Media, type Project, type Track, sourceAt } from "./types";
 import { cx, Icon, menu, Slider } from "./ui";
 import { ROWS, setWs, useWs } from "./workspace";
 
@@ -20,15 +20,6 @@ export const HEAD = 176; const TICKS = 26, FLAGS = 18;
 const rows = (tracks: Track[]) => [...tracks.filter((t) => t.kind === "video").reverse(), ...tracks.filter((t) => t.kind === "audio")];
 type Drag = { mode: "move" | "start" | "end"; ids: string[]; delta: number; row: number; line: number | null; fresh: boolean; main: string; lone: boolean };
 
-/** Seconds of source shown at a clip frame. */
-function sourceAt(c: Clip, r: number) {
-  const v = Math.max(0.01, c.speed.value);
-  if (!c.speed.keyframes?.length) return (f: number) => (c.source_in + (c.reverse ? c.duration - f : f) * v) / r;
-  const n = 120, s = [0];
-  for (let i = 0; i < n; i++) s.push(s[i] + (at(c.speed, ((i + 0.5) / n) * c.duration) * c.duration) / n);
-  const g = (f: number) => { const x = Math.min(1, Math.max(0, f / c.duration)) * n, i = Math.min(n - 1, Math.floor(x)); return s[i] + (s[i + 1] - s[i]) * (x - i); };
-  return (f: number) => (c.source_in + (c.reverse ? s[n] - g(f) : g(f))) / r;
-}
 const strips = new Map<string, Promise<{ img: HTMLImageElement; count: number; interval: number; w: number; h: number }>>();
 function strip(m: Media) {
   let s = strips.get(m.path);
@@ -75,7 +66,7 @@ const Joint = memo(function Joint({ x, h, clip, edge, has, on, name }: { x: numb
 });
 function Playhead({ zoom, h, scroller }: { zoom: number; h: number; scroller: React.RefObject<HTMLDivElement | null> }) {
   const f = usePlay((s) => s.frame), playing = usePlay((s) => s.playing);
-  useEffect(() => { const s = scroller.current; if (!playing || !s) return; const x = f * zoom, w = s.clientWidth - HEAD; if (x > s.scrollLeft + w - 30 || x < s.scrollLeft) s.scrollLeft = Math.max(0, x - 40); }, [f]);
+  useEffect(() => { const s = scroller.current; if (!playing || !s || app().settings.follow_play === false) return; const x = f * zoom, w = s.clientWidth - HEAD; if (x > s.scrollLeft + w - 30 || x < s.scrollLeft) s.scrollLeft = Math.max(0, x - 40); }, [f]);
   return <div className="playhead" style={{ transform: `translateX(${HEAD + f * zoom}px)`, height: h }}><b /></div>;
 }
 export const fit = () => { const p = project(), el = document.querySelector(".tl .scroll"); if (!p || !el) return; const n = length(p); if (n) put({ zoom: Math.min(24, Math.max(0.01, (el.clientWidth - HEAD - 40) / n)) }); el.scrollLeft = 0; };
