@@ -16,7 +16,9 @@ case "$1" in
   mac)
     enc; signing; npx --prefix ui tauri build --bundles app
     U="releases/KEO-Studio-$V-Mac-update.tar.gz"; cp "target/release/bundle/macos/KEO Studio.app.tar.gz" "$U"; cp "target/release/bundle/macos/KEO Studio.app.tar.gz.sig" "$U.sig"
-    python3 packaging/mac/make_dmg.py "target/release/bundle/macos/KEO Studio.app" "releases/KEO-Studio-$V-Mac.dmg" ;;
+    python3 packaging/mac/make_dmg.py "target/release/bundle/macos/KEO Studio.app" "releases/KEO-Studio-$V-Mac.dmg"
+    # Otherwise the Mac may open a project with this copy instead of the one in Applications.
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/target/release/bundle/macos/KEO Studio.app" || true ;;
   windows)
     T=x86_64_pc_windows_gnullvm P=x86_64-w64-mingw32
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=$P-clang CC_$T=$P-clang CXX_$T=$P-clang++ AR_$T=$P-ar

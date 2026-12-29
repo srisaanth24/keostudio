@@ -1,5 +1,10 @@
 # What is new
 
+## 0.10.1
+
+- Fixed on the Mac: the sample picture on the opening screen had an empty strip along its top, and the caption style preview was cut off at the bottom
+- Menus no longer show a small dash beside commands that have no key
+
 ## 0.10.0
 
 - New logo that says KEO Studio, in the app, the Dock, the taskbar and both installers
