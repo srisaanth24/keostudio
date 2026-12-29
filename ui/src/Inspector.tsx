@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Eye, EyeOff, Focus, Trash2 } from "lucide-react";
 import { SpaceProps } from "./panels/Space";
-import { openSettings, act, app, cutAll, edit, findClip, joins, live, type Cut, mediaOf, now, place, put, cutTo, refreshSettings, settle, task, useApp, useClip, useProject } from "./hooks";
+import { openSettings, act, app, cutAll, edit, findClip, joins, live, type Cut, mediaOf, now, place, put, cutTo, refreshSettings, settle, task, useApp, useClip, useProject, ownStyles } from "./hooks";
 import { background, canCrop, crop, separate } from "./actions";
 import { CURVES, curveOf } from "./curves";
 import { AnimationSection } from "./panels/Animations";
@@ -97,7 +97,9 @@ function TextTab({ c }: { c: Clip }) {
   if (c.source.type !== "text") return null;
   const t = c.source.text, set = (o: Partial<TextProps>, done = true) => live(c.id + "text" + Object.keys(o)[0], [{ operation: "set_text", clip_id: c.id, text: o }], "Change text").then(() => { if (done) settle(); });
   const sl = (k: keyof TextProps, label: string, a: number, b: number, o: { s?: number; u?: string; d?: number; h?: number } = {}) => <Row label={label}><Slider label={label} value={(t[k] as number) * (o.s ?? 1)} min={a} max={b} unit={o.u ?? ""} digits={o.d ?? 0} home={o.h ?? 0} onChange={(v, d) => set({ [k]: v / (o.s ?? 1) } as any, d)} /></Row>;
+  const own = ownStyles(useApp((s) => s.settings.looks)), wear = (id: string) => { const x = [...own, ...lib.texts].find((x) => x.id === id); if (!x) return; const { content: _, ...text } = x.text; edit([{ operation: "set_text", clip_id: c.id, text }], `Style: ${x.name}`); };
   return <><Section title="Text"><Text area label="Text" value={t.content} live={(v) => set({ content: v }, false)} onCommit={(v) => set({ content: v })} />
+      <Row label="Saved style"><Select label="Text style" value="" options={[["", "Choose a style"], ...[...own, ...lib.texts].map((x) => [x.id, x.name] as [string, string])]} onChange={wear} /><Btn title="Keep this font, colour and movement for other titles and captions" onClick={() => put({ modal: { kind: "textstyle", clip: c.id, name: `${t.font} style` } })}>Save…</Btn></Row>
       <Row label="Font"><Select label="Font" value={t.font} options={lib.fonts.map((f) => [f, f])} onChange={(v) => set({ font: v })} /></Row>{sl("size", "Size", 8, 500)}<Row label="Weight"><Select label="Weight" value={String(t.weight)} options={[["300", "Light"], ["400", "Regular"], ["500", "Medium"], ["600", "Semibold"], ["700", "Bold"], ["800", "Heavy"], ["900", "Black"]]} onChange={(v) => set({ weight: +v })} /></Row>
       <Row label="Style"><Btn kind="quiet" className={cx(t.italic && "on")} onClick={() => set({ italic: !t.italic })}><i>I</i></Btn><Btn kind="quiet" className={cx(t.underline && "on")} onClick={() => set({ underline: !t.underline })}><u>U</u></Btn><Btn kind="quiet" className={cx(t.uppercase && "on")} onClick={() => set({ uppercase: !t.uppercase })}>AA</Btn></Row>
       <Row label="Align"><Tabs pills tabs={[["left", "Left"], ["center", "Centre"], ["right", "Right"]]} value={t.align} onChange={(v) => set({ align: v })} /></Row>{sl("tracking", "Letter spacing", -20, 100, { d: 1 })}{sl("line_height", "Line height", 0.6, 3, { d: 2, h: 1.15 })}{sl("wrap_width", "Wrap width", 0, 1900)}</Section>{lib.person_tools && <Section title="Behind the person"><Picks cols={1} wide list={[{ id: "behind", name: "Put this title behind the person", art: <img src="./help/behind.webp" alt="" />, run: () => act("text_behind", { clip: c.id }) }]} /></Section>}

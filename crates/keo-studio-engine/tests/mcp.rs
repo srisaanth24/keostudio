@@ -152,6 +152,7 @@ fn every_tool_works() {
     a.go("remove_background", json!({"clip_ids": [still]}));
     a.go("blur_background", json!({"clip_ids": [still]}));
     a.go("clean_voice", json!({"clip_ids": [clip]}));
+    a.go("match_loudness", json!({"clip_ids": [clip], "target_lufs": -16}));
     if spoken {
         let v = a.go("get_transcript", json!({"from": 0, "to": 180, "language": "en"}));
         assert!(v.to_string().to_lowercase().contains("welcome"), "{v}");
@@ -171,6 +172,9 @@ fn every_tool_works() {
     a.go("undo", json!({}));
     let f = a.go("export_captions", json!({"track_id": words, "name": "Words"}))["file"].as_str().unwrap().to_string();
     assert!(std::fs::read_to_string(f).unwrap().contains("-->"));
+    let f = a.go("export_captions", json!({"track_id": words, "name": "Words", "format": "vtt"}))["file"].as_str().unwrap().to_string();
+    let web = std::fs::read_to_string(&f).unwrap();
+    assert!(f.ends_with(".vtt") && web.starts_with("WEBVTT\n\n1\n00:00:") && web.lines().filter(|l| l.contains("-->")).all(|l| !l.contains(',')), "{web}");
 
     // Music.
     let beds: Vec<Value> = a.try_it("list_library", json!({"kind": "sounds"})).1.as_array().unwrap().iter().filter(|s| s["bpm"].as_f64().unwrap_or(0.0) > 0.0).cloned().collect();
@@ -188,6 +192,18 @@ fn every_tool_works() {
     let (ok, v, _) = a.try_it("split_scenes", json!({"clip_id": last}));
     assert!(ok || v.to_string().to_lowercase().contains("shot") || v.to_string().to_lowercase().contains("scene"), "{v}");
     a.used.insert("split_scenes".into());
+
+    // The same talk on a separate recorder, started a second later.
+    if spoken {
+        let rec = root.join("recorder.wav");
+        keo_media::run(keo_media::ffmpeg().args(["-ss", "1", "-i"]).arg(&film).args(["-vn", "-af", "volume=0.4,highpass=200", "-y"]).arg(&rec)).unwrap();
+        let m = a.go("import_media", json!({"paths": [rec]}))["imported"][0]["media_id"].clone();
+        let r = first(&a.go("edit_timeline", json!({"commands": [{"operation": "add_clip", "media_id": m, "start": 2000}]})));
+        a.no("sync_sound", json!({"camera_clip_id": last, "sound_clip_id": last}));
+        a.go("sync_sound", json!({"camera_clip_id": last, "sound_clip_id": r}));
+        assert_eq!(a.clips().iter().find(|c| c.0 == r).unwrap().1, 930, "one second into the camera clip");
+        a.go("match_loudness", json!({"clip_ids": [last, r]}));
+    } else { a.used.insert("sync_sound".into()); }
 
     // Versions, projects and files.
     a.go("save_project", json!({}));

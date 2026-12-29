@@ -339,14 +339,16 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
             let mut l = settings::get("looks").as_array().cloned().unwrap_or_default();
             let kind = if matches!(c.source, ClipSource::Text { .. }) { "text" } else { "look" };
             let mut v = json!({"id": new_id("look"), "name": s("name")?, "kind": kind, "effects": c.effects, "grade": c.grade});
-            if let ClipSource::Text { text } = &c.source { v["text"] = json!(text); }
+            if let ClipSource::Text { text } = &c.source { v["text"] = json!(text); v["y"] = json!(c.transform.y.value * 1080.0 / p.settings.width.min(p.settings.height) as f64); }
             l.push(v); settings::put("looks", json!(l))?; json!(l)
         }
         "look_delete" => { let id = s("id")?; let l: Vec<Value> = settings::get("looks").as_array().into_iter().flatten().filter(|x| x["id"] != id).cloned().collect(); settings::put("looks", json!(l))?; json!(l) }
         "look_apply" => {
             let l = settings::get("looks").as_array().into_iter().flatten().find(|x| x["id"] == a["id"]).cloned().ok_or_else(|| KeoError::NotFound("saved look".into()))?;
             let (fx, g): (Vec<keo_effects::EffectInstance>, Grade) = (arg(&l, "effects")?, arg(&l, "grade")?);
-            e.commit("Apply saved look", "", |p| { let mut q = p.clone(); for id in ids(a, "clips") { q = look_onto(&q, &id, &fx, &g)?; } Ok((q, ())) })?;
+            // A look saved from a title also brings its font, colours and movement. The words stay.
+            let text: Option<TextProps> = l.get("text").cloned().map(serde_json::from_value).transpose()?;
+            e.commit("Apply saved look", "", |p| { let mut q = p.clone(); for id in ids(a, "clips") { q = look_onto(&q, &id, &fx, &g)?; if let Some(t) = &text { if let Some(Clip { source: ClipSource::Text { text: own }, .. }) = q.seq_mut().tracks.iter_mut().flat_map(|t| &mut t.clips).find(|c| c.id == id) { **own = TextProps { content: std::mem::take(&mut own.content), ..t.clone() }; } } } Ok((q, ())) })?;
             e.state()?
         }
         "freeze" => {
@@ -454,6 +456,8 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "scenes" => { let id = s("clip")?.to_string(); tool("Detect scenes", Box::new(move |p, c| { let m = tools::media_of(p, tools::clip(p, &id)?)?; let an = tools::analysis(m, c, 0.0, 0.95)?; tools::split_scenes(p, &id, &an) })) }
         "silence" => { let (v, t, q, d) = (ids(a, "clips"), a["threshold"].as_f64().unwrap_or(-32.0), a["pause"].as_f64().unwrap_or(0.5), a["padding"].as_f64().unwrap_or(0.12)); if v.is_empty() { return invalid("Select a clip with sound first"); } tool("Remove silence", Box::new(move |p, _| tools::remove_silence(p, &v, t, q, d))) }
         "beat_sync" => { let (v, m, k) = (ids(a, "clips"), s("music")?.to_string(), n("every").unwrap_or(1).max(1) as usize); tool("Sync cuts to beat", Box::new(move |p, _| tools::sync_to_beats(p, &v, &m, k))) }
+        "loudness" => { let (v, t) = (ids(a, "clips"), a["target"].as_f64().map(|t| t.clamp(-40.0, -8.0))); tool("Match loudness", Box::new(move |p, _| tools::match_loudness(p, &v, t))) }
+        "sound_sync" => { let (v, m) = (ids(a, "clips"), a["mute"] != false); tool("Sync recording", Box::new(move |p, _| tools::sync_sound(p, &v, m))) }
         "beat_markers" => { let m = s("music")?.to_string(); tool("Mark beats", Box::new(move |p, _| { let (bpm, f) = tools::beat_frames(p, &m)?; let q = ops::apply(p, &f.iter().map(|f| EditCommand::AddMarker { frame: *f, name: "Beat".into(), color: "#8b6cf6".into() }).collect::<Vec<_>>())?.0; Ok((q, format!("Marked {} beats at {bpm:.0} BPM", f.len()))) })) }
         "auto_color" => { let v = ids(a, "clips"); tool("Auto colour", Box::new(move |p, _| tools::auto_color(p, &v))) }
         "reframe" => { let v = ids(a, "clips"); tool("Reframe around faces", Box::new(move |p, _| tools::reframe(p, &v))) }
@@ -527,7 +531,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "transcript_save" => { transcript::save(&*e.project()?, Path::new(s("path")?))?; Value::Null }
         "translate_captions" => translate::start(e, a)?,
         "srt_import" => { let t = std::fs::read_to_string(s("path")?).map_err(|_| KeoError::Invalid("That file is not a text subtitle file".into()))?; let l = tools::read_srt(&t); let st = caption_style(a["style"].as_str().unwrap_or("subtitle")); let m = e.commit("Import subtitles", "", |p| tools::add_captions(p, &l, 0, &st.0, st.1))?; let mut v = e.state()?; v["message"] = json!(m); v }
-        "srt_export" => { let t = tools::write_srt(&*e.project()?, s("track")?)?; keo_project::write_atomic(Path::new(s("path")?), t.as_bytes())?; Value::Null }
+        "srt_export" => { let (p, web) = (e.project()?, s("path")?.to_lowercase().ends_with(".vtt")); let t = if web { tools::write_vtt(&p, s("track")?)? } else { tools::write_srt(&p, s("track")?)? }; keo_project::write_atomic(Path::new(s("path")?), t.as_bytes())?; Value::Null }
 
         // AI services
         "ai_providers" => assistant::providers(),
@@ -599,7 +603,12 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
 }
 fn plugins(e: &Engine, check: keo_plugin::Check) -> Value { let l = keo_plugin::load(check); *e.plugins.lock() = l; e.open.lock().as_ref().inspect(|o| o.show()); json!({"plugins": *e.plugins.lock(), "folder": keo_plugin::folder()}) }
 fn size(p: &Path, depth: u32) -> u64 { if depth > 6 { return 0; } std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| match e.metadata() { Ok(m) if m.is_dir() => size(&e.path(), depth + 1), Ok(m) => m.len(), _ => 0 }).sum() }
-fn caption_style(id: &str) -> (TextProps, f64) { let v = library::text_presets(); let t = v.iter().find(|t| t.id == id).unwrap_or(&v[0]); (t.text.clone(), t.y) }
+fn caption_style(id: &str) -> (TextProps, f64) {
+    let own = settings::get("looks").as_array().into_iter().flatten().find(|l| l["id"] == id && l["text"].is_object()).and_then(|l| Some((serde_json::from_value(l["text"].clone()).ok()?, l["y"].as_f64().unwrap_or(330.0))));
+    if let Some(o) = own { return o; }
+    let v = library::text_presets(); let t = v.iter().find(|t| t.id == id).unwrap_or(&v[0]);
+    (t.text.clone(), t.y)
+}
 /// Streamed WAV files can carry a wrong length; write the real one.
 fn fix_wav(mut d: Vec<u8>) -> Vec<u8> {
     if d.len() > 44 && &d[..4] == b"RIFF" { let n = d.len() as u32; d[4..8].copy_from_slice(&(n - 8).to_le_bytes()); if let Some(i) = d.windows(4).take(400).position(|w| w == b"data") { d[i + 4..i + 8].copy_from_slice(&(n - i as u32 - 8).to_le_bytes()); } }

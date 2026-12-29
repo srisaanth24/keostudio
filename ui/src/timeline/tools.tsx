@@ -1,4 +1,5 @@
-import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, AudioLines, Blend, Boxes, ChevronLeft, ChevronRight, CopyPlus, Copy, Crop, Diamond, Eye, EyeOff, Flag, FlipHorizontal2, FoldHorizontal, Gauge, Group, Layers, Link2, Magnet, Mic, MousePointer2, Move3d, PersonStanding, Redo2, Replace, Rewind, Scissors, Slice, SlidersHorizontal, Snowflake, Spline, SquareDashed, Trash2, Type, Undo2, Volume2, Wand2, type LucideIcon } from "lucide-react";
+import { Ellipsis, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, AudioLines, Blend, Boxes, ChevronLeft, ChevronRight, CopyPlus, Copy, Crop, Diamond, Eye, EyeOff, Flag, FlipHorizontal2, FoldHorizontal, Gauge, Group, Layers, Link2, Magnet, Mic, MousePointer2, Move3d, PersonStanding, Redo2, Replace, Rewind, Scissors, Slice, SlidersHorizontal, Snowflake, Spline, SquareDashed, Trash2, Type, Undo2, Volume2, Wand2, type LucideIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { addKey, background, canCrop, crop, duplicateMenu, jumpKey, openGraph, raise, separateMenu, toggleGroup, toggleLink, trimTo } from "../actions";
 import { act, app, edit, mediaOf, now, project, put, setting, useApp, useClip } from "../hooks";
 import { openRecord } from "../Record";
@@ -51,7 +52,15 @@ export const BAR: BarTool[] = [
 ];
 const one = () => { const p = project(), id = app().sel[0]; return p?.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips)).find((c) => c.id === id); };
 export function ClipBar() {
-  const x = useCtx(), w = useWs(); if (!w.showBar) return null;
-  const c = x.c, l = c ? arrange(BAR, (t) => t.id, w.bar).filter((t) => t.when(x)) : [], lock = !!x.t?.locked;
-  return <div className="cbar">{c ? <><b title={c.name}>{x.sel.length > 1 ? `${x.sel.length} clips` : c.source.type === "text" ? c.source.text.content.replace(/\n/g, " ") : c.name}</b><div>{l.map((t) => { const I = t.icon as LucideIcon; return <button key={t.id} data-help={"bar:" + t.id} className={cx(t.on?.(x) && "on")} title={t.label?.(x) ?? t.name} aria-pressed={t.on?.(x)} disabled={lock} onClick={t.run}><I size={13} />{t.name}</button>; })}</div>{lock && <em>This track is locked</em>}</> : <em>Select a clip to see what can be done with it</em>}</div>;
+  const x = useCtx(), w = useWs(), row = useRef<HTMLDivElement>(null), [fit, setFit] = useState(99);
+  const c = x.c, l = c ? arrange(BAR, (t) => t.id, w.bar).filter((t) => t.when(x)) : [], lock = !!x.t?.locked, key = l.map((t) => t.id).join();
+  // Buttons that do not fit wait under More, so nothing is cut off.
+  useLayoutEffect(() => {
+    const e = row.current; if (!e) return;
+    const look = () => { const end = e.clientWidth, b = [...e.children] as HTMLElement[]; setFit(b.filter((k) => k.offsetLeft + k.offsetWidth <= end + 1).length); };
+    look(); const o = new ResizeObserver(look); o.observe(e); return () => o.disconnect();
+  }, [key, w.showBar, !!c]);
+  if (!w.showBar) return null;
+  const name = (t: BarTool) => t.label?.(x) ?? t.name, rest = (e: React.MouseEvent) => menu(e, l.slice(fit).map((t) => (t.id === "duplicate" ? { label: t.name, items: duplicateMenu() } : t.id === "detach" ? { label: t.name, items: separateMenu() } : { label: t.name, on: t.on?.(x), run: () => void t.run(e) })));
+  return <div className="cbar">{c ? <><b title={c.name}>{x.sel.length > 1 ? `${x.sel.length} clips` : c.source.type === "text" ? c.source.text.content.replace(/\n/g, " ") : c.name}</b><div ref={row}>{l.map((t, i) => { const I = t.icon as LucideIcon; return <button key={t.id} data-help={"bar:" + t.id} className={cx(t.on?.(x) && "on", i >= fit && "away")} tabIndex={i >= fit ? -1 : undefined} aria-hidden={i >= fit || undefined} title={name(t)} aria-pressed={t.on?.(x)} disabled={lock} onClick={t.run}><I size={13} />{t.name}</button>; })}</div>{fit < l.length && <button className="rest" title="Everything else this clip can do" disabled={lock} onClick={rest}><Ellipsis size={13} />More</button>}{lock && <em>This track is locked</em>}</> : <em>Select a clip to see what can be done with it</em>}</div>;
 }

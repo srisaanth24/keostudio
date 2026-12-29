@@ -203,6 +203,8 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
         "remove_silence" => task("silence", json!({"clips": many("clip_ids")?, "threshold": a["threshold_db"], "pause": a["min_seconds"]})),
         "split_scenes" => task("scenes", json!({"clip": need("clip_id")?})),
         "sync_to_beat" => task("beat_sync", json!({"clips": many("clip_ids")?, "music": need("music_clip_id")?, "every": a["every"]})),
+        "match_loudness" => task("loudness", json!({"clips": many("clip_ids")?, "target": a["target_lufs"]})),
+        "sync_sound" => task("sound_sync", json!({"clips": [need("camera_clip_id")?, need("sound_clip_id")?], "mute": a["mute_camera"]})),
         "clean_voice" => {
             let c: Vec<EditCommand> = many("clip_ids")?.into_iter().map(|clip_id| EditCommand::SetAudio { clip_id, audio: AudioPatch { noise_reduction: Some(0.7), is_voice: Some(true), ..Default::default() } }).collect();
             e.commit(&format!("{who}: Clean up voice"), "", |p| ops::apply(p, &c))?;
@@ -272,6 +274,8 @@ fn list() -> Vec<Tool> {
         t("split_scenes", "Split a clip wherever the shot changes.", false, json!({"clip_id": s}), &["clip_id"]),
         t("detect_beats", "Find the tempo and beat times of an audio or video file.", true, json!({"media_id": s}), &["media_id"]),
         t("sync_to_beat", "Trim clips so their cuts land on the beat of a music clip.", false, json!({"clip_ids": l, "music_clip_id": s, "every": i}), &["clip_ids", "music_clip_id"]),
+        t("match_loudness", "Set the volume of clips so they sound equally loud. -14 suits Reels, Shorts and YouTube, -16 podcasts. Without a target the first clip decides.", false, json!({"clip_ids": l, "target_lufs": {"type": "number"}}), &["clip_ids"]),
+        t("sync_sound", "Line up a separately recorded sound clip with the camera clip that heard the same thing, and mute the camera's own sound unless told not to.", false, json!({"camera_clip_id": s, "sound_clip_id": s, "mute_camera": {"type": "boolean"}}), &["camera_clip_id", "sound_clip_id"]),
         t("clean_voice", "Reduce background noise and mark clips as speech.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("add_sound", "Place a built-in music bed, sound effect or ambience on an audio track.", false, json!({"sound": s, "start": i, "duration": i}), &["sound", "start"]),
         t("list_templates", "List ready-made edit styles.", true, json!({}), &[]),

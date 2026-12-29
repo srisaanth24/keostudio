@@ -65,7 +65,7 @@ function Assets() {
         <><div className="pad"><Btn onClick={async () => { const [p] = await pickFiles("Add font", [{ name: "Font", extensions: ["ttf", "otf", "ttc"] }]); if (p) call("font_add", { path: p }).then((r) => { toast(r.message, "good"); refreshLibrary(); }).catch(fail); }}><Plus size={13} />Add font file</Btn></div><div className="fonts">{lib.fonts.map((n) => <button key={n} style={{ fontFamily: `"${n}"` }} title={f?.clip.source.type === "text" ? "Use for the selected text" : "Select a text clip to use this font"} onClick={() => (f?.clip.source.type === "text" ? edit([{ operation: "set_text", clip_id: f.clip.id, text: { font: n } }], "Change font") : toast("Select a text clip first"))}>{n}</button>)}</div></>}</>;
 }
 /** Whether a click changes the selected clip or everything on screen for a while. */
-function Target() { const to = useApp((s) => s.fxTo); return <div className="target"><span>Add to</span><Tabs pills tabs={[["clip", "Selected clip"], ["layer", "Whole picture"]]} value={to} onChange={(v) => put({ fxTo: v })} /></div>; }
+function Target() { const to = useApp((s) => s.fxTo), none = useApp((s) => !s.sel.length); return <><div className="target"><span>Add to</span><Tabs pills tabs={[["clip", "Selected clip"], ["layer", "Whole picture"]]} value={to} onChange={(v) => put({ fxTo: v })} /></div>{to === "clip" && none && <p className="mute pad">No clip is selected. Click one in the timeline first, or choose Whole picture.</p>}</>; }
 /** Where a click on a transition puts it. */
 function Where() {
   const p = useProject()!, cut = useApp((s) => s.cut), sel = useApp((s) => s.sel), f = findClip(p, cut?.clip), j = joins(p);

@@ -105,3 +105,75 @@ pub fn active_ranges(p: &Pcm, threshold_db: f64, min_pause: f64, pad: f64) -> Ve
     out.retain(|r| r.1 - r.0 > 0.12 + 2.0 * pad);
     out
 }
+
+/// Loudness as people hear it (ITU-R BS.1770, in LUFS) and the highest peak in dB, between two seconds. None when it is silent.
+pub fn loudness(p: &Pcm, from: f64, to: f64) -> Option<(f64, f64)> {
+    let r = RATE as f64;
+    let (a, b) = (((from * r) as i64).max(0), ((to * r) as i64).min(p.frames));
+    // Two filters stand in for the ear: a lift of the highs, then a cut of the deep lows.
+    const F: [[f64; 5]; 2] = [[1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585], [1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621]];
+    let mut z = [[[0f64; 2]; 2]; 2];
+    let hop = (RATE / 10) as i64;
+    let (mut tenths, mut sum, mut peak) = (vec![], 0.0, 0f64);
+    for i in a..b {
+        let x = p.at(i);
+        for (ch, z) in z.iter_mut().enumerate() {
+            let mut v = x[ch] as f64;
+            peak = peak.max(v.abs());
+            for (f, z) in F.iter().zip(z.iter_mut()) { let y = f[0] * v + z[0]; z[0] = f[1] * v - f[3] * y + z[1]; z[1] = f[2] * v - f[4] * y; v = y; }
+            sum += v * v;
+        }
+        if (i - a + 1) % hop == 0 { tenths.push(sum / hop as f64); sum = 0.0; }
+    }
+    let db = |e: f64| -0.691 + 10.0 * e.max(1e-20).log10();
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    // Blocks of 0.4 s. Pauses do not count: first anything below -70, then anything 10 below the rest.
+    let v: Vec<f64> = if tenths.len() < 4 { vec![mean(&tenths)] } else { tenths.windows(4).map(mean).collect() };
+    let v: Vec<f64> = v.into_iter().filter(|e| db(*e) > -70.0).collect();
+    if v.is_empty() { return None; }
+    let gate = db(mean(&v)) - 10.0;
+    let v: Vec<f64> = v.into_iter().filter(|e| db(*e) > gate).collect();
+    Some((db(mean(&v)), 20.0 * peak.max(1e-9).log10()))
+}
+
+/// How much later the same moment comes in `b` than in `a`, in seconds. None when the two do not hold the same sound.
+pub fn lag(a: &Pcm, b: &Pcm) -> Option<f64> {
+    const H: i64 = RATE as i64 / 200;
+    // What starts when, whatever the microphone: the rise of the level every 5 ms.
+    let rise = |p: &Pcm| -> Vec<f32> {
+        let mut last = 0f32;
+        let e: Vec<f32> = (0..p.frames / H).map(|w| { let mut s = 0f32; for i in 0..H { let x = p.at(w * H + i); let v = x[0] + x[1]; s += (v - last) * (v - last); last = v; } (s / H as f32).sqrt() }).collect();
+        let mut o = e.clone(); o.sort_by(f32::total_cmp);
+        let floor = o.get(o.len() * 95 / 100).copied().unwrap_or(0.0) * 0.02 + 1e-6;
+        let l: Vec<f32> = e.iter().map(|x| (x + floor).ln()).collect();
+        let r: Vec<f32> = (0..l.len()).map(|i| if i < 3 { 0.0 } else { (l[i] - l[i - 3]).max(0.0) }).collect();
+        let m = r.iter().sum::<f32>() / r.len().max(1) as f32;
+        r.into_iter().map(|x| x - m).collect()
+    };
+    let (x, y) = (rise(a), rise(b));
+    let least = 400.min(x.len().min(y.len()) / 2).max(100);
+    if x.len() < 200 || y.len() < 200 { return None; }
+    let n = (x.len() + y.len()).next_power_of_two();
+    let mut plan = realfft::RealFftPlanner::<f32>::new();
+    let (f, g) = (plan.plan_fft_forward(n), plan.plan_fft_inverse(n));
+    let spec = |v: &[f32]| { let mut i = f.make_input_vec(); i[..v.len()].copy_from_slice(v); let mut o = f.make_output_vec(); let _ = f.process(&mut i, &mut o); o };
+    let (sx, mut sy) = (spec(&x), spec(&y));
+    for (q, w) in sy.iter_mut().zip(&sx) { *q *= w.conj(); }
+    // Rounding may leave a trace where the inverse expects none.
+    sy[0].im = 0.0; if let Some(l) = sy.last_mut() { l.im = 0.0; }
+    let mut c = g.make_output_vec();
+    g.process(&mut sy, &mut c).ok()?;
+    let run = |v: &[f32]| { let mut s = vec![0f64; v.len() + 1]; for (i, x) in v.iter().enumerate() { s[i + 1] = s[i] + (*x as f64).powi(2); } s };
+    let (ex, ey) = (run(&x), run(&y));
+    let score = |k: i64| -> f64 {
+        let (from, to) = ((-k).max(0), (x.len() as i64).min(y.len() as i64 - k));
+        if to - from < least as i64 { return 0.0; }
+        let e = (ex[to as usize] - ex[from as usize]) * (ey[(to + k) as usize] - ey[(from + k) as usize]);
+        // A short overlap agrees by chance more easily.
+        c[k.rem_euclid(n as i64) as usize] as f64 / n as f64 / e.sqrt().max(1e-9) * ((to - from) as f64 / ((to - from) as f64 + 1000.0)).sqrt()
+    };
+    let all = -(x.len() as i64)..y.len() as i64;
+    let best = all.clone().map(|k| (score(k), k)).max_by(|a, b| a.0.total_cmp(&b.0))?;
+    let next = all.filter(|k| (k - best.1).abs() > 40).map(score).fold(0.0, f64::max);
+    (best.0 > 0.12 && best.0 > next * 1.35).then(|| best.1 as f64 / 200.0)
+}

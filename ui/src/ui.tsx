@@ -108,7 +108,7 @@ export const menu = (e: { clientX: number; clientY: number; preventDefault(): vo
   e.preventDefault(); const r = !e.clientX && !e.clientY && e.currentTarget instanceof Element ? e.currentTarget.getBoundingClientRect() : null;
   if (r || e.clientX || e.clientY) spot = r ? { x: r.left, y: r.bottom + 4 } : { x: e.clientX, y: e.clientY }; put({ menu: { ...spot, items } });
 };
-const DRAWN = new Set(["select", "separate", "voice", "transcript", "connect", "search", "keyframes", "cuts", "assistant", "voiceover", "picture", "drop"]);
+const DRAWN = new Set(["select", "separate", "voice", "transcript", "connect", "search", "keyframes", "cuts", "assistant", "voiceover", "picture", "drop", "loud", "sync"]);
 /** A picture that shows what a tool does. Can be turned off in Settings. */
 export function Example({ id, alt }: { id: string; alt: string }) { return useApp((s) => s.settings.examples === false) ? null : <img className="example" src={`./help/${id}.${DRAWN.has(id) ? "svg" : "webp"}`} alt={alt} draggable={false} />; }
 export function Empty({ title, children, pic }: { title: string; children?: ReactNode; pic?: string }) { return <div className="empty">{pic && <Example id={pic} alt="" />}<strong>{title}</strong><p>{children}</p></div>; }

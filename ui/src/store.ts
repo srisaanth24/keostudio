@@ -217,6 +217,8 @@ export function image(cmd: string, args: object, version = ""): Promise<string> 
 const waves = new Map<string, Promise<Uint8Array>>();
 export function wave(args: object): Promise<Uint8Array> { const k = JSON.stringify(args); let p = waves.get(k); if (!p) { p = blob("peaks", { ...args, rate: 40 }).then((b) => new Uint8Array(b)); p.catch(() => setTimeout(() => waves.delete(k), 4000)); waves.set(k, p); } return p; }
 
+/** Text styles the user saved from a title or caption. */
+export const ownStyles = (looks: any[] = app().settings.looks ?? []): { id: string; name: string; text: any; y: number }[] => looks.filter((l) => l.text).map((l) => ({ id: l.id, name: l.name, text: l.text, y: l.y ?? 0 }));
 /** Add something from a library at the playhead or a chosen place. */
 export async function place(i: DragItem, frame = now(), track?: string, clip?: string) {
   const p = project();
@@ -225,7 +227,7 @@ export async function place(i: DragItem, frame = now(), track?: string, clip?: s
   const target = clip ? [clip] : app().sel;
   if (i.kind === "media") { const m = p.media.find((m) => m.id === i.id); if (m?.offline) return toast(`${m.name} is missing. Relink it first.`, "error"); const r = await act("media_place", { items: i.items ?? [{ media: i.id, range: m?.marks }], start: frame, track }); if (r?.created) { put({ sel: r.created.slice(0, 1), focus: "clip" }); if (app().source) (await import("./modules/media/services")).closeSource(); } }
   else if (i.kind === "sound" || i.kind === "scene") { const r = await act("add_" + i.kind, { id: i.id, start: frame, track }); if (r?.created) put({ sel: r.created.slice(-1) }); }
-  else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id)!; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: Math.max(1, Math.round(rate() * (app().settings.title_seconds ?? 4))), text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
+  else if (i.kind === "text") { const t = l.texts.find((t) => t.id === i.id) ?? ownStyles().find((t) => t.id === i.id); if (!t) return; const k = Math.min(p.settings.width, p.settings.height) / 1080; const r = await edit([{ operation: "add_text", start: frame, duration: Math.max(1, Math.round(rate() * (app().settings.title_seconds ?? 4))), text: t.text, y: t.y * k, track_id: track }], `Add ${t.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
   else if (i.kind === "element") { const e = l.elements.find((e) => e.id === i.id)!; const r = await edit([{ operation: "add_shape", start: frame, duration: Math.max(1, Math.round(rate() * (app().settings.title_seconds ?? 4))), track_id: track, shape: { kind: e.id, width: e.width, height: e.height, fill: e.fill, stroke: e.stroke, stroke_width: e.stroke_width, glow: e.id.includes("glow") ? 1 : 0 } }], `Add ${e.name}`); if (r?.created) put({ sel: r.created.slice(-1), clipTab: "text", right: "props" }); }
   else if (i.kind === "graphic") { const r = await edit([{ operation: "add_graphic", graphic: i.id, start: frame, ...i.graphic }], `Add ${i.label}`); if (r?.created) put({ sel: r.created, clipTab: r.created.length > 1 ? "text" : "video", right: "props" }); }
   else if (i.kind === "effect" && !clip && (app().fxTo === "layer" || !target.length)) await overAll(i, frame, track);

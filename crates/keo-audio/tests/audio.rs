@@ -152,3 +152,55 @@ fn tells_speech_music_noise_and_silence_apart() {
     assert!(total(&x.noise) > 3.5 && total(&x.speech) < 0.6, "{x:?}");
     assert!((total(&x.silence) - 3.0).abs() < 0.3 && x.clips > 0 && x.peak_db > -0.1 && x.clipped[0] > 7.9, "{x:?}");
 }
+
+/// Bursts like syllables: noise that comes and goes irregularly.
+fn babble(name: &str, seed: u64, secs: f64, change: impl Fn(usize, f32) -> f32) -> std::path::PathBuf {
+    init();
+    let (mut r, n) = (seed, (secs * RATE as f64) as usize);
+    let mut next = || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 40) as f32 / (1u32 << 24) as f32 };
+    let (mut v, mut level, mut left, mut low) = (Vec::with_capacity(n * 4), 0f32, 0usize, 0f32);
+    for i in 0..n {
+        if left == 0 { left = 2400 + (next() * 14000.0) as usize; level = if next() < 0.35 { 0.0 } else { 0.1 + next() * 0.5 }; }
+        left -= 1; low += ((next() * 2.0 - 1.0) * level - low) * 0.3;
+        v.extend(change(i, low).to_le_bytes());
+    }
+    let (raw, out) = (keo_core::data_dir().join(format!("{name}.f32")), keo_core::data_dir().join(format!("{name}.wav")));
+    std::fs::create_dir_all(keo_core::data_dir()).unwrap();
+    std::fs::write(&raw, v).unwrap();
+    keo_media::run(keo_media::ffmpeg().args(["-f", "f32le", "-ar", "48000", "-ac", "1", "-i"]).arg(&raw).args(["-c:a", "pcm_f32le", "-ac", "2", "-y"]).arg(&out)).unwrap();
+    out
+}
+#[test]
+fn loudness_agrees_with_ffmpeg() {
+    for (name, f) in [("talk", babble("talk", 77, 20.0, |i, x| if i > 480000 { x * 0.2 } else { x })), ("tone", tone(997, 5.0).into())] {
+        let s = store().wait(&Variant::plain(&f.to_string_lossy())).unwrap();
+        let (l, peak) = analyze::loudness(&s, 0.0, 1e9).unwrap();
+        let o = keo_media::ffmpeg().args(["-loglevel", "info", "-i"]).arg(&f).args(["-af", "ebur128=peak=sample", "-f", "null", "-"]).output().unwrap();
+        let t = String::from_utf8_lossy(&o.stderr).to_string();
+        let read = |k: &str| t.rsplit(k).next().unwrap().split_whitespace().next().unwrap().parse::<f64>().unwrap();
+        println!("{name}: {l:.2} LUFS, peak {peak:.2}; FFmpeg {} and {}", read("I:"), read("Peak:"));
+        assert!((l - read("I:")).abs() < 0.15 && (peak - read("Peak:")).abs() < 0.15, "{name}");
+    }
+    let quiet = babble("nothing", 5, 3.0, |_, _| 0.0);
+    assert!(analyze::loudness(&store().wait(&Variant::plain(&quiet.to_string_lossy())).unwrap(), 0.0, 9.0).is_none());
+}
+#[test]
+fn two_recordings_of_one_sound_are_lined_up() {
+    let open = |f: std::path::PathBuf| store().wait(&Variant::plain(&f.to_string_lossy())).unwrap();
+    // The camera is far away: quieter, duller, with hiss and an echo. The recorder is close.
+    let cam = open(babble("cam", 901, 40.0, { let s = std::cell::RefCell::new((vec![0f32; 4800], 0f32, 7u32)); move |i, x| { let mut s = s.borrow_mut(); let e = s.0[i % 4800]; s.0[i % 4800] = x; s.1 += (x * 0.25 + e * 0.12 - s.1) * 0.2; s.2 = s.2.wrapping_mul(1664525).wrapping_add(1013904223); s.1 + (s.2 >> 8) as f32 / 16777216.0 * 0.012 } }));
+    let whole = babble("near", 901, 40.0, |_, x| x);
+    for (from, len, want) in [(7.3, 20.0, -7.3), (0.0, 40.0, 0.0)] {
+        let f = keo_core::data_dir().join(format!("near{from}.wav"));
+        keo_media::run(keo_media::ffmpeg().args(["-ss", &from.to_string(), "-t", &len.to_string(), "-i"]).arg(&whole).arg("-y").arg(&f)).unwrap();
+        let b = open(f);
+        let t = std::time::Instant::now();
+        let d = analyze::lag(&cam, &b).expect("the same sound");
+        println!("{d} s, {:?}", t.elapsed());
+        assert!((d - want).abs() < 0.012, "{d}, wanted {want}");
+        assert!((analyze::lag(&b, &cam).unwrap() + want).abs() < 0.012);
+    }
+    let other = open(babble("other", 4242, 30.0, |_, x| x));
+    assert_eq!(analyze::lag(&cam, &other), None, "different sounds");
+    assert_eq!(analyze::lag(&cam, &open(babble("still", 5, 9.0, |_, _| 0.0))), None);
+}

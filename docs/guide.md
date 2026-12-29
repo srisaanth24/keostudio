@@ -12,6 +12,10 @@ Lost? Press **Ask KEO** at the top (⌘F) and ask in English, Tamil or Hindi wor
 
 Choose Blank project, one of twenty templates, or the sample film. Set the frame shape below the player: 9:16 for Reels and Shorts, 16:9 for YouTube.
 
+![How it works](pictures/how.jpg)
+
+The four steps are always the same: add your clips, cut them, add captions, export.
+
 ## 2. Bring in files
 
 Press **Import** in Media, or drop files on the window. Originals are never changed.
@@ -49,6 +53,9 @@ Select a clip and look at the right. Tools show a picture of what they do; the s
 - **A title behind a person:** select the title and press Put behind the person on the right.
 - **Automatic captions** are under Text > Captions (⇧C): Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi, Urdu, Assamese, Nepali, Sanskrit, English and more. Choose the language's own letters, or English letters (Tanglish, Hinglish). **Write them in** puts them straight into another language.
 - **Translate** makes finished captions again in one of 102 languages, on your computer. The translator adds itself once, the first time KEO Studio opens (1.35 GB). Read the lines before you publish.
+- **A wrong name or word:** Text > Lines > Find and replace. It shows every line before it changes, and corrects them together.
+- **Your own style:** make a title look right, then press Save… beside Saved style on the right. It is at the top of Text and in the caption styles from then on.
+- **Subtitle files:** Text > Lines > Save as SRT, or VTT for a website.
 - **Motion graphics** such as name tags, charts, counters and countdowns are under Elements.
 
 ![Text](pictures/text.jpg)
@@ -66,6 +73,8 @@ Select a clip and look at the right. Tools show a picture of what they do; the s
 - **Sound off the video:** ⌘U.
 - **Voice and background on two tracks:** ⇧⌘U.
 - **Cleaner voice:** Audio on the right, Noise reduction or Voice only.
+- **Clips that are not equally loud:** select them, then AI on the right > Match loudness. Choose Reels and YouTube, a podcast, or like the first clip.
+- **A separate microphone or recorder:** put the camera clip and the recording on their own tracks, select both, then AI > Sync a separate recording. The camera's own sound is muted, and one undo brings everything back.
 - **Lower the music under speech:** Audio > Tools > Ducking.
 
 ## 8. Export

@@ -159,6 +159,73 @@ pub fn sync_to_beats(p: &Project, ids: &[String], music: &str, every: usize) -> 
     if n == 0 { return invalid("Select the video clips you want cut to the music"); }
     Ok((q, format!("{n} of {} cuts now land on the beat ({bpm:.0} BPM)", v.len())))
 }
+/// Bring clips to the same loudness. Without a target they follow the first one.
+pub fn match_loudness(p: &Project, ids: &[String], target: Option<f64>) -> Result<(Project, String)> {
+    let (mut v, mut moving, mut short, mut target) = (vec![], 0, 0, target);
+    let mut list: Vec<&Clip> = ids.iter().filter_map(|i| p.seq().clip(i)).collect();
+    list.sort_by_key(|c| c.start);
+    for c in list {
+        if c.audio.muted || !c.media_id().and_then(|m| p.media(m)).is_some_and(|m| m.has_audio || m.kind == MediaKind::Audio) { continue; }
+        let m = media_of(p, c)?;
+        // Heard with the clip's own clean-up, as it will be in the video.
+        let s = pcm::store().wait(&pcm::Variant { path: m.path.clone(), noise_reduction: (c.audio.noise_reduction * 100.0).round() as u8, voice_isolation: c.audio.voice_isolation, background: c.audio.background_only })?;
+        let t = seconds(p, c);
+        let (a, b) = t.iter().fold((f64::MAX, 0f64), |(a, b), x| (a.min(*x), b.max(*x)));
+        let Some((loud, peak)) = analyze::loudness(&s, a, b + p.settings.fps.secs(1.0)) else { continue };
+        if !c.audio.volume_db.keyframes.is_empty() { moving += 1; continue; }
+        let to = *target.get_or_insert(loud + c.audio.volume_db.value);
+        // The output rounds off the highest peaks softly. More than 3 dB of that would be heard.
+        let gain = (to - loud).min(3.0 - peak).clamp(-60.0, 20.0);
+        if to - loud - gain > 0.5 { short += 1; }
+        v.push((c.id.clone(), (gain * 10.0).round() / 10.0));
+    }
+    if v.is_empty() { return invalid(if moving > 0 { "The volume of these clips is already animated with keyframes. Remove the keyframes first." } else { "Select clips with sound first" }); }
+    let mut q = p.clone();
+    let n = v.len();
+    run(&mut q, v.into_iter().map(|(clip_id, value)| EditCommand::SetProperty { clip_id, property: "audio.volume_db".into(), value, frame: None }).collect())?;
+    let to = target.unwrap_or_default();
+    let mut said = if n == short { format!("Made {n} {} as loud as possible. {to:.0} LUFS would distort the sound", if n == 1 { "clip" } else { "clips" }) } else { format!("{} {} now at {to:.0} LUFS", n - short, if n - short == 1 { "clip is" } else { "clips are" }) };
+    if short > 0 && short < n { said += &format!(". {short} stayed quieter, because more would distort"); }
+    if moving > 0 { said += &format!(". {moving} with volume keyframes stayed as they were"); }
+    Ok((q, said))
+}
+/// Put a separate recording exactly under the camera clip that heard the same thing.
+pub fn sync_sound(p: &Project, ids: &[String], mute: bool) -> Result<(Project, String)> {
+    let v: Vec<&Clip> = ids.iter().filter_map(|i| p.seq().clip(i)).filter(|c| c.media_id().and_then(|m| p.media(m)).is_some_and(|m| m.has_audio || m.kind == MediaKind::Audio)).collect();
+    let kind = |c: &Clip| c.media_id().and_then(|m| p.media(m)).map(|m| m.kind);
+    let cam = *v.iter().find(|c| kind(c) == Some(MediaKind::Video)).ok_or_else(|| KeoError::Invalid("Select the camera clip and the separate recording together".into()))?;
+    let mic = *v.iter().filter(|c| c.media_id() != cam.media_id()).max_by_key(|c| kind(c) == Some(MediaKind::Audio)).ok_or_else(|| KeoError::Invalid("Select the camera clip and the separate recording together".into()))?;
+    let fps = p.settings.fps;
+    let (sc, sm) = (seconds(p, cam), seconds(p, mic));
+    for (c, s) in [(cam, &sc), (mic, &sm)] {
+        let want = fps.secs((s.len().max(1) - 1) as f64);
+        if ((s[s.len() - 1] - s[0]) - want).abs() > 0.1 { return invalid(format!("\"{}\" does not play at normal speed. Set its speed to 100% first.", c.name)); }
+    }
+    let d = analyze::lag(&*sound_of(media_of(p, cam)?)?, &*sound_of(media_of(p, mic)?)?).ok_or_else(|| KeoError::Invalid("These two recordings do not seem to hold the same sound, so nothing was moved".into()))?;
+    let delta = cam.start + ((sm[0] - sc[0] - d) / fps.secs(1.0)).round() as i64 - mic.start;
+    let mut q = p.clone();
+    // A picture linked to the recording goes with it.
+    let moving: Vec<Clip> = p.seq().tracks.iter().flat_map(|t| &t.clips).filter(|c| c.id == mic.id || (mic.link.is_some() && c.link == mic.link)).cloned().collect();
+    for c in &moving {
+        let (mut start, mut len) = (c.start + delta, c.duration);
+        // What was recorded before the start of the timeline cannot be placed there.
+        if start < 0 {
+            if -start >= len { return invalid("The matching part of the recording is not in this clip. Make the clip longer and try again."); }
+            run(&mut q, vec![EditCommand::TrimClip { clip_id: c.id.clone(), start: Some(c.start - start), end: None, ripple: false }])?;
+            len += start; start = 0;
+        }
+        let home = q.seq().tracks.iter().find(|t| t.clips.iter().any(|x| x.id == c.id)).ok_or_else(|| KeoError::NotFound("track".into()))?;
+        let (kind, free) = (home.kind, !home.clips.iter().any(|x| x.id != c.id && x.start < start + len && x.end() > start));
+        let track_id = if free { None } else { run(&mut q, vec![EditCommand::AddTrack { kind, name: None, index: None }])?.into_iter().next() };
+        run(&mut q, vec![EditCommand::MoveClip { clip_id: c.id.clone(), start, track_id, mode: Default::default() }])?;
+    }
+    if mute {
+        // The camera's own sound may be on a linked clip of its own.
+        let own = q.seq().tracks.iter().flat_map(|t| &t.clips).filter(|c| c.id == cam.id || (cam.link.is_some() && c.link == cam.link && c.media_id() == cam.media_id())).map(|c| EditCommand::SetAudio { clip_id: c.id.clone(), audio: AudioPatch { muted: Some(true), ..Default::default() } }).collect();
+        run(&mut q, own)?;
+    }
+    Ok((q, format!("\"{}\" is in step with \"{}\"{}", mic.name, cam.name, if mute { ". The camera's own sound is muted" } else { "" })))
+}
 struct Stats { mean: [f64; 3], low: f64, high: f64, luma: f64 }
 fn stats(p: &Project, c: &Clip) -> Result<Stats> {
     let mut q = p.clone();
@@ -452,6 +519,11 @@ pub fn write_srt(p: &Project, track: &str) -> Result<String> {
     let v: Vec<String> = t.clips.iter().filter_map(|c| if let ClipSource::Text { text } = &c.source { Some((c, text)) } else { None }).enumerate().map(|(i, (c, x))| format!("{}\n{} --> {}\n{}\n", i + 1, s(c.start, p.settings.fps), s(c.end(), p.settings.fps), x.content)).collect();
     if v.is_empty() { return invalid("This track has no text to save as subtitles"); }
     Ok(v.join("\n"))
+}
+/// The same captions as WebVTT, for websites.
+pub fn write_vtt(p: &Project, track: &str) -> Result<String> {
+    let s = write_srt(p, track)?;
+    Ok(format!("WEBVTT\n\n{}", s.lines().map(|l| if l.contains(" --> ") { l.replace(',', ".") } else { l.to_string() }).collect::<Vec<_>>().join("\n") + "\n"))
 }
 pub fn analysis_json(a: &Analysis, speech: &[(f64, f64)]) -> Value {
     let r = |v: f64| (v * 100.0).round() / 100.0;

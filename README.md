@@ -8,8 +8,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.9.1-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.9.1/KEO-Studio-0.9.1-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.9.1-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.9.1/KEO-Studio-0.9.1-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.10.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.10.0/KEO-Studio-0.10.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.10.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.10.0/KEO-Studio-0.10.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -74,7 +74,7 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 83 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 85 tools cover editing, media, settings, panels, versions, captions, templates and exports.
 They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops

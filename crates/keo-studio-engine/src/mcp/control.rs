@@ -184,7 +184,7 @@ fn act(e: &'static Engine, name: &str, a: &Value, who: &str) -> Result<(Value, V
         "text_behind_person" => go("text_behind", json!({"clip": need("clip_id")?}))?,
         "delete_tracking" => { let (c, t) = (need("clip_id")?, need("tracking")?); let p = e.project()?; if !tools::clip(&p, &c)?.tracking.iter().any(|x| x.id == t) { return Err(KeoError::NotFound("tracking".into())); } go("track_delete", json!({"clip": c, "tracking": t}))? }
         "import_captions" => { let p = need("path")?; existing(&p, &["srt", "vtt"])?; go("srt_import", json!({"path": p, "style": a["style"].as_str().unwrap_or("subtitle")}))? }
-        "export_captions" => { let p = e.project()?; let f = made("Exports", a["name"].as_str().unwrap_or(&p.name), "srt")?; run(e, "srt_export", &json!({"track": need("track_id")?, "path": f}))?; json!({"file": f}) }
+        "export_captions" => { let p = e.project()?; let f = made("Exports", a["name"].as_str().unwrap_or(&p.name), if a["format"] == "vtt" { "vtt" } else { "srt" })?; run(e, "srt_export", &json!({"track": need("track_id")?, "path": f}))?; json!({"file": f}) }
 
         // ---- Media ----
         "get_media" => {
@@ -309,7 +309,7 @@ pub(super) fn list() -> Vec<Tool> {
         t("pack_project", "Put the project and all its media in one file in the Exports folder.", false, json!({"name": s}), &[]),
         t("copy_clips", "Copy clips with everything on them to another time.", false, json!({"clip_ids": l, "to_frame": i}), &["clip_ids", "to_frame"]),
         t("copy_look", "Give clips the effects and colour of another clip.", false, json!({"from_clip_id": s, "clip_ids": l}), &["from_clip_id", "clip_ids"]),
-        t("save_look", "Save a clip's effects and colour as a look for every project.", false, json!({"clip_id": s, "name": s}), &["clip_id", "name"]),
+        t("save_look", "Save a clip's effects and colour as a look for every project. A title or caption also saves its text style, which then works as a style for new captions.", false, json!({"clip_id": s, "name": s}), &["clip_id", "name"]),
         t("apply_look", "Use a saved look on clips. Ids come from list_library with kind saved_looks.", false, json!({"look_id": s, "clip_ids": l}), &["look_id", "clip_ids"]),
         t("freeze_frame", "Hold a clip on one timeline frame as a still picture.", false, json!({"clip_id": s, "frame": i}), &["clip_id", "frame"]),
         t("save_frame", "Save one timeline frame as a PNG in the Exports folder.", false, json!({"frame": i, "name": s}), &["frame"]),
@@ -319,7 +319,7 @@ pub(super) fn list() -> Vec<Tool> {
         t("hide_tracked", "Cover the area followed by a tracking, such as a number plate.", false, json!({"clip_id": s, "tracking": s, "style": {"enum": ["pixelate", "blur"]}, "width": n, "height": n}), &["clip_id"]),
         t("delete_tracking", "Remove a tracking from a clip.", false, json!({"clip_id": s, "tracking": s}), &["clip_id", "tracking"]),
         t("import_captions", "Add captions from an SRT or VTT file.", false, json!({"path": s, "style": s}), &["path"]),
-        t("export_captions", "Save a caption track as an SRT file in the Exports folder.", false, json!({"track_id": s, "name": s}), &["track_id"]),
+        t("export_captions", "Save a caption track as an SRT or VTT file in the Exports folder.", false, json!({"track_id": s, "name": s, "format": {"type": "string", "enum": ["srt", "vtt"]}}), &["track_id"]),
         t("get_media", "Everything known about one media file, and which clips use it.", true, json!({"media_id": s}), &["media_id"]),
         t("search_media", "Search the project's media by name, tag, what is seen or what is said. Study media first for the last two.", true, json!({"query": s, "limit": i}), &["query"]),
         t("view_media", "Look at small pictures from a media file. Works only if the user has allowed it.", true, json!({"media_id": s, "seconds": {"type": "array", "items": {"type": "number"}, "maxItems": 6}}), &["media_id"]),

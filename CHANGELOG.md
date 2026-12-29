@@ -1,5 +1,19 @@
 # What is new
 
+## 0.10.0
+
+- New logo that says KEO Studio, in the app, the Dock, the taskbar and both installers
+- How it works: the way from your clips to a finished video in four pictures, on the opening screen and in Help
+- Find and replace in captions. Correct a name or word in every line at once. Each line is shown before it changes, and the timing and look stay
+- Match loudness: the selected clips are measured and made equally loud, for Reels and YouTube, for a podcast, or like the first clip
+- Sync a separate recording: KEO Studio compares the camera's sound with your microphone's, moves the recording into step and mutes the camera's own sound
+- Your own text styles. Save the font, colours and movement of a title, and use them for new titles and for captions
+- Captions can also be saved as VTT, for video on a website
+- The strip above the timeline no longer cuts buttons off. What does not fit is under More
+- Clearer words: one New project button, a note in Effects and Filters when no clip is selected
+- Saved looks made from a title now bring the text style too
+- Fixed: the timeline could stop working behind the question about unsaved changes
+
 ## 0.9.1
 
 - Fixed: the offline translator stopped being added when you opened or created a project. It now keeps going, and continues where it stopped the next time KEO Studio opens
