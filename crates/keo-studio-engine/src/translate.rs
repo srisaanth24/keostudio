@@ -98,7 +98,7 @@ pub fn here(l: &[(String, bool)], to: Language, go: &dyn Fn(f64) -> bool) -> Res
 /// What is known about the translator: whether it is here, and how much of it has arrived.
 pub fn model() -> Value {
     let part = std::fs::metadata(Model::path().with_extension("part")).map(|m| m.len()).unwrap_or(0);
-    json!({"ready": Model::ready(), "supported": local::supported(), "bytes": Model::BYTES, "part": part, "wanted": settings::get("translator"), "name": "Hy-MT3 1.8B by Tencent", "from": "huggingface.co"})
+    json!({"ready": Model::ready(), "supported": local::supported(), "bytes": Model::BYTES, "part": part, "wanted": settings::get("add_translator"), "name": "Hy-MT3 1.8B by Tencent", "from": "huggingface.co"})
 }
 fn fetching() -> bool { tasks::list().iter().any(|t| t.kind == "translator" && t.state == "running") }
 /// Room left on the disk after the download, so the computer never fills up because of it.
@@ -110,26 +110,28 @@ pub fn get_model() -> Result<Value> {
     std::fs::create_dir_all(&dir)?;
     let part = std::fs::metadata(Model::path().with_extension("part")).map(|m| m.len()).unwrap_or(0);
     if keo_core::machine::free_space(&dir).is_some_and(|f| f + part < Model::BYTES + ROOM) { return invalid("The translator needs 1.35 GB, and the disk is almost full. Free about 5 GB and try again."); }
-    settings::put("translator", json!(true))?;
+    settings::put("add_translator", json!(true))?;
     Ok(tasks::spawn("translator", "Adding the offline translator", |c| {
         if Model::ready() { return Ok(json!({"message": "The translator is ready"})); }
         c.note("1.35 GB, once, from huggingface.co. You can keep editing.");
-        let r = keo_provider::fetch::download("The translator", Model::URL, &Model::path(), Model::BYTES, Model::SHA256, &|v| c.progress(v));
-        // Stopped by the user: do not start again on its own.
-        if matches!(r, Err(KeoError::Cancelled)) { let _ = settings::put("translator", json!(false)); }
-        r?;
+        keo_provider::fetch::download("The translator", Model::URL, &Model::path(), Model::BYTES, Model::SHA256, &|v| c.progress(v))?;
         Ok(json!({"message": "The translator is ready. Captions can now be translated without the internet."}))
     }))
+}
+/// The user pressed Stop on the download: do not start it again on its own. Opening a project or closing the app is not a reason to stop.
+pub fn stopped_by_user(task: &str) -> Result<()> {
+    if tasks::list().iter().any(|t| t.id == task && t.kind == "translator" && t.state == "running") { settings::put("add_translator", json!(false))?; }
+    Ok(())
 }
 /// When the app opens: add the translator once, unless the user stopped or removed it, or the disk is nearly full.
 pub fn auto() -> Value {
     keo_local_ai::speech::Better::tidy();
-    if Model::ready() || settings::get("translator") != json!(true) || !local::supported() || fetching() { return Value::Null; }
+    if Model::ready() || settings::get("add_translator") != json!(true) || !local::supported() || fetching() { return Value::Null; }
     get_model().unwrap_or(Value::Null)
 }
 pub fn remove_model() -> Result<()> {
     if fetching() { return invalid("Stop the download first"); }
-    settings::put("translator", json!(false))?;
+    settings::put("add_translator", json!(false))?;
     for f in [Model::path(), Model::path().with_extension("part")] { if f.exists() { std::fs::remove_file(f)?; } }
     Ok(())
 }
@@ -223,4 +225,23 @@ pub fn by_app(e: &'static Engine, a: &Value, who: &str) -> Result<Value> {
     let new: Vec<(String, String)> = l.iter().filter_map(|x| Some((x["id"].as_str()?.to_string(), x["text"].as_str()?.to_string()))).collect();
     let (track, both) = (t.id.clone(), a["keep_both"] == json!(true));
     Ok(json!(e.commit(&format!("{who}: Translate to {}", to.1), "", |p| add(p, &track, to, &new, both))?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dispatch;
+    #[test]
+    fn only_the_user_stops_the_translator_from_being_added() {
+        let d = std::env::temp_dir().join(format!("keo-adding-{}", std::process::id()));
+        std::env::set_var("KEO_DATA_DIR", &d);
+        let id = tasks::spawn("translator", "Adding", |c| loop { if !c.progress(0.5) { return Err(KeoError::Cancelled); } std::thread::sleep(std::time::Duration::from_millis(5)); })["task"].as_str().unwrap().to_string();
+        let other = tasks::spawn("find", "Other", |c| loop { c.check()?; std::thread::sleep(std::time::Duration::from_millis(5)); })["task"].as_str().unwrap().to_string();
+        let state = |id: &str| { std::thread::sleep(std::time::Duration::from_millis(200)); tasks::list().into_iter().find(|t| t.id == id).unwrap().state };
+        dispatch("new", json!({"name": "A", "width": 640, "height": 360, "fps": 30, "path": d.join("a.keo")})).unwrap();
+        assert_eq!((state(&id).as_str(), state(&other).as_str()), ("running", "cancelled"));
+        assert_eq!(settings::get("add_translator"), json!(true));
+        dispatch("task_cancel", json!({"id": id})).unwrap();
+        assert_eq!((state(&id).as_str(), settings::get("add_translator")), ("cancelled", json!(false)));
+    }
 }

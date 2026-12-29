@@ -1,5 +1,9 @@
 # What is new
 
+## 0.9.1
+
+- Fixed: the offline translator stopped being added when you opened or created a project. It now keeps going, and continues where it stopped the next time KEO Studio opens
+
 ## 0.9.0
 
 - The better speech model is built in and used from the start. Nothing to download for good captions in Tamil, Hindi and other languages

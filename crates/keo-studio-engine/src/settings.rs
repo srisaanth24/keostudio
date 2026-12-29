@@ -14,7 +14,7 @@ fn defaults() -> Value {
     "shade": "charcoal", "corners": "soft", "app_font": "", "clip_colors": {}, "examples": true, "start_with": "home", "follow_play": true,
     "still_seconds": 5.0, "title_seconds": 4.0, "transition_seconds": 0.6,
     // Speech and translation on this computer
-    "listen_with": "best", "translator": true, "translate_with": "", "translate_to": "ta",
+    "listen_with": "best", "add_translator": true, "translate_with": "", "translate_to": "ta",
     // AI apps on this computer
     "mcp": false, "mcp_frames": false }).as_object().unwrap().clone());
     d

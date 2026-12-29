@@ -146,7 +146,7 @@ fn act(e: &'static Engine, name: &str, a: &Value, who: &str) -> Result<(Value, V
         "add_font" => { let p = need("path")?; existing(&p, &["ttf", "otf", "ttc"])?; go("font_add", json!({"path": p}))? }
         "cancel_task" => {
             let id = need("task")?;
-            if keo_export::queue().list().iter().any(|j| j.id == id) { run(e, "export_cancel", &json!({"id": id}))?; } else if tasks::list().iter().any(|t| t.id == id) { tasks::cancel(&id); } else { return Err(KeoError::NotFound("task".into())); }
+            if keo_export::queue().list().iter().any(|j| j.id == id) { run(e, "export_cancel", &json!({"id": id}))?; } else if tasks::list().iter().any(|t| t.id == id) { run(e, "task_cancel", &json!({"id": id}))?; } else { return Err(KeoError::NotFound("task".into())); }
             json!("Stopping")
         }
         "clear_cache" => go("cache_clear", json!({}))?,

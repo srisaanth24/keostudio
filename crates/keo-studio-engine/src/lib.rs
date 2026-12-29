@@ -100,7 +100,7 @@ impl Engine {
         media::import::reset();
         keo_project::refresh(&mut p);
         let p = Arc::new(p);
-        for t in tasks::list().iter().filter(|t| t.state == "running" && t.kind != "archive") { tasks::cancel(&t.id); }
+        for t in tasks::list().iter().filter(|t| t.state == "running" && !["archive", "translator"].contains(&t.kind.as_str())) { tasks::cancel(&t.id); }
         *self.open.lock() = Some(Open { project: p.clone(), path: path.clone(), history: History::default(), saved: if clean { 0 } else { u64::MAX }, autosaved: 0, draft: None, ai: false, bumps: 0 });
         *self.demo.lock() = None;
         view().with(|w| { w.play = None; w.frame = 0; w.loop_range = None; });
@@ -587,7 +587,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "cache" => json!({"bytes": size(&keo_core::cache_dir("."), 0)}),
         "cache_clear" => { media::storage::clear("all")?; e.everywhere(&|p| { keo_project::refresh(p); }); media::changed(); Value::Null }
         "task_pause" => { tasks::pause(s("id")?, a["on"].as_bool().unwrap_or(true)); Value::Null }
-        "task_cancel" => { tasks::cancel(s("id")?); Value::Null }
+        "task_cancel" => { translate::stopped_by_user(s("id")?)?; tasks::cancel(s("id")?); Value::Null }
         "task_dismiss" => { tasks::dismiss(s("id")?); Value::Null }
         // Before the question whether to save, so the newest edits can be recovered even if the computer does not wait for the answer.
         "keep" => { e.autosave(); Value::Null }
