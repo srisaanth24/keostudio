@@ -337,9 +337,23 @@ pub struct AudioProps {
     pub eq_high: f64,
     /// Marks speech so other tracks can duck under it.
     pub is_voice: bool,
+    /// Higher or lower in semitones, -12..12, without changing the speed.
+    #[serde(skip_serializing_if = "still")] pub pitch: f64,
+    /// Repeats that fade away, 0..1.
+    #[serde(skip_serializing_if = "still")] pub echo: f64,
+    /// Size of the room around the sound, 0..1.
+    #[serde(skip_serializing_if = "still")] pub reverb: f64,
+    /// What the sound seems to come through.
+    #[serde(skip_serializing_if = "Through::is_clean")] pub through: Through,
 }
+fn still(v: &f64) -> bool { *v == 0.0 }
+/// Something a voice is heard through.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Through { #[default] Clean, Telephone, Radio, Megaphone, Robot, Underwater }
+impl Through { fn is_clean(&self) -> bool { *self == Self::Clean } }
 impl Default for AudioProps {
-    fn default() -> Self { Self { volume_db: Param::from(0.0), pan: Param::from(0.0), muted: false, fade_in: 0, fade_out: 0, noise_reduction: 0.0, voice_isolation: false, background_only: false, eq_low: 0.0, eq_mid: 0.0, eq_high: 0.0, is_voice: false } }
+    fn default() -> Self { Self { volume_db: Param::from(0.0), pan: Param::from(0.0), muted: false, fade_in: 0, fade_out: 0, noise_reduction: 0.0, voice_isolation: false, background_only: false, eq_low: 0.0, eq_mid: 0.0, eq_high: 0.0, is_voice: false, pitch: 0.0, echo: 0.0, reverb: 0.0, through: Through::Clean } }
 }
 
 /// Colour grading. Sliders run -100..100 unless noted; exposure is in stops.
@@ -464,12 +478,42 @@ pub struct TextProps {
     pub animation_out: TextAnimation,
     /// Frames for each animation.
     pub animation_frames: i64,
-    /// Highlight colour used by karaoke captions.
+    /// Colour of highlighted words: those in `accent`, and the spoken word of karaoke captions.
     pub highlight_color: String,
+    /// Words shown in the highlight colour, wherever they stand in the text.
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub accent: Vec<String>,
+    /// A line through the middle of the letters.
+    #[serde(skip_serializing_if = "off")] pub strike: bool,
+    /// Only the outline of the letters, with nothing inside.
+    #[serde(skip_serializing_if = "off")] pub hollow: bool,
+    /// Direction of the gradient in degrees: 0 from top to bottom, 90 from left to right.
+    #[serde(skip_serializing_if = "none")] pub gradient_angle: f64,
+    /// A second outline around the first, in pixels.
+    #[serde(skip_serializing_if = "none")] pub stroke2_width: f64,
+    #[serde(skip_serializing_if = "is_white")] pub stroke2_color: String,
+    /// Direction the shadow falls in degrees: 0 right, 45 right and down, 90 straight down.
+    #[serde(skip_serializing_if = "slant")] pub shadow_angle: f64,
+    /// Colour of the glow; empty uses the text colour.
+    #[serde(skip_serializing_if = "Option::is_none")] pub glow_color: Option<String>,
+    /// A marker behind each line, as wide as its words. Empty for none.
+    #[serde(skip_serializing_if = "Option::is_none")] pub marker: Option<String>,
+    /// How much of the line the marker covers from below, 0.1..1. 0.4 looks like a highlighter pen.
+    #[serde(skip_serializing_if = "whole")] pub marker_height: f64,
+    /// The background follows each line instead of being one box.
+    #[serde(skip_serializing_if = "off")] pub background_lines: bool,
+    /// Line around the background.
+    #[serde(skip_serializing_if = "none")] pub background_stroke: f64,
+    #[serde(skip_serializing_if = "is_white")] pub background_stroke_color: String,
+    /// Bends the text around a circle, -100..100. Positive bends the ends down, like a rainbow.
+    #[serde(skip_serializing_if = "none")] pub curve: f64,
 }
+fn off(v: &bool) -> bool { !*v }
+fn none(v: &f64) -> bool { *v == 0.0 }
+fn slant(v: &f64) -> bool { *v == 45.0 }
+fn is_white(v: &str) -> bool { v == "#ffffff" }
 impl Default for TextProps {
     fn default() -> Self {
-        Self { content: "Your text".into(), font: "Helvetica Neue".into(), size: 90.0, weight: 700, italic: false, underline: false, uppercase: false, align: TextAlign::Center, color: "#ffffff".into(), color2: None, tracking: 0.0, line_height: 1.15, stroke_width: 0.0, stroke_color: "#000000".into(), shadow: 0.0, shadow_color: "#000000".into(), shadow_distance: 6.0, shadow_blur: 10.0, glow: 0.0, background: None, background_opacity: 0.8, background_padding: 24.0, background_radius: 12.0, wrap_width: 0.0, animation_in: TextAnimation::None, animation_out: TextAnimation::None, animation_frames: 15, highlight_color: "#ffd60a".into() }
+        Self { content: "Your text".into(), font: "Helvetica Neue".into(), size: 90.0, weight: 700, italic: false, underline: false, uppercase: false, align: TextAlign::Center, color: "#ffffff".into(), color2: None, tracking: 0.0, line_height: 1.15, stroke_width: 0.0, stroke_color: "#000000".into(), shadow: 0.0, shadow_color: "#000000".into(), shadow_distance: 6.0, shadow_blur: 10.0, glow: 0.0, background: None, background_opacity: 0.8, background_padding: 24.0, background_radius: 12.0, wrap_width: 0.0, animation_in: TextAnimation::None, animation_out: TextAnimation::None, animation_frames: 15, highlight_color: "#ffd60a".into(), accent: vec![], strike: false, hollow: false, gradient_angle: 0.0, stroke2_width: 0.0, stroke2_color: "#ffffff".into(), shadow_angle: 45.0, glow_color: None, marker: None, marker_height: 1.0, background_lines: false, background_stroke: 0.0, background_stroke_color: "#ffffff".into(), curve: 0.0 }
     }
 }
 
@@ -490,10 +534,28 @@ pub struct ShapeProps {
     /// How much of the outline is drawn in the end, 0..1. Half a ring is 0.5.
     #[serde(skip_serializing_if = "whole")] pub draw_to: f64,
     pub glow: f64,
+    /// Second colour of the fill, for a gradient.
+    #[serde(skip_serializing_if = "Option::is_none")] pub fill2: Option<String>,
+    /// Direction of the gradient in degrees: 0 from top to bottom, 90 from left to right.
+    #[serde(skip_serializing_if = "none")] pub gradient_angle: f64,
+    /// Kind of outline.
+    #[serde(skip_serializing_if = "Dash::is_solid")] pub dash: Dash,
+    /// 0..1.
+    #[serde(skip_serializing_if = "none")] pub shadow: f64,
+    #[serde(skip_serializing_if = "is_black")] pub shadow_color: String,
+    #[serde(skip_serializing_if = "usual_distance")] pub shadow_distance: f64,
+    #[serde(skip_serializing_if = "usual_blur")] pub shadow_blur: f64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Dash { #[default] Solid, Dashed, Dotted }
+impl Dash { fn is_solid(&self) -> bool { *self == Self::Solid } }
+fn is_black(v: &str) -> bool { v == "#000000" }
+fn usual_distance(v: &f64) -> bool { *v == 10.0 }
+fn usual_blur(v: &f64) -> bool { *v == 14.0 }
 fn whole(v: &f64) -> bool { *v == 1.0 }
 impl Default for ShapeProps {
-    fn default() -> Self { Self { kind: "rectangle".into(), width: 400.0, height: 400.0, fill: None, stroke: Some("#ffffff".into()), stroke_width: 6.0, corner_radius: 0.0, draw_on: 0, draw_to: 1.0, glow: 0.0 } }
+    fn default() -> Self { Self { kind: "rectangle".into(), width: 400.0, height: 400.0, fill: None, stroke: Some("#ffffff".into()), stroke_width: 6.0, corner_radius: 0.0, draw_on: 0, draw_to: 1.0, glow: 0.0, fill2: None, gradient_angle: 0.0, dash: Dash::Solid, shadow: 0.0, shadow_color: "#000000".into(), shadow_distance: 10.0, shadow_blur: 14.0 } }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -505,6 +567,8 @@ pub struct TrackingData {
     pub first_frame: i64,
     pub samples: Vec<TrackSample>,
 }
+/// Tracking of this mode holds what takes the camera shake away: shares of the picture, degrees, and a fixed enlargement.
+pub const STEADY: &str = "steady";
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TrackSample { pub x: f64, pub y: f64, pub scale: f64, pub rotation: f64, pub confidence: f64 }
 

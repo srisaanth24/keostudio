@@ -4,6 +4,7 @@ use keo_media::decode::{Reader, Source};
 use keo_timeline::TrackSample;
 use serde::{Deserialize, Serialize};
 pub mod language;
+pub mod steady;
 pub mod vision;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -266,3 +266,35 @@ fn tracks_can_change_places() {
     let r = go(&q, json!({"operation":"move_track","track_id":old[0].1,"position":0})).0;
     assert_eq!(order(&r), old);
 }
+
+/// Moving, pasting and dropping onto other clips: with `Above` nothing that is there is ever cut or lost.
+#[test]
+fn nothing_is_covered_when_a_clip_goes_above() {
+    let (mut p, m) = (project(), "m1".to_string());
+    let add = |p: &Project, start: i64, d: i64| { let (q, o) = apply(p, &[EditCommand::AddClip { media_id: m.clone(), track_id: Some(p.seq().tracks.iter().find(|t| t.kind == TrackKind::Video).unwrap().id.clone()), start, duration: Some(d), source_in: None, mode: PlaceMode::Overwrite }]).unwrap(); (q, o.created[0].clone()) };
+    let (q, a) = add(&p, 0, 60); let (q, b) = add(&q, 60, 60); p = q;
+    let v1 = p.seq().tracks.iter().find(|t| t.clips.len() == 2).unwrap().id.clone();
+    let len = |p: &Project, id: &str| p.seq().clip(id).map(|c| (c.start, c.duration));
+    // Moved onto the other clip: both stay whole, and the moved one lies above.
+    let (q, _) = apply(&p, &[EditCommand::MoveClip { clip_id: b.clone(), start: 20, track_id: None, mode: PlaceMode::Above }]).unwrap();
+    assert_eq!((len(&q, &a), len(&q, &b)), (Some((0, 60)), Some((20, 60))));
+    let at = |p: &Project, id: &str| p.seq().tracks.iter().position(|t| t.clips.iter().any(|c| c.id == id)).unwrap();
+    assert!(at(&q, &b) > at(&q, &a));
+    // Covering still works when it is asked for.
+    let (q, _) = apply(&p, &[EditCommand::MoveClip { clip_id: b.clone(), start: 20, track_id: None, mode: PlaceMode::Overwrite }]).unwrap();
+    assert_eq!(len(&q, &a), Some((0, 20)));
+    // A copy laid over its own original.
+    let copy: Vec<PastedClip> = vec![PastedClip { track_id: v1.clone(), clip: p.seq().clip(&a).unwrap().clone() }, PastedClip { track_id: v1.clone(), clip: p.seq().clip(&b).unwrap().clone() }];
+    let (q, o) = apply(&p, &[EditCommand::PasteClips { clips: copy.clone(), start: 10, track_id: None, mode: PlaceMode::Above }]).unwrap();
+    assert_eq!((len(&q, &a), len(&q, &b)), (Some((0, 60)), Some((60, 60))));
+    assert_eq!((len(&q, &o.created[0]), len(&q, &o.created[1])), (Some((10, 60)), Some((70, 60)))); assert_eq!(at(&q, &o.created[0]), at(&q, &o.created[1]));
+    // Again and again: every copy finds room.
+    let mut r = q; for _ in 0..4 { r = apply(&r, &[EditCommand::PasteClips { clips: copy.clone(), start: 10, track_id: None, mode: PlaceMode::Above }]).unwrap().0; }
+    assert_eq!(r.seq().tracks.iter().flat_map(|t| &t.clips).filter(|c| c.duration == 60).count(), 12);
+    // Free room on the same track is used as it is.
+    let (q, _) = apply(&p, &[EditCommand::MoveClips { clip_ids: vec![a.clone(), b.clone()], delta: 30, track_delta: 0, mode: PlaceMode::Above }]).unwrap();
+    assert_eq!((at(&q, &a), len(&q, &b)), (at(&p, &a), Some((90, 60))));
+    // A title dropped onto footage lies over it.
+    let (q, o) = apply(&p, &[EditCommand::AddSolid { start: 10, duration: 30, track_id: Some(v1.clone()), color: "#ff0000".into() }]).unwrap();
+    assert_eq!(len(&q, &a), Some((0, 60))); assert!(at(&q, &o.created[0]) > at(&q, &a));
+}

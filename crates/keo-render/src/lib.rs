@@ -329,13 +329,14 @@ impl Renderer {
                 let (svg, mv) = vector::text_svg(text, x.w, x.h, local, c.duration);
                 let mut a = self.raster(&svg, x.w, x.h)?;
                 let k = x.w.min(x.h) as f32 / 1080.0;
-                if text.shadow > 0.0 { let d = text.shadow_distance as f32 * 0.7071 * k; a = self.under(r, x, a, vector::color_u32(&text.shadow_color), [d, d], text.shadow_blur as f32, 1.0, text.shadow as f32)?; }
-                if text.glow > 0.0 { a = self.under(r, x, a, vector::color_u32(&text.color), [0.0; 2], 46.0, 2.2, text.glow as f32)?; }
+                if text.shadow > 0.0 { let (s, c) = (text.shadow_angle as f32).to_radians().sin_cos(); let d = text.shadow_distance as f32 * k; a = self.under(r, x, a, vector::color_u32(&text.shadow_color), [d * c, d * s], text.shadow_blur as f32, 1.0, text.shadow as f32)?; }
+                if text.glow > 0.0 { a = self.under(r, x, a, vector::color_u32(text.glow_color.as_ref().unwrap_or(&text.color)), [0.0; 2], 46.0, 2.2, text.glow as f32)?; }
                 (full(a), mv)
             }
             ClipSource::Shape { shape } => {
                 let svg = vector::shape_svg(shape, x.w, x.h, local)?;
                 let mut a = self.raster(&svg, x.w, x.h)?;
+                if shape.shadow > 0.0 { let d = shape.shadow_distance as f32 * 0.7071 * x.w.min(x.h) as f32 / 1080.0; a = self.under(r, x, a, vector::color_u32(&shape.shadow_color), [d, d], shape.shadow_blur as f32, 1.0, shape.shadow as f32)?; }
                 if shape.glow > 0.0 { let q = shape.stroke.as_ref().or(shape.fill.as_ref()).map(|c| vector::color_u32(c)).unwrap_or(0xffffff); a = self.under(r, x, a, q, [0.0; 2], 50.0, 2.4, shape.glow as f32)?; }
                 (full(a), still)
             }
@@ -364,6 +365,7 @@ impl Renderer {
         let playing = self.animations(c, local)?;
         // Size of the clip on screen, including any turn, so animations travel exactly far enough.
         let span = |t: &Transform, f: f64| { let (s, a) = (t.scale.at(f) * mv.scale, t.rotation.at(f).to_radians()); let (w, h) = (pic.w as f64 * (s * t.scale_x.at(f)).abs(), pic.h as f64 * (s * t.scale_y.at(f)).abs()); (w * a.cos().abs() + h * a.sin().abs(), w * a.sin().abs() + h * a.cos().abs()) };
+        let calm = c.tracking.iter().find(|t| t.mode == STEADY && !t.samples.is_empty());
         let tf = |f: f64| -> [f32; 8] {
             let t = &c.transform; let s = t.scale.at(f) * mv.scale;
             let (mut x0, mut y0) = (t.x.at(f) * k + mv.dx * unit, t.y.at(f) * k + mv.dy * unit);
@@ -374,7 +376,20 @@ impl Renderer {
                 (x0, y0) = (x0 + far(m.away[0], x0, w, x.w as f64), y0 + far(m.away[1], y0, h, x.h as f64));
             }
             x0 += m.shift[0] * unit * 1080.0; y0 += m.shift[1] * unit * 1080.0;
-            [x0 as f32, y0 as f32, (s * t.scale_x.at(f) * m.scale[0] * mv.wide) as f32, (s * t.scale_y.at(f) * m.scale[1]) as f32, (t.rotation.at(f) + m.rotation + mv.turn).to_radians() as f32, (t.opacity.at(f) * mv.opacity * m.opacity).clamp(0.0, 1.0) as f32, (t.anchor_x.at(f) * k) as f32, (t.anchor_y.at(f) * k) as f32]
+            // Steadied footage moves against the camera shake, a little enlarged so its edges stay outside.
+            let (mut s, mut lean) = (s, 0.0);
+            if let Some(q) = calm {
+                let i = (f - q.first_frame as f64).clamp(0.0, q.samples.len() as f64 - 1.0);
+                let (a, b, w) = (&q.samples[i.floor() as usize], &q.samples[i.ceil() as usize], i.fract());
+                let mix = |a: f64, b: f64| a + (b - a) * w;
+                s *= a.scale; lean = mix(a.rotation, b.rotation);
+                let (sn, cs) = t.rotation.at(f).to_radians().sin_cos();
+                let (kw, kh) = kept(&c.crop);
+                let (dx, dy) = (mix(a.x, b.x) / kw * pic.w as f64 * s * t.scale_x.at(f) * if t.flip_h { -1.0 } else { 1.0 }, mix(a.y, b.y) / kh * pic.h as f64 * s * t.scale_y.at(f) * if t.flip_v { -1.0 } else { 1.0 });
+                if t.flip_h != t.flip_v { lean = -lean; }
+                x0 += dx * cs - dy * sn; y0 += dx * sn + dy * cs;
+            }
+            [x0 as f32, y0 as f32, (s * t.scale_x.at(f) * m.scale[0] * mv.wide) as f32, (s * t.scale_y.at(f) * m.scale[1]) as f32, (t.rotation.at(f) + m.rotation + mv.turn + lean).to_radians() as f32, (t.opacity.at(f) * mv.opacity * m.opacity).clamp(0.0, 1.0) as f32, (t.anchor_x.at(f) * k) as f32, (t.anchor_y.at(f) * k) as f32]
         };
         const ID: [f32; 8] = [0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0];
         let (mut a, mut b) = (tf(local), tf(local));

@@ -1,6 +1,6 @@
 //! Titles, captions and elements. Everything is generated as SVG and rasterised at the exact output size, so it is always sharp.
 use keo_core::{KeoError, Result};
-use keo_timeline::{ShapeProps, TextAlign, TextAnimation, TextProps};
+use keo_timeline::{Dash, ShapeProps, TextAlign, TextAnimation, TextProps};
 use resvg::{tiny_skia::{Pixmap, Transform as Tf}, usvg::{self, fontdb}};
 use parking_lot::Mutex;
 use std::{collections::HashMap, sync::{Arc, OnceLock}};
@@ -13,8 +13,29 @@ pub fn font_families() -> Vec<String> {
     let mut v: Vec<String> = fonts().faces().filter_map(|f| f.families.first().map(|x| x.0.clone())).filter(|n| !n.starts_with('.')).collect();
     v.sort_by_key(|s| s.to_lowercase()); v.dedup(); v
 }
+/// Colour emoji live between these, apart from a few older signs that also exist as plain ones.
+fn is_emoji(c: char) -> bool { matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0x2300..=0x23FF | 0xFE0F | 0x200D | 0x20E3) }
+/// The font for a letter the chosen one lacks. Emoji come from the emoji font, and never from the font of empty boxes that stands for unknown letters.
+fn stand_in(c: char, used: &[fontdb::ID], db: &mut Arc<fontdb::Database>) -> Option<fontdb::ID> {
+    static S: OnceLock<(Option<fontdb::ID>, Vec<fontdb::ID>)> = OnceLock::new();
+    let (emoji, boxes) = S.get_or_init(|| {
+        let named = |f: &fontdb::FaceInfo, k: &str| f.families.iter().any(|n| n.0.to_lowercase().contains(k));
+        (["apple color emoji", "segoe ui emoji", "emoji"].iter().find_map(|k| fonts().faces().find(|f| named(f, k)).map(|f| f.id)), fonts().faces().filter(|f| named(f, "lastresort")).map(|f| f.id).collect())
+    });
+    if let Some(e) = emoji { if is_emoji(c) && !used.contains(e) { return Some(*e); } }
+    let mut skip = used.to_vec(); skip.extend(boxes);
+    // Plain, even faces suit titles best. Without one of them, any font that has the letter will do.
+    const PLAIN: [&str; 8] = ["sangam mn", "nirmala", "kohinoor", "noto sans", "geeza pro", "pingfang", "hiragino sans", "segoe ui"];
+    let has = |id: fontdb::ID| fonts().with_face_data(id, |d, i| rustybuzz::ttf_parser::Face::parse(d, i).ok().and_then(|f| f.glyph_index(c)).is_some()) == Some(true);
+    let id = PLAIN.iter().find_map(|k| fonts().faces().find(|f| !skip.contains(&f.id) && f.families.iter().any(|n| n.0.to_lowercase().contains(k)) && has(f.id)).map(|f| f.id)).or_else(|| usvg::FontResolver::default_fallback_selector()(c, &skip, db))?;
+    // The same family in the weight of the title.
+    let (base, found) = (fonts().face(*used.first()?)?, fonts().face(id)?);
+    let name = &found.families.first()?.0;
+    fonts().faces().filter(|f| !skip.contains(&f.id) && f.families.first().is_some_and(|n| &n.0 == name)).min_by_key(|f| ((f.style != fontdb::Style::Normal) as i32 * 1000) + (f.weight.0 as i32 - base.weight.0 as i32).abs()).map(|f| f.id).filter(|i| has(*i)).or(Some(id))
+}
 fn options() -> usvg::Options<'static> {
     usvg::Options { fontdb: fonts().clone(), font_family: if cfg!(windows) { "Arial".into() } else { "Helvetica Neue".into() },
+        font_resolver: usvg::FontResolver { select_font: usvg::FontResolver::default_font_selector(), select_fallback: Box::new(stand_in) },
         // Imported graphics may not pull in other files from disk.
         image_href_resolver: usvg::ImageHrefResolver { resolve_data: usvg::ImageHrefResolver::default_data_resolver(), resolve_string: Box::new(|_, _| None) }, ..Default::default() }
 }
@@ -48,7 +69,7 @@ fn fallback(font: &str) -> &'static str {
     match font { "Didot" | "Georgia" => "Bodoni MT, Georgia, Times New Roman", "Futura" => "Century Gothic, Trebuchet MS, Arial", "Avenir Next" | "Helvetica Neue" => "Segoe UI, Arial", "Snell Roundhand" => "Segoe Script, Brush Script MT, Georgia", "Impact" => "Haettenschweiler, Arial Black, Arial", "Menlo" => "Consolas, Courier New", _ => "Helvetica Neue, Segoe UI, Arial" }
 }
 fn attrs(t: &TextProps, extra_tracking: f64) -> String {
-    format!(r#"font-family="{}, {}" font-size="{}" font-weight="{}" font-style="{}" text-decoration="{}" letter-spacing="{:.2}" text-anchor="{}" xml:space="preserve""#, esc(&t.font), fallback(&t.font), t.size, t.weight, if t.italic { "italic" } else { "normal" }, if t.underline { "underline" } else { "none" }, t.tracking + extra_tracking,
+    format!(r#"font-family="{}, {}" font-size="{}" font-weight="{}" font-style="{}" text-decoration="{}" letter-spacing="{:.2}" text-anchor="{}" xml:space="preserve""#, esc(&t.font), fallback(&t.font), t.size, t.weight, if t.italic { "italic" } else { "normal" }, match (t.underline && t.curve == 0.0, t.strike && t.curve == 0.0) { (true, true) => "underline line-through", (true, false) => "underline", (false, true) => "line-through", _ => "none" }, t.tracking + extra_tracking,
         match t.align { TextAlign::Left => "start", TextAlign::Center => "middle", TextAlign::Right => "end" })
 }
 /// Scripts whose letters join or move around each other when they are shaped.
@@ -109,6 +130,46 @@ fn beyond(x: f64) -> f64 { let (k, y) = (1.9, x - 1.0); 1.0 + (k + 1.0) * y.powi
 /// The same unsteady value for the same numbers, -1 to 1.
 fn chance(a: f64, b: f64) -> f64 { (((a * 12.9898 + b * 78.233).sin() * 43758.5453).rem_euclid(1.0)) * 2.0 - 1.0 }
 fn bright(c: &str) -> bool { let c = color_u32(c); ((c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)) / 10 > 140 }
+/// Whether a word is one of those that stand out. Signs around it and capitals do not matter.
+fn stands_out(t: &TextProps, word: &str) -> bool {
+    if t.accent.is_empty() { return false; }
+    let bare = |s: &str| s.chars().filter(|c| !matches!(c, '\u{2066}' | '\u{2069}')).collect::<String>().trim_matches(|c: char| !c.is_alphanumeric() && !joins(c)).to_lowercase();
+    let w = bare(word);
+    !w.is_empty() && t.accent.iter().any(|a| bare(a) == w)
+}
+/// Letters without a filling carry their colour in the outline.
+fn ink(t: &TextProps, paint: &str) -> String { if t.hollow { format!(r#" stroke="{paint}""#) } else { format!(r#" fill="{paint}""#) } }
+/// A gradient through a box, turned by the chosen angle.
+fn gradient(t: &TextProps, id: &str, to: &str, (x, y, w, h): (f64, f64, f64, f64)) -> String {
+    let (s, c) = t.gradient_angle.to_radians().sin_cos();
+    let (cx, cy, l) = (x + w / 2.0, y + h / 2.0, (s.abs() * w + c.abs() * h) / 2.0);
+    format!(r#"<defs><linearGradient id="{id}" gradientUnits="userSpaceOnUse" x1="{:.1}" y1="{:.1}" x2="{:.1}" y2="{:.1}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"#, cx - s * l, cy - c * l, cx + s * l, cy + c * l, color(&t.color), color(to))
+}
+/// The circle that bent text runs along.
+#[derive(Clone, Copy)]
+struct Bow { r: f64, cy: f64, mid: f64, half: f64, up: bool }
+impl Bow {
+    fn new(t: &TextProps, wide: f64) -> Option<Self> {
+        if t.curve.abs() < 0.5 || wide <= 0.0 { return None; }
+        let a = t.curve.abs().min(100.0) / 100.0 * std::f64::consts::TAU * 0.96;
+        let (r, up) = ((wide / a).max(t.size * 0.4), t.curve > 0.0);
+        // Half the height of the bow, so the text stays in the middle of its place.
+        let half = r * (1.0 - (a / 2.0).cos()) / 2.0;
+        let mid = t.size * 0.35;
+        Some(Self { r, up, mid, half, cy: mid + if up { r - half } else { half - r } })
+    }
+    /// Distance from the middle of the circle to a height that belongs to straight text.
+    fn at(&self, y: f64) -> f64 { (self.r + if self.up { self.mid - y } else { y - self.mid }).max(4.0) }
+    /// The box the bent text fills, for `tall` pixels of lines.
+    fn room(&self, wide: f64, tall: f64) -> (f64, f64, f64, f64) { let a = (wide / self.r / 2.0).min(std::f64::consts::PI); let w = if a >= std::f64::consts::FRAC_PI_2 { self.r } else { self.r * a.sin() } + tall / 2.0; (-w, -self.half - tall / 2.0, w * 2.0, self.half * 2.0 + tall) }
+    /// Place and turn of something that would stand at `x`, `y` on a straight line.
+    fn put(&self, x: f64, y: f64) -> (f64, f64, f64) { let r = self.at(y); self.turn(x / r, r) }
+    fn turn(&self, f: f64, r: f64) -> (f64, f64, f64) { (r * f.sin(), if self.up { self.cy - r * f.cos() } else { self.cy + r * f.cos() }, f.to_degrees() * if self.up { 1.0 } else { -1.0 }) }
+    /// The whole circle for a baseline, starting opposite the text so its middle is half way.
+    fn path(&self, y: f64) -> String { let r = self.at(y); let from = if self.up { self.cy + r } else { self.cy - r }; format!("M0 {from:.2}A{r:.2} {r:.2} 0 1 {} 0.02 {from:.2}", self.up as u8) }
+    /// A band behind the text from `x0` to `x1`.
+    fn band(&self, x0: f64, x1: f64, y: f64, base: f64) -> String { let (k, r) = (self.at(base), self.at(y)); let ((a, b, _), (c, d, _)) = (self.turn(x0 / k, r), self.turn(x1 / k, r)); format!("M{a:.1} {b:.1}A{r:.1} {r:.1} 0 {} {} {c:.1} {d:.1}", ((x1 - x0) / k > std::f64::consts::PI) as u8, self.up as u8) }
+}
 /// One word or letter that moves by itself.
 #[derive(Clone, Copy)]
 struct Bit { o: f64, dx: f64, dy: f64, s: f64, r: f64, /// 1 in the highlight colour, 2 on a box of that colour.
@@ -163,7 +224,7 @@ fn pieces(t: &TextProps, f: f64, xi: f64, xo: f64, words: usize, duration: i64) 
     Some(Pieces { letters: by, seed: (f / 2.0).floor(), how: Box::new(move |i, _| bit(a, x, i, total, size)) })
 }
 impl Pieces {
-    fn draw(&self, t: &TextProps, ls: &[String], x: f64, top: f64, lh: f64, (a, b): (f64, f64), grads: &mut String) -> String {
+    fn draw(&self, t: &TextProps, ls: &[String], x: f64, top: f64, lh: f64, frame: (f64, f64, f64, f64), arc: Option<Bow>, grads: &mut String) -> String {
         let (mut out, mut n) = (String::new(), 0usize);
         let mut boxes = String::new();
         for (li, l) in ls.iter().enumerate() {
@@ -171,8 +232,7 @@ impl Pieces {
             let l: String = l.chars().filter(|c| !matches!(c, '\u{2066}' | '\u{2069}')).collect();
             let y = top + li as f64 * lh;
             let mid = y - t.size * 0.35;
-            let left = x + bounds(t, &l, t.align).0;
-            let fill = t.color2.as_ref().map(|c| { *grads += &format!(r#"<defs><linearGradient id="g{li}" gradientUnits="userSpaceOnUse" x1="0" y1="{:.1}" x2="0" y2="{:.1}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"#, a - mid, b - mid, color(&t.color), color(c)); format!(r#" fill="url(#g{li})""#) }).unwrap_or_default();
+            let left = if arc.is_some() { bounds(t, &l, TextAlign::Center).0 } else { x + bounds(t, &l, t.align).0 };
             let v: Vec<(usize, char)> = l.char_indices().collect();
             let mut i = 0;
             while i < v.len() {
@@ -188,8 +248,10 @@ impl Pieces {
                 let (own, wd) = bounds(t, word, TextAlign::Center);
                 let at = left + bounds(t, &l[..to], TextAlign::Center).1 - wd - own;
                 let shown = if k.odd { word.chars().enumerate().map(|(q, c)| if c.is_ascii_alphanumeric() { b"ABCDEFGHKLMNPRSTUVXZ0123456789#%&"[((chance(n as f64 + q as f64 * 3.0, self.seed) + 1.0) * 16.4) as usize % 33] as char } else { c }).collect() } else { word.to_string() };
-                let paint = match k.hi { 1 => format!(r#" fill="{}""#, color(&t.highlight_color)), 2 => format!(r#" fill="{}""#, if bright(&t.highlight_color) { "#101010" } else { "#ffffff" }), _ => fill.clone() };
-                let place = format!(r#"translate({:.2} {:.2}) rotate({:.2}) scale({:.4})"#, at + k.dx, mid + k.dy, k.r, k.s);
+                let whole = { let a = l[..from].rfind(char::is_whitespace).map(|q| q + l[q..].chars().next().map_or(1, char::len_utf8)).unwrap_or(0); let b = l[from..].find(char::is_whitespace).map(|q| q + from).unwrap_or(l.len()); &l[a..b] };
+                let paint = match k.hi { 0 if stands_out(t, whole) => ink(t, &color(&t.highlight_color)), 0 => t.color2.as_ref().map(|c| { let id = format!("g{li}_{n}"); *grads += &gradient(t, &id, c, (frame.0 - at, frame.1 - mid, frame.2, frame.3)); ink(t, &format!("url(#{id})")) }).unwrap_or_default(), 1 => ink(t, &color(&t.highlight_color)), 2 => format!(r#" fill="{}""#, if bright(&t.highlight_color) { "#101010" } else { "#ffffff" }), _ => String::new() };
+                let (px, py, turn) = arc.map(|c| c.put(at, mid)).unwrap_or((at, mid, 0.0));
+                let place = format!(r#"translate({:.2} {:.2}) rotate({:.2}) scale({:.4})"#, px + k.dx, py + k.dy, k.r + turn, k.s);
                 if k.hi == 2 { let p = t.size * 0.16; boxes += &format!(r#"<g transform="{place}"><rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{}" stroke="none"/></g>"#, own - p, -t.size * 0.56, wd + p * 2.0, t.size * 1.16, t.size * 0.16, color(&t.highlight_color)); }
                 out += &format!(r#"<g transform="{place}" fill-opacity="{0:.3}" stroke-opacity="{0:.3}"><text x="0" y="{1:.1}" text-anchor="middle"{paint}{2}>{3}</text></g>"#, k.o, t.size * 0.35, if k.hi == 2 { r#" stroke="none""# } else { "" }, esc(&shaped(&shown)));
             }
@@ -285,8 +347,13 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
     let (mut body, mut ci, mut wi) = (String::new(), 0usize, 0usize);
     let (a, b) = (top - t.size * 0.8, top + (ls.len() as f64 - 1.0) * lh + t.size * 0.15);
     let mut grads = String::new();
+    let wide = if t.curve != 0.0 || t.background.is_some() || (t.color2.is_some() && t.gradient_angle != 0.0) { ls.iter().map(|l| extent(t, l)).fold(0.0, f64::max) } else { 0.0 };
+    let arc = Bow::new(t, wide);
+    let edge = if arc.is_some() { -wide / 2.0 } else { match t.align { TextAlign::Center => -wide / 2.0, TextAlign::Left => x, TextAlign::Right => x - wide } };
+    let frame = match arc { Some(c) => c.room(wide, b - a), Option::None => (edge, a, wide, b - a) };
     let alone = pieces(t, f, xi, xo, words, duration);
-    if let Some(p) = &alone { body = p.draw(t, &ls, x, top, lh, (a, b), &mut grads); }
+    if let Some(p) = &alone { body = p.draw(t, &ls, x, top, lh, frame, arc, &mut grads); }
+    let marked: Vec<bool> = ls.iter().flat_map(|l| l.split(' ').filter(|w| !w.is_empty())).map(|w| stands_out(t, w)).collect();
     for (li, l) in ls.iter().enumerate().take(if alone.is_some() { 0 } else { usize::MAX }) {
         let mut spans = String::new();
         let mut run = String::new();
@@ -295,7 +362,7 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
         let mut flush = |run: &mut String, k: Option<(i64, i64, bool)>| {
             if let Some((o, dy, hi)) = k { if !run.is_empty() {
                 let dy = dy as f64 / 10.0;
-                spans += &format!(r#"<tspan fill-opacity="{0:.2}" stroke-opacity="{0:.2}" dy="{1:.1}"{2}>{3}</tspan>"#, o as f64 / 50.0, dy - last_dy, if hi { format!(r#" fill="{}""#, color(&t.highlight_color)) } else { String::new() }, esc(run));
+                spans += &format!(r#"<tspan fill-opacity="{0:.2}" stroke-opacity="{0:.2}" dy="{1:.1}"{2}>{3}</tspan>"#, o as f64 / 50.0, dy - last_dy, if hi { ink(t, &color(&t.highlight_color)) } else { String::new() }, esc(run));
                 last_dy = dy; run.clear();
             } }
         };
@@ -303,25 +370,42 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
         for ch in l.chars() {
             if ch == ' ' { if in_word { wi += 1; in_word = false; } } else { in_word = true; }
             let (o, dy, hi) = letter(ci, wi);
-            let k = ((o * 50.0).round() as i64, (dy * 10.0).round() as i64, hi && ch != ' ');
+            let k = ((o * 50.0).round() as i64, (dy * 10.0).round() as i64, (hi || marked.get(wi).copied().unwrap_or(false)) && ch != ' ');
             if cur != Some(k) && (ch != ' ' || cur.is_none()) { flush(&mut run, cur); cur = Some(k); }
             run.push(ch);
             ci += 1;
         }
         if in_word { wi += 1; }
         flush(&mut run, cur);
-        body += &format!(r#"<text x="{x:.1}" y="{:.1}">{spans}</text>"#, top + li as f64 * lh);
+        let y = top + li as f64 * lh;
+        body += &match arc { Some(c) => { grads += &format!(r#"<defs><path id="c{li}" d="{}"/></defs>"#, c.path(y)); format!(r##"<text text-anchor="middle"><textPath href="#c{li}" startOffset="50%">{spans}</textPath></text>"##) } Option::None => format!(r#"<text x="{x:.1}" y="{y:.1}">{spans}</text>"#) };
     }
-    let fill = if t.color2.is_some() { "url(#g)".to_string() } else { color(&t.color) };
-    let stroke = if t.stroke_width > 0.0 { format!(r#" stroke="{}" stroke-width="{}" stroke-linejoin="round" paint-order="stroke""#, color(&t.stroke_color), t.stroke_width * 2.0) } else { String::new() };
-    let grad = t.color2.as_ref().map(|c| format!(r#"<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="{a}" x2="0" y2="{b}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"#, color(&t.color), color(c))).unwrap_or_default();
+    let main = if t.color2.is_some() { "url(#g)".to_string() } else { color(&t.color) };
+    let fill = if t.hollow { "none".to_string() } else { main.clone() };
+    let stroke = if t.hollow { format!(r#" stroke="{}" stroke-width="{:.1}" stroke-linejoin="round""#, if t.stroke_width > 0.0 { color(&t.stroke_color) } else { main.clone() }, if t.stroke_width > 0.0 { t.stroke_width } else { (t.size * 0.025).max(1.5) }) } else if t.stroke_width > 0.0 { format!(r#" stroke="{}" stroke-width="{}" stroke-linejoin="round" paint-order="stroke""#, color(&t.stroke_color), t.stroke_width * 2.0) } else { String::new() };
+    let grad = t.color2.as_ref().map(|c| gradient(t, "g", c, frame)).unwrap_or_default();
+    // Something behind every line, straight or bent with it: from the left edge, how wide, its middle and its height.
+    let behind_lines = |paint: &str, more: &str, pad: f64, up: f64, tall: f64, round: f64| -> String {
+        lines(t).iter().enumerate().map(|(li, l)| {
+            let (left, wd) = bounds(t, l, if arc.is_some() { TextAlign::Center } else { t.align });
+            if wd <= 0.0 { return String::new(); }
+            let (x0, y) = (if arc.is_some() { left } else { x + left } - pad, top + li as f64 * lh - up);
+            match arc { Some(c) => format!(r#"<path d="{}" fill="none" stroke="{paint}" stroke-width="{tall:.1}" stroke-linecap="{}"{more}/>"#, c.band(x0, x0 + wd + pad * 2.0, y + tall / 2.0, top + li as f64 * lh), if round > tall * 0.3 { "round" } else { "butt" }),
+                Option::None => format!(r#"<rect x="{x0:.1}" y="{y:.1}" width="{:.1}" height="{tall:.1}" rx="{round:.1}" fill="{paint}"{more}/>"#, wd + pad * 2.0) }
+        }).collect()
+    };
     let bg = t.background.as_ref().map(|c| {
-        let wd = ls.iter().map(|l| extent(t, l)).fold(0.0, f64::max);
         let p = t.background_padding;
-        let left = match t.align { TextAlign::Center => -wd / 2.0, TextAlign::Left => x, TextAlign::Right => x - wd };
-        format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{}" fill="{}" fill-opacity="{}"/>"#, left - p, a - p * 0.5, wd + p * 2.0, b - a + p, t.background_radius, color(c), t.background_opacity.clamp(0.0, 1.0))
+        let line = if t.background_stroke > 0.0 { format!(r#" stroke="{}" stroke-width="{:.1}""#, color(&t.background_stroke_color), t.background_stroke) } else { String::new() };
+        let o = t.background_opacity.clamp(0.0, 1.0);
+        if t.background_lines || arc.is_some() { let more = if arc.is_some() { format!(r#" stroke-opacity="{o}""#) } else { format!(r#" fill-opacity="{o}"{line}"#) }; return behind_lines(&color(c), &more, p, t.size * 0.8 + p * 0.5, t.size * 0.95 + p, t.background_radius); }
+        format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{}" fill="{}" fill-opacity="{o}"{line}/>"#, edge - p, a - p * 0.5, wide + p * 2.0, b - a + p, t.background_radius, color(c))
     }).unwrap_or_default();
     let (mut behind, mut after) = (String::new(), String::new());
+    let pen = t.marker.as_ref().map(|c| { let (k, tall) = (t.marker_height.clamp(0.05, 1.0), t.size * 1.06); behind_lines(&color(c), "", t.size * 0.12, t.size * 0.82 - tall * (1.0 - k), tall * k, if k > 0.9 { t.size * 0.06 } else { 0.0 }) }).unwrap_or_default();
+    let outer = if t.stroke2_width > 0.0 && !t.hollow { let c = color(&t.stroke2_color); format!(r#"<g {} fill="{c}" stroke="{c}" stroke-width="{:.1}" stroke-linejoin="round">{body}</g>"#, attrs(t, track), (t.stroke_width + t.stroke2_width) * 2.0) } else { String::new() };
+    // Lines under and through bent text bend with it.
+    if arc.is_some() { for (on, up) in [(t.underline, -t.size * 0.1), (t.strike, t.size * 0.33)] { if on { after += &behind_lines(&main, "", 0.0, up, t.size * 0.065, 0.0); } } }
     if matches!(t.animation_in, Marker | Underline) && !ls.is_empty() {
         // Lines are drawn one after another, like with a pen.
         let e = smooth(xi) * ls.len() as f64;
@@ -356,7 +440,7 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
         Credits => { let tall = ls.len() as f64 * lh; (0.0, (vh + tall) * (0.5 - gone)) }
         _ => (0.0, 0.0),
     };
-    (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}">{grad}{grads}<g transform="translate({} {})">{bg}{behind}<g {} fill="{fill}"{stroke}>{body}</g>{after}</g></svg>"#, vw / 2.0 + tx, vh / 2.0 + ty, attrs(t, track)), m)
+    (format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}">{grad}{grads}<g transform="translate({} {})">{bg}{pen}{behind}{outer}<g {} fill="{fill}"{stroke}>{body}</g>{after}</g></svg>"#, vw / 2.0 + tx, vh / 2.0 + ty, attrs(t, track)), m)
 }
 
 #[derive(serde::Serialize)]
@@ -365,6 +449,33 @@ const W: Option<&str> = Some("#ffffff");
 const fn el(id: &'static str, name: &'static str, category: &'static str, width: f64, height: f64, fill: Option<&'static str>, stroke: Option<&'static str>, stroke_width: f64, body: &'static str) -> Element { Element { id, name, category, width, height, fill, stroke, stroke_width, body } }
 /// `{F}` filled+stroked, `{L}` line only, `{S}` solid in the main colour, `{W}`/`{H}`/`{R}` size and radius. Bodies starting with '#' are drawn in a 100x100 box scaled to fit.
 pub const ELEMENTS: &[Element] = &[
+    el("square", "Square", "basic", 400.0, 400.0, W, None, 0.0, "<rect width=\"{W}\" height=\"{H}\" rx=\"{R}\" {F}/>"),
+    el("box", "Filled box", "basic", 640.0, 300.0, W, None, 0.0, "<rect width=\"{W}\" height=\"{H}\" rx=\"{R}\" {F}/>"),
+    el("rounded", "Rounded box", "basic", 640.0, 300.0, W, None, 0.0, "<rect width=\"{W}\" height=\"{H}\" rx=\"{Q1}\" {F}/>"),
+    el("pill", "Pill", "basic", 620.0, 180.0, W, None, 0.0, "<rect width=\"{W}\" height=\"{H}\" rx=\"{CY}\" {F}/>"),
+    el("disc", "Filled circle", "basic", 400.0, 400.0, W, None, 0.0, "<ellipse cx=\"{CX}\" cy=\"{CY}\" rx=\"{CX}\" ry=\"{CY}\" {F}/>"),
+    el("oval", "Oval", "basic", 620.0, 340.0, W, None, 0.0, "<ellipse cx=\"{CX}\" cy=\"{CY}\" rx=\"{CX}\" ry=\"{CY}\" {F}/>"),
+    el("half_circle", "Half circle", "basic", 440.0, 220.0, W, None, 0.0, "<path d=\"M0 {H}A{CX} {H} 0 0 1 {W} {H}Z\" {F}/>"),
+    el("triangle_filled", "Filled triangle", "basic", 420.0, 380.0, W, None, 0.0, "<path d=\"M{CX} 0L{W} {H}H0Z\" {F}/>"),
+    el("triangle_right", "Right triangle", "basic", 420.0, 380.0, W, None, 0.0, "<path d=\"M0 0V{H}H{W}Z\" {F}/>"),
+    el("parallelogram", "Slanted box", "basic", 620.0, 260.0, W, None, 0.0, "<path d=\"M{x2} 0H{W}L{x8} {H}H0Z\" {F}/>"),
+    el("trapezoid", "Trapezoid", "basic", 560.0, 300.0, W, None, 0.0, "<path d=\"M{x2} 0H{x8}L{W} {H}H0Z\" {F}/>"),
+    el("pentagon", "Pentagon", "basic", 420.0, 420.0, W, None, 0.0, "#<path d=\"M50.0 3.0L94.7 35.5L77.6 88.0L22.4 88.0L5.3 35.5Z\" {F}/>"),
+    el("octagon", "Octagon", "basic", 420.0, 420.0, W, None, 0.0, "#<path d=\"M93.4 68.0L68.0 93.4L32.0 93.4L6.6 68.0L6.6 32.0L32.0 6.6L68.0 6.6L93.4 32.0Z\" {F}/>"),
+    el("plus", "Plus", "basic", 380.0, 380.0, W, None, 0.0, "#<path d=\"M36 4H64V36H96V64H64V96H36V64H4V36H36Z\" {F}/>"),
+    el("star_four", "Four-point star", "basic", 400.0, 400.0, W, None, 0.0, "#<path d=\"M50.0 3.0L62.0 38.0L97.0 50.0L62.0 62.0L50.0 97.0L38.0 62.0L3.0 50.0L38.0 38.0Z\" {F}/>"),
+    el("star_six", "Six-point star", "basic", 400.0, 400.0, W, None, 0.0, "#<path d=\"M50.0 3.0L62.9 27.6L90.7 26.5L75.8 50.0L90.7 73.5L62.9 72.4L50.0 97.0L37.1 72.4L9.3 73.5L24.1 50.0L9.3 26.5L37.1 27.6Z\" {F}/>"),
+    el("seal", "Seal", "basic", 420.0, 420.0, Some("#ff9500"), None, 0.0, "#<path d=\"M50.0 3.0L57.7 11.3L68.0 6.6L71.9 17.2L83.2 16.8L82.8 28.1L93.4 32.0L88.7 42.3L97.0 50.0L88.7 57.7L93.4 68.0L82.8 71.9L83.2 83.2L71.9 82.8L68.0 93.4L57.7 88.7L50.0 97.0L42.3 88.7L32.0 93.4L28.1 82.8L16.8 83.2L17.2 71.9L6.6 68.0L11.3 57.7L3.0 50.0L11.3 42.3L6.6 32.0L17.2 28.1L16.8 16.8L28.1 17.2L32.0 6.6L42.3 11.3Z\" {F}/>"),
+    el("line_thick", "Thick line", "basic", 700.0, 16.0, None, W, 16.0, "<path d=\"M0 {CY}H{W}\" {L}/>"),
+    el("line_up", "Slanted line", "basic", 500.0, 340.0, None, W, 10.0, "<path d=\"M0 {H}L{W} 0\" {L}/>"),
+    el("line_wave", "Wavy line", "basic", 700.0, 90.0, None, W, 12.0, "<path d=\"M0 {CY}Q{x1} 0 {x2} {CY}T{x4} {CY}T{x6} {CY}T{x8} {CY}T{W} {CY}\" {L}/>"),
+    el("line_zigzag", "Zigzag line", "basic", 700.0, 90.0, None, W, 12.0, "<path d=\"M0 {H}L{x1} 0L{x2} {H}L{x3} 0L{x4} {H}L{x5} 0L{x6} {H}L{x7} 0L{x8} {H}L{x9} 0L{W} {H}\" {L}/>"),
+    el("drop", "Drop", "basic", 320.0, 420.0, Some("#38bdf8"), None, 0.0, "#<path d=\"M50 4C62 28 82 44 82 64A32 32 0 0 1 18 64C18 44 38 28 50 4Z\" {F}/>"),
+    el("moon", "Moon", "basic", 380.0, 400.0, Some("#ffe08a"), None, 0.0, "#<path d=\"M64 6A46 46 0 1 0 94 66A38 38 0 0 1 64 6Z\" {F}/>"),
+    el("cloud", "Cloud", "basic", 520.0, 320.0, W, None, 0.0, "#<path d=\"M26 78A20 20 0 0 1 24 38A26 26 0 0 1 72 34A22 22 0 0 1 78 78Z\" {F}/>"),
+    el("bolt", "Lightning", "basic", 300.0, 420.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M58 3L18 56H46L38 97L82 40H54Z\" {F}/>"),
+    el("flower", "Flower", "basic", 400.0, 400.0, Some("#ff7eb6"), None, 0.0, "#<path d=\"M50 50C86.5 25.4 112.0 50.0 86.5 74.6ZM50 50C89.5 69.3 81.0 103.7 46.9 93.9ZM50 50C53.1 93.9 19.0 103.7 10.5 69.3ZM50 50C13.5 74.6 -12.0 50.0 13.5 25.4ZM50 50C10.5 30.7 19.0 -3.7 53.1 6.1ZM50 50C46.9 6.1 81.0 -3.7 89.5 30.7Z\" {F}/><circle cx=\"50\" cy=\"50\" r=\"10\" fill=\"#ffd60a\"/>"),
+    el("sun", "Sun", "basic", 420.0, 420.0, Some("#ffd60a"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"22\" {F}/><path d=\"M79.8 46.3L97.0 50.0L79.8 53.7ZM73.6 68.5L83.2 83.2L68.5 73.6ZM53.7 79.8L50.0 97.0L46.3 79.8ZM31.5 73.6L16.8 83.2L26.4 68.5ZM20.2 53.7L3.0 50.0L20.2 46.3ZM26.4 31.5L16.8 16.8L31.5 26.4ZM46.3 20.2L50.0 3.0L53.7 20.2ZM68.5 26.4L83.2 16.8L73.6 31.5Z\" {F}/>"),
     el("rectangle", "Rectangle", "shapes", 600.0, 340.0, None, W, 8.0, r#"<rect width="{W}" height="{H}" rx="{R}" {F}/>"#),
     el("circle", "Circle", "shapes", 420.0, 420.0, None, W, 8.0, r#"<ellipse cx="{CX}" cy="{CY}" rx="{CX}" ry="{CY}" {F}/>"#),
     el("ring", "Ring", "shapes", 420.0, 420.0, None, W, 20.0, "#<path d=\"M50 4A46 46 0 1 1 49.99 4\" {L}/>"),
@@ -381,6 +492,14 @@ pub const ELEMENTS: &[Element] = &[
     el("arrow_block", "Block Arrow", "arrows", 520.0, 260.0, W, None, 0.0, r#"<path d="M0 {Q1}H{AX}V0L{W} {CY}L{AX} {H}V{Q3}H0Z" {F}/>"#),
     el("chevrons", "Chevrons", "arrows", 400.0, 260.0, None, W, 20.0, "#<path d=\"M12 15L38 50L12 85\" {L}/><path d=\"M37 15L63 50L37 85\" {L}/><path d=\"M62 15L88 50L62 85\" {L}/>"),
     el("cross_lines", "Cross", "arrows", 380.0, 380.0, None, W, 12.0, "#<path d=\"M5 5L95 95\" {L}/><path d=\"M95 5L5 95\" {L}/>"),
+    el("arrow_filled", "Filled arrow", "arrows", 520.0, 300.0, Some("#ff2136"), None, 0.0, "<path d=\"M0 {Q1}H{x6}V0L{W} {CY}L{x6} {H}V{Q3}H0Z\" {F}/>"),
+    el("arrow_down", "Down arrow", "arrows", 260.0, 420.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M36 4H64V58H88L50 96L12 58H36Z\" {F}/>"),
+    el("arrow_up", "Up arrow", "arrows", 260.0, 420.0, Some("#23c16b"), None, 0.0, "#<path d=\"M36 96H64V42H88L50 4L12 42H36Z\" {F}/>"),
+    el("arrow_turn", "Turning arrow", "arrows", 420.0, 420.0, None, W, 14.0, "#<path d=\"M20 74A36 36 0 1 1 78 74\" {L}/><path d=\"M84 52L79 76L56 70\" {L}/>"),
+    el("bracket_left", "Left bracket", "arrows", 120.0, 420.0, None, W, 12.0, "<path d=\"M{W} 0H0V{H}H{W}\" {L}/>"),
+    el("bracket_right", "Right bracket", "arrows", 120.0, 420.0, None, W, 12.0, "<path d=\"M0 0H{W}V{H}H0\" {L}/>"),
+    el("circle_drawn", "Drawn circle", "arrows", 520.0, 300.0, None, Some("#ff2136"), 10.0, "<path d=\"M{x6} {y1}C{x2} 0 0 {y4} {x1} {y6}C{x3} {H} {x9} {H} {W} {y5}C{W} {y1} {x6} 0 {x3} {y1}\" {L}/>"),
+    el("underline_drawn", "Drawn underline", "arrows", 560.0, 60.0, None, Some("#ffd60a"), 12.0, "<path d=\"M0 {CY}C{x3} 0 {x6} 0 {W} {y3}C{x7} {y4} {x5} {y6} {x3} {H}\" {L}/>"),
     el("frame_thin", "Thin Frame", "frames", 1700.0, 900.0, None, W, 4.0, r#"<rect width="{W}" height="{H}" rx="{R}" {L}/>"#),
     el("frame_corners", "Corner Marks", "frames", 1640.0, 880.0, None, W, 8.0, r#"<path d="M0 90V0H90" {L}/><path d="M{W90} 0H{W}V90" {L}/><path d="M{W} {H90}V{H}H{W90}" {L}/><path d="M90 {H}H0V{H90}" {L}/>"#),
     el("frame_dotted", "Dotted Frame", "frames", 1000.0, 600.0, None, W, 8.0, r#"<rect width="{W}" height="{H}" rx="{R}" {L} stroke-dasharray="2 22" stroke-linecap="round"/>"#),
@@ -400,7 +519,33 @@ pub const ELEMENTS: &[Element] = &[
     el("icon_cross", "No", "icons", 280.0, 280.0, Some("#ff2136"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"46\" {F}/><path d=\"M33 33L67 67M67 33L33 67\" fill=\"none\" stroke=\"#fff\" stroke-width=\"9\" stroke-linecap=\"round\"/>"),
     el("icon_bell", "Bell", "icons", 280.0, 300.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M50 6C68 6 78 20 78 40C78 62 84 68 92 76H8C16 68 22 62 22 40C22 20 32 6 50 6ZM38 82H62A12 12 0 0 1 38 82Z\" {F}/>"),
     el("icon_search", "Search", "icons", 280.0, 280.0, None, W, 16.0, "#<circle cx=\"42\" cy=\"42\" r=\"30\" {L}/><path d=\"M64 64L92 92\" {L}/>"),
+    el("icon_heart", "Like", "icons", 280.0, 280.0, Some("#ff2136"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"46\" {F}/><path d=\"M50 74C28 58 24 48 25 40C27 28 42 25 50 38C58 25 73 28 75 40C76 48 72 58 50 74Z\" fill=\"#fff\"/>"),
+    el("icon_star", "Rating", "icons", 280.0, 280.0, Some("#ffb300"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"46\" {F}/><path d=\"M50 22L58 41L79 43L63 57L68 77L50 66L32 77L37 57L21 43L42 41Z\" fill=\"#fff\"/>"),
+    el("icon_info", "Information", "icons", 280.0, 280.0, Some("#0a84ff"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"46\" {F}/><circle cx=\"50\" cy=\"29\" r=\"6\" fill=\"#fff\"/><path d=\"M50 44V74\" stroke=\"#fff\" stroke-width=\"10\" stroke-linecap=\"round\"/>"),
+    el("icon_warning", "Warning", "icons", 300.0, 280.0, Some("#ffb300"), None, 0.0, "#<path d=\"M50 6L96 90H4Z\" {F}/><path d=\"M50 36V62\" stroke=\"#1a1a1a\" stroke-width=\"9\" stroke-linecap=\"round\"/><circle cx=\"50\" cy=\"77\" r=\"5\" fill=\"#1a1a1a\"/>"),
+    el("icon_question", "Question", "icons", 280.0, 280.0, Some("#7c5cff"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"46\" {F}/><path d=\"M36 38A14 14 0 1 1 52 54Q50 55 50 62\" fill=\"none\" stroke=\"#fff\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"50\" cy=\"76\" r=\"5\" fill=\"#fff\"/>"),
+    el("icon_home", "Home", "icons", 280.0, 280.0, W, None, 0.0, "#<path d=\"M50 6L96 46H84V92H60V64H40V92H16V46H4Z\" {F}/>"),
+    el("icon_mail", "Mail", "icons", 320.0, 240.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M10 20H90A6 6 0 0 1 96 26V74A6 6 0 0 1 90 80H10A6 6 0 0 1 4 74V26A6 6 0 0 1 10 20ZM12 26L50 54L88 26L91 30L50 61L9 30Z\" {F}/>"),
+    el("icon_phone", "Phone", "icons", 240.0, 300.0, Some("#23c16b"), None, 0.0, "#<path d=\"M24 6C30 2 36 6 40 16L46 30C48 36 44 40 38 44C42 56 50 66 60 72C64 66 68 62 74 64L88 72C96 76 98 82 92 88C84 97 74 98 62 92C40 80 20 58 12 34C8 22 14 12 24 6Z\" {F}/>"),
+    el("icon_music", "Music", "icons", 260.0, 300.0, W, None, 0.0, "#<path d=\"M36 18L86 6V70A15 13 0 1 1 74 58V30L48 36V80A15 13 0 1 1 36 68Z\" {F}/>"),
+    el("icon_mic", "Microphone", "icons", 220.0, 320.0, W, None, 0.0, "#<rect x=\"34\" y=\"4\" width=\"32\" height=\"54\" rx=\"16\" {F}/><path d=\"M22 44A28 28 0 0 0 78 44M50 72V92M34 93H66\" fill=\"none\" stroke=\"{C}\" stroke-width=\"7\" stroke-linecap=\"round\"/>"),
+    el("icon_clock", "Clock", "icons", 280.0, 280.0, W, None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"46\" {F}/><path d=\"M50 24V52L68 62\" fill=\"none\" stroke=\"#1a1a1a\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"),
+    el("icon_lock", "Lock", "icons", 240.0, 300.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M30 44V30A20 20 0 0 1 70 30V44\" fill=\"none\" stroke=\"{C}\" stroke-width=\"9\"/><rect x=\"16\" y=\"42\" width=\"68\" height=\"52\" rx=\"9\" {F}/><circle cx=\"50\" cy=\"66\" r=\"7\" fill=\"#1a1a1a\"/>"),
+    el("icon_crown", "Crown", "icons", 320.0, 260.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M6 26L28 48L50 12L72 48L94 26L86 84H14Z\" {F}/>"),
+    el("icon_trophy", "Trophy", "icons", 280.0, 300.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M26 8H74V38A24 24 0 0 1 26 38ZM44 60H56V78H70V90H30V78H44Z\" {F}/><path d=\"M26 16H10C10 34 16 42 28 44M74 16H90C90 34 84 42 72 44\" fill=\"none\" stroke=\"{C}\" stroke-width=\"6\"/>"),
+    el("icon_flag", "Flag", "icons", 260.0, 300.0, Some("#ff2136"), None, 0.0, "#<path d=\"M18 6V96\" stroke=\"#fff\" stroke-width=\"7\" stroke-linecap=\"round\"/><path d=\"M22 10C40 2 56 20 84 10V52C58 62 40 44 22 52Z\" {F}/>"),
+    el("icon_eye", "Eye", "icons", 340.0, 220.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M4 50C24 14 76 14 96 50C76 86 24 86 4 50ZM50 31A19 19 0 1 0 50.1 31Z\" {F}/><circle cx=\"50\" cy=\"50\" r=\"9\" {F}/>"),
+    el("icon_cart", "Shopping cart", "icons", 300.0, 280.0, W, None, 0.0, "#<path d=\"M4 12H18L32 62H80L92 26H24\" fill=\"none\" stroke=\"{C}\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"40\" cy=\"82\" r=\"8\" {F}/><circle cx=\"72\" cy=\"82\" r=\"8\" {F}/>"),
+    el("icon_people", "People", "icons", 320.0, 260.0, W, None, 0.0, "#<circle cx=\"36\" cy=\"30\" r=\"16\" {F}/><circle cx=\"70\" cy=\"34\" r=\"13\" {F}/><path d=\"M6 86C6 60 20 52 36 52C52 52 64 60 64 86ZM70 86C70 70 66 60 60 54C78 48 94 58 94 86Z\" {F}/>"),
+    el("icon_pause", "Pause", "icons", 260.0, 260.0, W, None, 0.0, "#<path d=\"M20 8H42V92H20ZM58 8H80V92H58Z\" {F}/>"),
+    el("icon_flame", "Fire", "icons", 260.0, 320.0, Some("#ff6a00"), None, 0.0, "#<path d=\"M52 3C58 26 84 36 84 64A34 34 0 0 1 16 64C16 48 26 42 30 28C38 34 40 40 41 46C52 36 54 20 52 3Z\" {F}/><path d=\"M50 54C54 64 64 66 64 78A14 14 0 0 1 36 78C36 68 46 66 50 54Z\" fill=\"#ffd60a\"/>"),
     el("speech", "Speech Bubble", "stickers", 560.0, 400.0, W, None, 0.0, "#<path d=\"M12 8H88A8 8 0 0 1 96 16V62A8 8 0 0 1 88 70H46L24 92V70H12A8 8 0 0 1 4 62V16A8 8 0 0 1 12 8Z\" {F}/>"),
+    el("speech_round", "Round bubble", "stickers", 520.0, 400.0, W, None, 0.0, "#<path d=\"M50 6C78 6 96 22 96 42C96 62 78 78 50 78C44 78 39 77 34 76L14 92L18 68C9 62 4 53 4 42C4 22 22 6 50 6Z\" {F}/>"),
+    el("thought", "Thought bubble", "stickers", 520.0, 420.0, W, None, 0.0, "#<path d=\"M28 66A18 18 0 0 1 14 36A20 20 0 0 1 42 16A22 22 0 0 1 80 24A20 20 0 0 1 82 62A18 18 0 0 1 54 68A18 18 0 0 1 28 66Z\" {F}/><circle cx=\"26\" cy=\"80\" r=\"7\" {F}/><circle cx=\"14\" cy=\"92\" r=\"4\" {F}/>"),
+    el("ribbon", "Ribbon", "stickers", 720.0, 170.0, Some("#ff2136"), None, 0.0, "<path d=\"M0 0H{W}L{x9} {CY}L{W} {H}H0L{x1} {CY}Z\" {F}/>"),
+    el("ticket", "Ticket", "stickers", 560.0, 240.0, Some("#ffd60a"), None, 0.0, "<path d=\"M0 0H{W}V{y3}A{Q1} {Q1} 0 0 0 {W} {y6}V{H}H0V{y6}A{Q1} {Q1} 0 0 0 0 {y3}Z\" {F}/>"),
+    el("note", "Sticky note", "stickers", 400.0, 400.0, Some("#ffe066"), None, 0.0, "#<path d=\"M4 4H96V70L70 96H4Z\" {F}/><path d=\"M96 70H70V96Z\" fill=\"#000\" fill-opacity=\".18\"/>"),
+    el("tape", "Tape", "stickers", 420.0, 110.0, Some("#f3e7c4"), None, 0.0, "<path d=\"M0 0L{x1} {y1}L0 {y3}L{x1} {y5}L0 {y7}L0 {H}H{W}L{x9} {y7}L{W} {y5}L{x9} {y3}L{W} {y1}V0Z\" {F}/>"),
     el("burst", "Burst", "stickers", 460.0, 460.0, Some("#ff2136"), None, 0.0, "#<path d=\"M50 2L59 17L74 7L76 24L93 23L86 39L99 50L86 61L93 77L76 76L74 93L59 83L50 98L41 83L26 93L24 76L7 77L14 61L1 50L14 39L7 23L24 24L26 7L41 17Z\" {F}/>"),
     el("sticker_new", "NEW Tag", "stickers", 420.0, 200.0, Some("#0a6cff"), Some("#000000"), 10.0, r##"<rect x="0" y="0" width="{W}" height="{H}" rx="{CY}" {F}/><text x="{CX}" y="{T}" text-anchor="middle" font-family="Helvetica Neue" font-weight="800" font-size="{FS}" fill="#fff">NEW</text>"##),
     el("sticker_subscribe", "Subscribe", "stickers", 620.0, 170.0, Some("#ff2136"), None, 0.0, r##"<rect width="{W}" height="{H}" rx="24" {F}/><text x="{CX}" y="{T}" text-anchor="middle" font-family="Helvetica Neue" font-weight="800" font-size="{FT}" fill="#fff">SUBSCRIBE</text>"##),
@@ -421,27 +566,32 @@ pub fn shape_svg(s: &ShapeProps, w: u32, h: u32, f: f64) -> Result<String> {
     let boxed = e.body.starts_with('#');
     let k = if boxed { sw.min(sh) / 100.0 } else { 1.0 };
     let main = s.fill.as_deref().or(s.stroke.as_deref()).map(color).unwrap_or("#ffffff".into());
-    let build = |dash: Option<(f64, f64)>| {
-        let st = s.stroke.as_ref().filter(|_| s.stroke_width > 0.0).map(|c| format!(r#"stroke="{}" stroke-width="{:.2}" stroke-linejoin="round" stroke-linecap="round"{}"#, color(c), s.stroke_width / k, dash.map(|(a, b)| format!(r#" stroke-dasharray="{a:.1} {b:.1}""#)).unwrap_or_default())).unwrap_or_else(|| r#"stroke="none""#.into());
+    let turned = s.fill2.as_ref().zip(s.fill.as_ref()).map(|(b, a)| { let (q, c) = s.gradient_angle.to_radians().sin_cos(); format!(r#"<defs><linearGradient id="fill" x1="{:.3}" y1="{:.3}" x2="{:.3}" y2="{:.3}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"#, 0.5 - q / 2.0, 0.5 - c / 2.0, 0.5 + q / 2.0, 0.5 + c / 2.0, color(a), color(b)) }).unwrap_or_default();
+    let lw = s.stroke_width / k;
+    let broken = match s.dash { Dash::Solid => None, Dash::Dashed => Some((lw * 3.0, lw * 2.6)), Dash::Dotted => Some((0.1, lw * 2.2)) };
+    let build = |dash: Option<(f64, f64)>, seen: f64| {
+        let st = s.stroke.as_ref().filter(|_| s.stroke_width > 0.0).map(|c| format!(r#"stroke="{}" stroke-width="{:.2}" stroke-linejoin="round" stroke-linecap="round"{}"#, color(c), lw, dash.or(broken).map(|(a, b)| format!(r#" stroke-dasharray="{a:.1} {b:.1}""#)).unwrap_or_default())).unwrap_or_else(|| r#"stroke="none""#.into());
         let fade = dash.map(|(a, b)| a / b).unwrap_or(1.0);
-        let mut b = e.body.trim_start_matches('#').replace("{F}", &format!(r#"fill="{}" fill-opacity="{fade:.2}" {st}"#, s.fill.as_deref().map(color).unwrap_or("none".into()))).replace("{L}", &format!(r#"fill="none" {st}"#)).replace("{S}", &format!(r#"fill="{main}""#)).replace("{C}", &main);
+        let mut b = e.body.trim_start_matches('#').replace("{F}", &format!(r#"fill="{}" fill-opacity="{fade:.2}" {st}"#, if turned.is_empty() { s.fill.as_deref().map(color).unwrap_or("none".into()) } else { "url(#fill)".into() })).replace("{L}", &format!(r#"fill="none" {st}"#)).replace("{S}", &format!(r#"fill="{main}""#)).replace("{C}", &main);
         // A dashed element that is being drawn on would otherwise declare the attribute twice.
-        if dash.is_some() { for d in [r#" stroke-dasharray="2 22" stroke-linecap="round""#, r#" stroke-dasharray="1 4""#] { b = b.replace(d, ""); } }
+        if dash.is_some() || broken.is_some() { for d in [r#" stroke-dasharray="2 22" stroke-linecap="round""#, r#" stroke-dasharray="1 4""#] { b = b.replace(d, ""); } }
         else { b = b.replace(r#"stroke-linecap="round" stroke-dasharray="2 22" stroke-linecap="round""#, r#"stroke-linecap="round" stroke-dasharray="2 22""#); }
         for (n, v) in [("{W}", sw), ("{H}", sh), ("{R}", s.corner_radius), ("{CX}", sw / 2.0), ("{CY}", sh / 2.0), ("{AX}", sw - sh * 0.6), ("{BX}", sh * 0.6), ("{Q1}", sh * 0.28), ("{Q3}", sh * 0.72), ("{W90}", sw - 90.0), ("{H90}", sh - 90.0), ("{W110}", sw - 110.0), ("{H110}", sh - 110.0), ("{CXm}", sw / 2.0 - 36.0), ("{CXp}", sw / 2.0 + 36.0), ("{CYm}", sh / 2.0 - 36.0), ("{CYp}", sh / 2.0 + 36.0), ("{H170}", sh - 170.0), ("{W40}", sw - 40.0), ("{G1}", sw / 3.0), ("{G2}", sw * 2.0 / 3.0), ("{V1}", sh / 3.0), ("{V2}", sh * 2.0 / 3.0), ("{T}", sh * 0.69), ("{FS}", sh * 0.55), ("{FT}", sh * 0.5)] { b = b.replace(n, &format!("{v:.2}")); }
         for i in 1..10 { b = b.replace(&format!("{{x{i}}}"), &format!("{:.1}", sw * i as f64 / 10.0)).replace(&format!("{{y{i}}}"), &format!("{:.1}", sh * i as f64 / 9.0)); }
         let (tw, th) = if boxed { (100.0 * k, 100.0 * k) } else { (sw, sh) };
-        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}"><g transform="translate({:.2} {:.2}) scale({k:.4})">{b}</g></svg>"#, (vw - tw) / 2.0, (vh - th) / 2.0)
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}">{turned}<g transform="translate({:.2} {:.2}) scale({k:.4})"{}>{b}</g></svg>"#, (vw - tw) / 2.0, (vh - th) / 2.0, if seen < 1.0 { format!(r#" opacity="{seen:.3}""#) } else { String::new() })
     };
     let to = s.draw_to.clamp(0.0, 1.0);
     if to <= 0.0 { return Ok(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}"/>"#)); }
+    // A broken line cannot be drawn like a pen, so it appears softly.
+    if broken.is_some() { let k = if s.draw_on > 0 { smooth(((f + 1.0) / s.draw_on as f64).min(1.0)) } else { 1.0 }; return Ok(build(None, k)); }
     if (s.draw_on > 0 && f < s.draw_on as f64) || to < 1.0 {
         // The whole outline needs a little extra, so that its ends meet; a part of it has to be exact.
-        let l = path_len(&build(None)).max(1.0) * if to < 1.0 { 1.0 } else { 1.02 };
+        let l = path_len(&build(None, 1.0)).max(1.0) * if to < 1.0 { 1.0 } else { 1.02 };
         let k = if s.draw_on > 0 { smooth(((f + 1.0) / s.draw_on as f64).min(1.0)) } else { 1.0 };
-        return Ok(build(Some((k * l * to, l * 1.02))));
+        return Ok(build(Some((k * l * to, l * 1.02)), 1.0));
     }
-    Ok(build(None))
+    Ok(build(None, 1.0))
 }
 #[cfg(test)]
 mod shaping {

@@ -1,5 +1,5 @@
 //! Mixes any range of a sequence. Playback and export use the same code, so they sound identical.
-use crate::{pcm::*, RATE};
+use crate::{pcm::*, voice::{self, Voice}, RATE};
 use keo_core::Result;
 use keo_timeline::*;
 use std::collections::HashMap;
@@ -10,9 +10,9 @@ struct Item { clip: Clip, variant: Variant, offset: i64, clip_from: i64, clip_to
     tail: i64, /// Frames of crossfade from the previous clip.
     head: i64 }
 #[derive(Clone, Copy, Default)]
-struct Biquad { b: [f32; 3], a: [f32; 2], z: [[f32; 2]; 2] }
+pub(crate) struct Biquad { b: [f32; 3], a: [f32; 2], z: [[f32; 2]; 2] }
 impl Biquad {
-    fn set(&mut self, kind: u8, f: f64, db: f64) {
+    pub(crate) fn set(&mut self, kind: u8, f: f64, db: f64) {
         let a = 10f64.powf(db / 40.0);
         let w = 2.0 * std::f64::consts::PI * f / RATE as f64;
         let (s, c) = w.sin_cos();
@@ -21,13 +21,16 @@ impl Biquad {
         let (b0, b1, b2, a0, a1, a2) = match kind {
             0 => (a * ((a + 1.0) - (a - 1.0) * c + q), 2.0 * a * ((a - 1.0) - (a + 1.0) * c), a * ((a + 1.0) - (a - 1.0) * c - q), (a + 1.0) + (a - 1.0) * c + q, -2.0 * ((a - 1.0) + (a + 1.0) * c), (a + 1.0) + (a - 1.0) * c - q),
             2 => (a * ((a + 1.0) + (a - 1.0) * c + q), -2.0 * a * ((a - 1.0) + (a + 1.0) * c), a * ((a + 1.0) + (a - 1.0) * c - q), (a + 1.0) - (a - 1.0) * c + q, 2.0 * ((a - 1.0) - (a + 1.0) * c), (a + 1.0) - (a - 1.0) * c - q),
+            // Lets through what is above, or below, a pitch.
+            3 => ((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0, 1.0 + al, -2.0 * c, 1.0 - al),
+            4 => ((1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0, 1.0 + al, -2.0 * c, 1.0 - al),
             _ => { let al = s / 1.6; (1.0 + al * a, -2.0 * c, 1.0 - al * a, 1.0 + al / a, -2.0 * c, 1.0 - al / a) }
         };
         self.b = [(b0 / a0) as f32, (b1 / a0) as f32, (b2 / a0) as f32];
         self.a = [(a1 / a0) as f32, (a2 / a0) as f32];
     }
     #[inline]
-    fn run(&mut self, x: f32, ch: usize) -> f32 {
+    pub(crate) fn run(&mut self, x: f32, ch: usize) -> f32 {
         let z = &mut self.z[ch];
         let y = self.b[0] * x + z[0];
         z[0] = self.b[1] * x - self.a[0] * y + z[1];
@@ -36,14 +39,14 @@ impl Biquad {
     }
 }
 
-pub struct Mixer { items: Vec<Item>, fps: f64, eq: HashMap<String, [Biquad; 3]>, duck: f32, expect: i64 }
+pub struct Mixer { items: Vec<Item>, fps: f64, eq: HashMap<String, [Biquad; 3]>, voices: HashMap<String, Voice>, grains: HashMap<String, Grain>, duck: f32, expect: i64 }
 fn db(v: f64) -> f32 { if v <= -60.0 { 0.0 } else { 10f64.powf(v / 20.0) as f32 } }
 
 impl Mixer {
     pub fn new(p: &Project, seq: &str) -> Self {
         let mut items = vec![];
         if let Some(s) = p.sequence(seq) { collect(p, s, 0, (0, i64::MAX), 0.0, 0.0, 0, &mut items); }
-        Self { items, fps: p.settings.fps.fps(), eq: HashMap::new(), duck: 1.0, expect: -1 }
+        Self { items, fps: p.settings.fps.fps(), eq: HashMap::new(), voices: HashMap::new(), grains: HashMap::new(), duck: 1.0, expect: -1 }
     }
     /// Current ducking gain, 1 when music is at full level.
     pub fn duck_gain(&self) -> f32 { self.duck }
@@ -76,7 +79,7 @@ impl Mixer {
 
     /// Interleaved stereo for `n` samples starting at sample `pos`.
     pub fn mix(&mut self, pos: i64, n: usize) -> Vec<f32> {
-        if pos != self.expect { for q in self.eq.values_mut() { for b in q { b.z = Default::default(); } } }
+        if pos != self.expect { self.voices.clear(); self.grains.clear(); for q in self.eq.values_mut() { for b in q { b.z = Default::default(); } } }
         self.expect = pos + n as i64;
         let (mut main, mut under) = (vec![0f32; n * 2], vec![0f32; n * 2]);
         let mut voice = 0f32;
@@ -87,16 +90,19 @@ impl Mixer {
         let mut buf = vec![0f32; n * 2];
         for it in &self.items {
             let (a, b) = (((it.clip_from + it.offset) as f64 * spf) as i64, ((it.clip_to + it.offset + it.tail) as f64 * spf) as i64);
-            if b <= pos || a >= pos + n as i64 { continue; }
+            // Echo and room go on for a while after the clip.
+            let ring = if voice::rings(&it.clip.audio) { (voice::RING * RATE as f64) as i64 } else { 0 };
+            if b + ring <= pos || a >= pos + n as i64 { continue; }
             let Some(pcm) = store().get(&it.variant) else { continue };
             buf.iter_mut().for_each(|x| *x = 0.0);
-            render(it, &pcm, pos, &mut buf, self.fps, (a, b));
+            render(it, &pcm, pos, &mut buf, self.fps, (a, b), self.grains.entry(it.clip.id.clone()).or_default());
             let c = &it.clip.audio;
             if c.eq_low != 0.0 || c.eq_mid != 0.0 || c.eq_high != 0.0 {
                 let q = self.eq.entry(it.clip.id.clone()).or_default();
                 q[0].set(0, 120.0, c.eq_low); q[1].set(1, 1000.0, c.eq_mid); q[2].set(2, 8000.0, c.eq_high);
                 for (i, x) in buf.iter_mut().enumerate() { for b in q.iter_mut() { *x = b.run(*x, i & 1); } }
             }
+            if voice::active(c) { self.voices.entry(it.clip.id.clone()).or_default().run(c, pos, &mut buf); }
             if it.ducking > 0.0 { depth = depth.max(it.ducking); }
             else if any_duck && (it.voice || !any_voice) { voice += buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32; }
             let to = if it.ducking > 0.0 { &mut under } else { &mut main };
@@ -152,7 +158,24 @@ fn collect(p: &Project, s: &Sequence, offset: i64, window: (i64, i64), gain: f64
     }
 }
 
-fn render(it: &Item, pcm: &Pcm, pos: i64, buf: &mut [f32], fps: f64, (a, b): (i64, i64)) {
+/// The two overlapping pieces that are playing: their number, and where each one starts in the source.
+#[derive(Clone, Copy)]
+struct Grain { k: i64, old: f64, new: f64 }
+impl Default for Grain { fn default() -> Self { Self { k: i64::MIN, old: 0.0, new: 0.0 } } }
+const HOP: f64 = 1200.0;
+/// Moves the start of a piece a little so its waves run on from the piece before it. Without this, voices sound rough.
+fn align(pcm: &Pcm, want: f64, go_on: f64, step: f64) -> f64 {
+    const N: usize = 90;
+    let mono = |at: f64| { let v = pcm.at(at.round() as i64); v[0] + v[1] };
+    let old: [f32; N] = std::array::from_fn(|i| mono(go_on + i as f64 * 8.0 * step));
+    if old.iter().all(|v| v.abs() < 1e-4) { return want; }
+    let score = |d: f64| { let (mut s, mut e) = (0f32, 1e-6f32); for (i, o) in old.iter().enumerate() { let v = mono(want + d + i as f64 * 8.0 * step); s += v * o; e += v * v; } s / e.sqrt() };
+    let mut best = (0.0, score(0.0));
+    for i in -50..=50 { let d = i as f64 * 8.0; let s = score(d); if s > best.1 { best = (d, s); } }
+    for i in -7..=7 { let d = best.0 + i as f64; let s = score(d); if s > best.1 { best = (d, s); } }
+    want + best.0
+}
+fn render(it: &Item, pcm: &Pcm, pos: i64, buf: &mut [f32], fps: f64, (a, b): (i64, i64), grain: &mut Grain) {
     let c = &it.clip;
     let spf = RATE as f64 / fps;
     let start = (it.offset + c.start) as f64 * spf;
@@ -161,8 +184,8 @@ fn render(it: &Item, pcm: &Pcm, pos: i64, buf: &mut [f32], fps: f64, (a, b): (i6
     let src0 = c.source_in as f64 * spf;
     // Source sample for a time given in samples since the clip started.
     let map = |s: f64| time::source_pos(c, s / spf) * spf;
-    const HOP: f64 = 1200.0;
-    let mut grain = (i64::MIN, 0.0, 0.0);
+    let pitch = (c.audio.pitch / 12.0).exp2();
+    let shifted = c.audio.pitch != 0.0;
     let (mut g0, mut g1, mut pan) = (0f32, 0f32, 0f32);
     let gain_at = |s: f64| -> f32 {
         let f = s / spf;
@@ -180,15 +203,18 @@ fn render(it: &Item, pcm: &Pcm, pos: i64, buf: &mut [f32], fps: f64, (a, b): (i6
         let rel = t as f64 - start;
         if i % 64 == 0 { g0 = gain_at(rel); g1 = gain_at(rel + 64.0); pan = c.audio.pan.at(rel / spf).clamp(-1.0, 1.0) as f32; }
         if t < a || t >= b { continue; }
-        let s = if normal { pcm.at((src0 + rel).round() as i64) }
-        else if c.preserve_pitch {
+        let s = if normal && !shifted { pcm.at((src0 + rel).round() as i64) }
+        else if c.preserve_pitch || shifted {
             // Overlapping grains keep the pitch while the read position moves at the clip's speed.
             let k = (rel / HOP).floor() as i64;
-            if grain.0 != k { grain = (k, map(((k - 1) as f64 * HOP).max(0.0)), map(k as f64 * HOP)); }
+            let dir = if c.reverse { -pitch } else { pitch };
+            if grain.k != k {
+                let old = if grain.k == k - 1 { grain.new } else { map(((k - 1) as f64 * HOP).max(0.0)) };
+                *grain = Grain { k, old, new: align(pcm, map(k as f64 * HOP), old + dir * HOP, dir) };
+            }
             let x = rel - k as f64 * HOP;
             let w = (0.5 - 0.5 * (std::f64::consts::PI * x / HOP).cos()) as f32;
-            let dir = if c.reverse { -1.0 } else { 1.0 };
-            let (p, q) = (pcm.lerp(grain.1 + dir * (x + HOP)), pcm.lerp(grain.2 + dir * x));
+            let (p, q) = (pcm.lerp(grain.old + dir * (x + HOP)), pcm.lerp(grain.new + dir * x));
             [p[0] * (1.0 - w) + q[0] * w, p[1] * (1.0 - w) + q[1] * w]
         } else { pcm.lerp(map(rel)) };
         let g = g0 + (g1 - g0) * (i % 64) as f32 / 64.0;

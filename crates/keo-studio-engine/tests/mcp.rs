@@ -132,6 +132,7 @@ fn every_tool_works() {
 
     // Tools that run on this computer.
     a.go("track_motion", json!({"clip_id": clip}));
+    a.go("steady_video", json!({"clip_id": clip, "strength": 0.5}));
     a.go("attach_to_motion", json!({"tracked_clip_id": clip, "clip_id": title, "follow_size": false}));
     a.go("hide_tracked", json!({"clip_id": clip, "style": "blur", "width": 200, "height": 200}));
     // A title over footage goes behind the person: their cut-out lands right above it, for as long as the title lasts, without sound.

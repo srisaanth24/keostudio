@@ -1261,6 +1261,45 @@ impl DatabaseExt for Database {
     }
 }
 
+/// Replaces the clusters that `glyphs` could not draw with those that `other` can.
+fn take_missing(glyphs: &mut Vec<Glyph>, other: Vec<Glyph>, len: usize) {
+    fn starts(l: &[Glyph]) -> Vec<usize> {
+        let mut v: Vec<usize> = l.iter().map(|g| g.byte_idx.value()).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+    let ranges = |l: &[Glyph]| -> Vec<(usize, usize, bool)> {
+        let s = starts(l);
+        s.iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let bad = l.iter().any(|g| g.byte_idx.value() == *a && g.is_missing());
+                (*a, s.get(i + 1).copied().unwrap_or(len), bad)
+            })
+            .collect()
+    };
+    let gaps: Vec<_> = ranges(glyphs).into_iter().filter(|r| r.2).collect();
+    let good: Vec<_> = ranges(&other)
+        .into_iter()
+        .filter(|r| !r.2 && gaps.iter().any(|g| g.0 < r.1 && r.0 < g.1))
+        .collect();
+    let mut done = vec![false; good.len()];
+    let mut out = Vec::with_capacity(glyphs.len());
+    for g in glyphs.drain(..) {
+        let at = g.byte_idx.value();
+        match good.iter().position(|r| (r.0..r.1).contains(&at)) {
+            Some(i) if done[i] => {}
+            Some(i) => {
+                done[i] = true;
+                out.extend(other.iter().filter(|o| o.byte_idx.value() == good[i].0).cloned());
+            }
+            None => out.push(g),
+        }
+    }
+    *glyphs = out;
+}
+
 /// Text shaping with font fallback.
 pub(crate) fn shape_text(
     text: &str,
@@ -1304,27 +1343,9 @@ pub(crate) fn shape_text(
             )
             .unwrap_or_default();
 
-            let all_matched = fallback_glyphs.iter().all(|g| !g.is_missing());
-            if all_matched {
-                // Replace all glyphs when all of them were matched.
-                glyphs = fallback_glyphs;
-                break 'outer;
-            }
-
-            // We assume, that shaping with an any font will produce the same amount of glyphs.
-            // This is incorrect, but good enough for now.
-            if glyphs.len() != fallback_glyphs.len() {
-                break 'outer;
-            }
-
-            // TODO: Replace clusters and not glyphs. This should be more accurate.
-
-            // Copy new glyphs.
-            for i in 0..glyphs.len() {
-                if glyphs[i].is_missing() && !fallback_glyphs[i].is_missing() {
-                    glyphs[i] = fallback_glyphs[i].clone();
-                }
-            }
+            // KEO Studio: only what is missing is taken from the other font, a whole cluster at a time,
+            // so one line can mix several scripts and emoji whatever number of glyphs each font needs.
+            take_missing(&mut glyphs, fallback_glyphs, text.len());
 
             // Remember this font.
             used_fonts.push(fallback_font.id);

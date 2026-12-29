@@ -13,10 +13,15 @@ use std::sync::{Arc, OnceLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Codec { H264, H265, Av1, Prores }
+pub enum Codec { H264, H265, Av1, Prores, /// Moving picture without sound that loops.
+    Gif, /// Only the sound.
+    Sound }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Container { Mp4, Mov }
+pub enum Container { Mp4, Mov, Gif, M4a, Wav }
+impl Container {
+    pub fn ext(self) -> &'static str { match self { Self::Mp4 => "mp4", Self::Mov => "mov", Self::Gif => "gif", Self::M4a => "m4a", Self::Wav => "wav" } }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -49,7 +54,8 @@ pub fn formats() -> Vec<Format> {
         (Codec::H265, "H.265 (HEVC)", "hevc_videotoolbox", true, 8192), (Codec::H265, "H.265 (HEVC)", "hevc_nvenc", true, 8192), (Codec::H265, "H.265 (HEVC)", "hevc_amf", true, 8192), (Codec::H265, "H.265 (HEVC)", "hevc_qsv", true, 8192), (Codec::H265, "H.265 (HEVC)", "hevc_mf", true, 8192),
         (Codec::Av1, "AV1", "av1_nvenc", true, 8192), (Codec::Av1, "AV1", "av1_amf", true, 8192), (Codec::Av1, "AV1", "av1_qsv", true, 8192), (Codec::Av1, "AV1", "libsvtav1", false, 8192),
         (Codec::Prores, "Apple ProRes", "prores_videotoolbox", true, 8192), (Codec::Prores, "Apple ProRes", "prores_ks", false, 8192)];
-    all.iter().filter(|x| encoder_works(x.2)).map(|x| Format { codec: x.0, name: x.1, encoder: x.2, hardware: x.3, containers: if x.0 == Codec::Prores { vec![Container::Mov] } else { both() }, max_side: x.4 }).collect()
+    let more = [Format { codec: Codec::Gif, name: "GIF", encoder: "gif", hardware: false, containers: vec![Container::Gif], max_side: 1920 }, Format { codec: Codec::Sound, name: "Sound only", encoder: "aac", hardware: false, containers: vec![Container::M4a, Container::Wav], max_side: 8192 }];
+    all.iter().filter(|x| encoder_works(x.2)).map(|x| Format { codec: x.0, name: x.1, encoder: x.2, hardware: x.3, containers: if x.0 == Codec::Prores { vec![Container::Mov] } else { both() }, max_side: x.4 }).chain(more).collect()
 }
 pub fn output_size(p: &Project, short: u32) -> (u32, u32) {
     let k = short as f64 / p.settings.width.min(p.settings.height) as f64;
@@ -57,7 +63,8 @@ pub fn output_size(p: &Project, short: u32) -> (u32, u32) {
     (e(p.settings.width), e(p.settings.height))
 }
 pub fn auto_bitrate(c: Codec, w: u32, h: u32, fps: f64) -> u32 {
-    let bpp = match c { Codec::H264 => 0.16, Codec::H265 => 0.10, Codec::Av1 => 0.07, Codec::Prores => 2.3 };
+    let bpp = match c { Codec::H264 => 0.16, Codec::H265 => 0.10, Codec::Av1 => 0.07, Codec::Prores => 2.3, Codec::Gif => 1.6, Codec::Sound => 0.0 };
+    if c == Codec::Sound { return 0; }
     ((w as f64 * h as f64).powf(0.9) * 4.2 * fps * bpp / 1000.0).clamp(800.0, 400_000.0) as u32
 }
 /// Estimated file size in bytes.
@@ -65,9 +72,9 @@ pub fn estimate(p: &Project, seq: &str, o: &Options) -> u64 {
     let (w, h) = output_size(p, o.height);
     let fps = o.fps.unwrap_or(p.settings.fps);
     let (a, b) = o.range.unwrap_or((0, p.sequence(seq).map(|s| s.duration()).unwrap_or(0)));
-    let v = if o.bitrate > 0 && o.codec != Codec::Prores { o.bitrate } else { auto_bitrate(o.codec, w, h, fps.fps()) };
+    let v = if o.bitrate > 0 && !matches!(o.codec, Codec::Prores | Codec::Gif | Codec::Sound) { o.bitrate } else { auto_bitrate(o.codec, w, h, fps.fps()) };
     let s = if o.codec == Codec::Prores { match o.prores_profile.as_str() { "proxy" => 0.31, "lt" => 0.7, "hq" => 1.5, _ => 1.0 } } else { 1.0 };
-    let audio = match (o.audio, o.codec) { (false, _) => 0.0, (_, Codec::Prores) => 1536.0, _ => o.audio_bitrate as f64 };
+    let audio = match (o.audio, o.codec) { (_, Codec::Gif) => 0.0, (_, Codec::Sound) => if o.container == Container::Wav { 1536.0 } else { o.audio_bitrate as f64 }, (false, _) => 0.0, (_, Codec::Prores) => 1536.0, _ => o.audio_bitrate as f64 };
     ((v as f64 * s + audio) * 125.0 * p.settings.fps.secs((b - a).max(0) as f64)) as u64
 }
 
@@ -78,12 +85,17 @@ pub fn check_settings(p: &Project, seq: &str, o: &Options) -> Result<Format> {
     if a < 0 || b <= a { return invalid("There is nothing to export in this range"); }
     if !(240..=4320).contains(&o.height) { return invalid("Export height must be between 240 and 4320"); }
     if o.fps.is_some_and(|f| !f.valid() || f.fps() > 120.0) { return invalid("Export frame rate must be between 1 and 120"); }
+    if o.codec == Codec::Gif {
+        if p.settings.fps.secs((b - a) as f64) > 60.0 { return invalid("A GIF can be up to one minute long. Set a range with I and O, or export a video."); }
+        if o.height > 1080 { return invalid("Choose 1080p or smaller for a GIF"); }
+        if o.fps.unwrap_or(p.settings.fps).fps() > 50.0 { return invalid("A GIF can have up to 50 frames a second"); }
+    }
     if o.bitrate > 800_000 { return invalid("The bitrate is too high"); }
     let list = formats();
     let f = list.iter().filter(|f| f.codec == o.codec).find(|f| f.hardware == o.hardware).or_else(|| list.iter().find(|f| f.codec == o.codec)).cloned().ok_or_else(|| KeoError::Invalid("This computer has no encoder for that format".into()))?;
     let (w, h) = output_size(p, o.height);
     if w.max(h) > f.max_side { return invalid(format!("{} supports up to {} pixels on the longer side. Choose H.265 or AV1 for {w}x{h}.", f.name, f.max_side)); }
-    if !f.containers.contains(&o.container) { return invalid(format!("{} needs a MOV file", f.name)); }
+    if !f.containers.contains(&o.container) { return invalid(format!("{} needs a {} file", f.name, f.containers[0].ext().to_uppercase())); }
     Ok(f)
 }
 
@@ -106,7 +118,7 @@ pub fn export(p: &Arc<Project>, seq: &str, o: &Options, progress: &mut dyn FnMut
     let (from, to) = o.range.unwrap_or((0, p.sequence(seq).unwrap().duration()));
     let secs = p.settings.fps.secs((to - from) as f64);
     let total = ((secs * fps.fps()).round() as i64).max(1);
-    let ext = if o.container == Container::Mov { "mov" } else { "mp4" };
+    let ext = o.container.ext();
     let out = PathBuf::from(&o.path);
     // Work beside the target and rename at the end, so a failed export never leaves a broken file under the real name.
     let part = out.with_file_name(format!(".{}.{}.{ext}", keo_core::safe_name(&out.file_stem().unwrap_or_default().to_string_lossy()), new_id("part")));
@@ -115,32 +127,46 @@ pub fn export(p: &Arc<Project>, seq: &str, o: &Options, progress: &mut dyn FnMut
     impl Drop for Tidy<'_> { fn drop(&mut self) { let _ = std::fs::remove_file(self.0); let _ = std::fs::remove_file(self.1); } }
     let _tidy = Tidy(&part, &wav);
     if !progress(0, total) { return Err(KeoError::Cancelled); }
-    if o.audio {
+    let sound = o.codec == Codec::Sound || (o.audio && o.codec != Codec::Gif);
+    if sound {
         let stop = AtomicBool::new(false);
         let cell = Mutex::new(&mut *progress);
         keo_audio::mixer::write_wav(p, seq, from, to, &wav, &|| { if !(cell.lock())(0, total) { stop.store(true, Relaxed); } stop.load(Relaxed) })?;
     }
+    if o.codec == Codec::Sound {
+        if o.container == Container::Wav { std::fs::copy(&wav, &part)?; } else {
+            let r = keo_media::ffmpeg().args(["-y", "-i"]).arg(keo_media::input(&wav.to_string_lossy())).args(["-c:a", if has_encoder("aac_at") { "aac_at" } else { "aac" }, "-b:a", &format!("{}k", o.audio_bitrate.clamp(64, 320)), "-movflags", "+faststart", "-map_metadata", "-1"]).arg(keo_media::input(&part.to_string_lossy())).output()?;
+            if !r.status.success() { return Err(KeoError::Media("The sound could not be written".into())); }
+        }
+        if !progress(total, total) { return Err(KeoError::Cancelled); }
+        std::fs::rename(&part, &out)?;
+        return Ok(());
+    }
     let kbps = if o.bitrate > 0 { o.bitrate } else { auto_bitrate(o.codec, w, h, fps.fps()) };
     let mut c = keo_media::ffmpeg();
     c.args(["-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{w}x{h}"), "-r", &format!("{}/{}", fps.num, fps.den), "-i", "pipe:0"]);
-    if o.audio { c.arg("-i").arg(keo_media::input(&wav.to_string_lossy())); }
+    if sound { c.arg("-i").arg(keo_media::input(&wav.to_string_lossy())); }
     let pix = if o.codec == Codec::Prores { if f.encoder == "prores_ks" { "yuv422p10le" } else { "p210le" } } else { "yuv420p" };
-    c.args(["-map", "0:v", "-vf", &format!("scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format={pix}"), "-c:v", f.encoder, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]);
+    if o.codec == Codec::Gif {
+        // Every frame gets its own 256 colours, so long GIFs need no more memory than short ones.
+        c.args(["-filter_complex", "[0:v]split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=sierra2_4a", "-c:v", "gif", "-loop", "0"]);
+    } else { c.args(["-map", "0:v", "-vf", &format!("scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format={pix}"), "-c:v", f.encoder, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]); }
     if o.codec == Codec::Prores {
         let prof = o.prores_profile.as_str();
         let n = match prof { "proxy" => "0", "lt" => "1", "hq" => "3", _ => "2" };
         c.args(["-profile:v", if f.encoder == "prores_ks" { n } else { match n { "0" => "proxy", "1" => "lt", "3" => "hq", _ => "standard" } }]);
-    } else {
+    } else if o.codec != Codec::Gif {
         c.args(["-b:v", &format!("{kbps}k"), "-g", &format!("{}", (fps.fps() * 2.0).round() as i64)]);
         if f.encoder.ends_with("videotoolbox") { c.args(["-allow_sw", "1"]); if o.codec == Codec::H264 { c.args(["-profile:v", "high"]); } }
         if f.encoder == "libsvtav1" { c.args(["-preset", "8", "-svtav1-params", "rc=1"]); }
         if o.codec == Codec::H265 { c.args(["-tag:v", "hvc1"]); }
     }
-    if o.audio {
+    if sound {
         c.args(["-map", "1:a"]);
         if o.codec == Codec::Prores { c.args(["-c:a", "pcm_s16le"]); } else { c.args(["-c:a", if has_encoder("aac_at") { "aac_at" } else { "aac" }, "-b:a", &format!("{}k", o.audio_bitrate.clamp(64, 320))]); }
     }
-    c.args(["-movflags", "+faststart", "-map_metadata", "-1"]).arg(keo_media::input(&part.to_string_lossy()));
+    if o.codec != Codec::Gif { c.args(["-movflags", "+faststart"]); }
+    c.args(["-map_metadata", "-1"]).arg(keo_media::input(&part.to_string_lossy()));
     let mut child = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| KeoError::Media(format!("FFmpeg did not start: {e}")))?;
     let mut err = child.stderr.take().unwrap();
     let log = std::thread::spawn(move || { let mut s = String::new(); let _ = err.read_to_string(&mut s); s });

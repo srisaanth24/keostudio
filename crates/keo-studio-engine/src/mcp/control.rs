@@ -47,7 +47,8 @@ fn options() -> Value {
         "quality": pick(json!([0, 960, 1280, 1920, 3840]), "Preview size, 0 for automatic"), "volume": num(0.0, 2.0, "Player volume"),
         "auto_proxies": on("Make small copies of large videos"), "proxies": on("Play the small copies"), "proxy_size": pick(json!([640, 960, 1280, 1920]), "Size of small copies"), "proxy_codec": pick(json!(["mjpeg", "prores", "h264"]), "Format of small copies"),
         "thumb_quality": pick(json!([240, 320, 480, 640]), "Thumbnail quality"), "cache_limit": num(0.0, 2000.0, "Working files, in GB, 0 for no limit"),
-        "import_ask": on("Ask how to add files each time"),
+        "drop_over": pick(json!(["above", "cover"]), "What happens when a clip is dropped or pasted onto others: it goes on a free track above, or covers them"),
+        "video_ask": on("Ask the user how to use each video they import: a part, trimmed, or whole"), "import_details": on("Show the import options before files are added"),
         "media_view": pick(json!(["grid", "list", "film", "sheet"]), "Media view"), "media_sort": pick(json!(["name", "date", "duration", "size", "resolution", "rating"]), "Media order"), "media_down": on("Media in reverse order"), "media_size": num(64.0, 260.0, "Media thumbnail size"),
         "ai_local": on("Study media on this computer"), "ai_priority": pick(json!(["low", "normal", "high"]), "Speed of that study"),
         "ai_kinds": {"type": "array", "items": {"enum": ["scenes", "objects", "audio", "quality", "transcript"]}, "description": "What is studied"}
@@ -168,7 +169,7 @@ fn act(e: &'static Engine, name: &str, a: &Value, who: &str) -> Result<(Value, V
         "pack_project" => { let p = e.project()?; let f = made("Exports", a["name"].as_str().unwrap_or(&p.name), "keoz")?; task("archive", json!({"path": f}))? }
 
         // ---- Clips and looks ----
-        "copy_clips" => { let l = many("clip_ids")?; clips(&l)?; let o = { let p = e.project()?; let v: Vec<PastedClip> = p.seq().tracks.iter().flat_map(|t| t.clips.iter().filter(|c| l.contains(&c.id)).map(|c| PastedClip { track_id: t.id.clone(), clip: c.clone() })).collect(); e.commit(&format!("{who}: Copy clips"), "", |p| ops::apply(p, &[EditCommand::PasteClips { clips: v, start: a["to_frame"].as_i64().unwrap_or(0).max(0) }]))? }; json!({"created": o.created}) }
+        "copy_clips" => { let l = many("clip_ids")?; clips(&l)?; let o = { let p = e.project()?; let v: Vec<PastedClip> = p.seq().tracks.iter().flat_map(|t| t.clips.iter().filter(|c| l.contains(&c.id)).map(|c| PastedClip { track_id: t.id.clone(), clip: c.clone() })).collect(); e.commit(&format!("{who}: Copy clips"), "", |p| ops::apply(p, &[EditCommand::PasteClips { clips: v, start: a["to_frame"].as_i64().unwrap_or(0).max(0), track_id: None, mode: Default::default() }]))? }; json!({"created": o.created}) }
         "copy_look" => {
             let (from, l) = (need("from_clip_id")?, many("clip_ids")?); clips(&l)?;
             let p = e.project()?; let c = tools::clip(&p, &from)?.clone();
@@ -266,11 +267,12 @@ pub fn rate(f: f64) -> keo_core::Rational { let n = f.round(); if (f - n).abs() 
 /// Choices for export_video beyond the name and size.
 pub fn export_options(a: &Value, name: &str) -> Result<Value> {
     let codec = a["codec"].as_str().unwrap_or("h264");
-    let ext = if codec == "prores" { "mov" } else { a["container"].as_str().unwrap_or("mp4") };
-    if !["mp4", "mov"].contains(&ext) { return invalid("container must be mp4 or mov"); }
+    let ext = match codec { "prores" => "mov", "gif" => "gif", "sound" => if a["container"] == "wav" { "wav" } else { "m4a" }, _ => a["container"].as_str().unwrap_or("mp4") };
+    if !["mp4", "mov", "gif", "m4a", "wav"].contains(&ext) || (!["gif", "sound"].contains(&codec) && !["mp4", "mov"].contains(&ext)) { return invalid("container must be mp4 or mov, or m4a or wav for sound"); }
     if !keo_export::formats().iter().any(|f| json!(f.codec) == json!(codec)) { return invalid(format!("This computer cannot make {codec}. See list_library with kind export_formats.")); }
     let path: PathBuf = made("Exports", name, ext)?;
-    let mut o = json!({"path": path, "container": ext, "codec": codec, "height": a["height"].as_u64().unwrap_or(1080), "bitrate": a["bitrate_kbps"].as_u64().unwrap_or(0), "audio": a["sound"] != json!(false)});
+    let mut o = json!({"path": path, "container": ext, "codec": codec, "height": a["height"].as_u64().unwrap_or(if codec == "gif" { 480 } else { 1080 }), "bitrate": a["bitrate_kbps"].as_u64().unwrap_or(0), "audio": a["sound"] != json!(false)});
+    if codec == "gif" && a["fps"].is_null() { o["fps"] = json!(rate(15.0)); }
     if let Some(f) = a["fps"].as_f64() { o["fps"] = json!(rate(f)); }
     if let (Some(x), Some(y)) = (a["from"].as_i64(), a["to"].as_i64()) { if y <= x { return invalid("to must be after from"); } o["range"] = json!([x, y]); }
     Ok(o)

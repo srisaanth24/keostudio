@@ -375,6 +375,43 @@ pub fn follow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> {
     run(&mut q, vec![EditCommand::SetClip { clip_id: id.into(), options: ClipPatch { fit: Some(Fit::Cover), ..Default::default() } }, EditCommand::SetKeyframes { clip_id: id.into(), property: "transform.scale".into(), keyframes: vec![] }, set("transform.scale", z), keys("transform.x", &x), keys("transform.y", &y)])?;
     Ok((q, format!("The frame now follows the {}", if mode == Mode::Face { "main face" } else { "main person" })))
 }
+/// Take the camera shake out of a clip. `strength` 0..1 says how calm the new path is.
+pub fn steady(p: &Project, id: &str, strength: f64, c: &Ctx) -> Result<(Project, String)> {
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?;
+    if m.is_still() || !m.is_visual() { return invalid("Only video clips can be steadied"); }
+    let src = source(m);
+    let idx: Vec<i64> = seconds(p, cl).iter().map(|s| ((s * m.fps) as i64).clamp(0, src.last_frame())).collect();
+    let (first, last) = (idx.iter().min().copied().unwrap_or(0), idx.iter().max().copied().unwrap_or(0));
+    let moves = c.heavy(|| keo_motion_tracking::steady::camera(&src, first, last - first + 1, &|v| c.progress(v)))?;
+    // The way the camera went, and a calm way close to it.
+    let mut path = Vec::with_capacity(moves.len());
+    let mut at = [0.0f64; 3];
+    for q in &moves { at = [at[0] + q.x, at[1] + q.y, at[2] + q.turn]; path.push(at); }
+    let spread = (m.fps * (0.25 + 1.25 * strength.clamp(0.0, 1.0))).max(1.0);
+    let reach = (spread * 2.5) as i64;
+    let n = path.len() as i64;
+    // Mirrored at both ends, so a clip does not drift where it starts and stops.
+    let get = |i: i64| -> [f64; 3] { let e = |a: usize, b: i64| std::array::from_fn(|k| 2.0 * path[a][k] - path[b.clamp(0, n - 1) as usize][k]); if i < 0 { e(0, -i) } else if i >= n { e(n as usize - 1, 2 * (n - 1) - i) } else { path[i as usize] } };
+    let mut fix: Vec<[f64; 3]> = (0..n).map(|i| {
+        let (mut sum, mut all) = ([0.0; 3], 0.0);
+        for d in -reach..=reach { let w = (-0.5 * (d as f64 / spread).powi(2)).exp(); let v = get(i + d); for k in 0..3 { sum[k] += v[k] * w; } all += w; }
+        std::array::from_fn(|k| sum[k] / all - path[i as usize][k])
+    }).collect();
+    // Enlarged just enough that no empty edge shows; very strong shake is softened rather than enlarged without end.
+    let shape = m.width as f64 / m.height.max(1) as f64;
+    let need = |q: &[f64; 3]| { let r = q[2].abs().to_radians(); (q[0].abs() * 2.0 + r / shape).max(q[1].abs() * 2.0 + r * shape) };
+    let most = fix.iter().map(need).fold(0.0, f64::max);
+    if most < 0.002 { return invalid("This clip is already steady"); }
+    const ROOM: f64 = 0.28;
+    if most > ROOM { for q in &mut fix { let k = need(q); if k > ROOM * 0.6 { let k2 = ROOM * 0.6 + (k - ROOM * 0.6) * (ROOM * 0.4) / (most - ROOM * 0.6); for v in q.iter_mut() { *v *= k2 / k; } } } }
+    let zoom = 1.0 / (1.0 - most.min(ROOM));
+    let samples = idx.iter().map(|i| { let q = fix[((i - first) as usize).min(fix.len() - 1)]; TrackSample { x: q[0], y: q[1], scale: zoom, rotation: q[2], confidence: 1.0 } }).collect();
+    let mut v: Vec<TrackingData> = cl.tracking.iter().filter(|t| t.mode != STEADY).cloned().collect();
+    v.push(TrackingData { id: keo_core::new_id("trk"), name: "Steady".into(), mode: STEADY.into(), first_frame: 0, samples });
+    let (q, _) = ops::apply(p, &[EditCommand::SetTracking { clip_id: id.into(), tracking: v }])?;
+    Ok((q, format!("The clip is steady now, enlarged by {:.0} %", (zoom - 1.0) * 100.0)))
+}
 /// Find the main face, follow it and cover it.
 pub fn hide_face(p: &Project, id: &str, effect: &str, c: &Ctx) -> Result<(Project, String)> {
     let (_, region, at) = subject(p, id, clip(p, id)?.start, Some(Mode::Face))?;
@@ -407,7 +444,7 @@ fn simplify(v: &[(i64, f64)], tol: f64) -> Vec<Keyframe> {
 /// Make a clip, or one of its masks, follow tracked motion.
 pub fn attach(p: &Project, from: &str, tracking: &str, to: &str, mask: Option<&str>, scale: bool, rotation: bool) -> Result<Vec<EditCommand>> {
     let a = clip(p, from)?;
-    let d = a.tracking.iter().find(|t| t.id == tracking || tracking.is_empty()).ok_or_else(|| KeoError::NotFound("Track something in this clip first".into()))?;
+    let d = a.tracking.iter().find(|t| t.mode != STEADY && (t.id == tracking || tracking.is_empty())).ok_or_else(|| KeoError::NotFound("Track something in this clip first".into()))?;
     let b = clip(p, to)?;
     let first = a.start + d.first_frame;
     let span: Vec<(i64, TrackSample)> = d.samples.iter().enumerate().map(|(i, s)| (first + i as i64 - b.start, *s)).filter(|(f, _)| *f >= 0 && *f < b.duration).collect();

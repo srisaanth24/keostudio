@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "snake_case")]
 pub enum PlaceMode { /// Replace whatever is already there.
     #[default] Overwrite, /// Push later clips on the track to the right.
-    Insert }
+    Insert, /// Leave everything as it is: when something is in the way, use the next free track above it, or a new one.
+    Above }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Edge { In, Out }
@@ -64,7 +65,7 @@ pub enum EditCommand {
     /// Move a clip to a new start and optionally another track of the same kind.
     MoveClip { clip_id: Id, start: i64, #[serde(default)] track_id: Option<Id>, #[serde(default)] mode: PlaceMode },
     /// Move several clips together by a number of frames and tracks.
-    MoveClips { clip_ids: Vec<Id>, delta: i64, #[serde(default)] track_delta: i32 },
+    MoveClips { clip_ids: Vec<Id>, delta: i64, #[serde(default)] track_delta: i32, #[serde(default)] mode: PlaceMode },
     /// Change where a clip starts and/or ends on the timeline, revealing or hiding source media.
     TrimClip { clip_id: Id, /// New timeline start frame.
         #[serde(default)] start: Option<i64>, /// New timeline end frame (exclusive).
@@ -178,7 +179,7 @@ pub enum EditCommand {
     #[schemars(skip)] RemoveBin { bin_id: Id },
     #[schemars(skip)] SetProject { #[serde(default)] name: Option<String>, #[serde(default)] width: Option<u32>, #[serde(default)] height: Option<u32>, #[serde(default)] fps: Option<Rational>, #[serde(default)] background: Option<String>, #[serde(default)] template: Option<TemplateRef>, #[serde(default)] export: Option<serde_json::Value> },
     #[schemars(skip)] OpenSequence { sequence_id: Id },
-    #[schemars(skip)] PasteClips { clips: Vec<PastedClip>, start: i64 },
+    #[schemars(skip)] PasteClips { clips: Vec<PastedClip>, start: i64, #[serde(default)] track_id: Option<Id>, #[serde(default)] mode: PlaceMode },
     #[schemars(skip)] SetTracking { clip_id: Id, tracking: Vec<TrackingData> },
     #[schemars(skip)] PutClip { clip: Box<Clip>, #[serde(default)] track_id: Option<Id>, #[serde(default)] mode: PlaceMode },
 }
@@ -199,8 +200,10 @@ fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resu
 
 patch!(TextPatch for TextProps { content: String, font: String, size: f64, weight: u16, italic: bool, underline: bool, uppercase: bool, align: TextAlign, color: String,
     #[serde(deserialize_with = "nullable")] color2: Option<String>, tracking: f64, line_height: f64, stroke_width: f64, stroke_color: String, shadow: f64, shadow_color: String, shadow_distance: f64, shadow_blur: f64, glow: f64,
-    #[serde(deserialize_with = "nullable")] background: Option<String>, background_opacity: f64, background_padding: f64, background_radius: f64, wrap_width: f64, animation_in: TextAnimation, animation_out: TextAnimation, animation_frames: i64, highlight_color: String });
-patch!(ShapePatch for ShapeProps { kind: String, width: f64, height: f64, #[serde(deserialize_with = "nullable")] fill: Option<String>, #[serde(deserialize_with = "nullable")] stroke: Option<String>, stroke_width: f64, corner_radius: f64, draw_on: i64, draw_to: f64, glow: f64 });
+    #[serde(deserialize_with = "nullable")] background: Option<String>, background_opacity: f64, background_padding: f64, background_radius: f64, wrap_width: f64, animation_in: TextAnimation, animation_out: TextAnimation, animation_frames: i64, highlight_color: String,
+    accent: Vec<String>, strike: bool, hollow: bool, gradient_angle: f64, stroke2_width: f64, stroke2_color: String, shadow_angle: f64, #[serde(deserialize_with = "nullable")] glow_color: Option<String>, #[serde(deserialize_with = "nullable")] marker: Option<String>, marker_height: f64, background_lines: bool, background_stroke: f64, background_stroke_color: String, curve: f64 });
+patch!(ShapePatch for ShapeProps { kind: String, width: f64, height: f64, #[serde(deserialize_with = "nullable")] fill: Option<String>, #[serde(deserialize_with = "nullable")] stroke: Option<String>, stroke_width: f64, corner_radius: f64, draw_on: i64, draw_to: f64, glow: f64,
+    #[serde(deserialize_with = "nullable")] fill2: Option<String>, gradient_angle: f64, dash: Dash, shadow: f64, shadow_color: String, shadow_distance: f64, shadow_blur: f64 });
 patch!(/// Sliders run -100..100; exposure is in stops; wheels are [r, g, b, master] in -1..1.
     GradePatch for Grade { exposure: f64, contrast: f64, saturation: f64, vibrance: f64, temperature: f64, tint: f64, highlights: f64, shadows: f64, whites: f64, blacks: f64, lift: [f64; 4], gamma: [f64; 4], gain: [f64; 4],
     curve_master: Vec<[f64; 2]>, curve_r: Vec<[f64; 2]>, curve_g: Vec<[f64; 2]>, curve_b: Vec<[f64; 2]>, hsl: [[f64; 3]; 8], /// `builtin:<name>` or the path of a .cube file.
@@ -210,7 +213,10 @@ patch!(AudioPatch for AudioProps { muted: bool, /// Frames.
     fade_out: i64, /// 0..1.
     noise_reduction: f64, /// Keep only the voice.
     voice_isolation: bool, /// Keep everything except the voice.
-    background_only: bool, eq_low: f64, eq_mid: f64, eq_high: f64, is_voice: bool });
+    background_only: bool, eq_low: f64, eq_mid: f64, eq_high: f64, is_voice: bool, /// Semitones, -12..12.
+    pitch: f64, /// 0..1.
+    echo: f64, /// 0..1.
+    reverb: f64, through: Through });
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]

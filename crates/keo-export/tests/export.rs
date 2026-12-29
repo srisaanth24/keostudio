@@ -81,3 +81,20 @@ fn clip_animations_are_in_the_exported_file() {
     let v = [red(0, 20, 360), red(1, 1200, 360), red(7, 20, 360), red(14, 20, 20), red(13, 640, 360)];
     assert!(v[0] < 30 && v[1] > 190 && v[2] > 190 && v[3] < 30 && v[4] > 190, "{v:?}");
 }
+
+#[test]
+fn a_gif_and_sound_alone_are_written() {
+    let p = project();
+    let gif = dir().join("loop.gif");
+    export(&p, &p.active_sequence, &Options { path: gif.to_string_lossy().into(), codec: Codec::Gif, container: Container::Gif, height: 240, fps: Some(keo_core::Rational::new(10, 1)), ..Default::default() }, &mut |_, _| true).unwrap();
+    let i = info(&gif);
+    assert_eq!((i["streams"].as_array().unwrap().len(), i["streams"][0]["codec_name"].as_str().unwrap(), i["streams"][0]["nb_read_frames"].as_str().unwrap()), (1, "gif", "15"));
+    let c = pixel(&gif, 2); assert!(c.iter().zip([0xd0, 0x20, 0x40]).all(|(a, b)| (*a as i32 - b).abs() <= 14), "{c:?}");
+    for (ext, container, codec) in [("m4a", Container::M4a, "aac"), ("wav", Container::Wav, "pcm_s16le")] {
+        let f = dir().join(format!("only.{ext}"));
+        export(&p, &p.active_sequence, &Options { path: f.to_string_lossy().into(), codec: Codec::Sound, container, ..Default::default() }, &mut |_, _| true).unwrap();
+        let i = info(&f);
+        assert_eq!((i["streams"].as_array().unwrap().len(), i["streams"][0]["codec_name"].as_str().unwrap()), (1, codec));
+        assert!((i["format"]["duration"].as_str().unwrap().parse::<f64>().unwrap() - 1.5).abs() < 0.08);
+    }
+}

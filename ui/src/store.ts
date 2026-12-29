@@ -13,7 +13,7 @@ export type Placed = { media: string; range?: [number, number] | null; subclip?:
 type App = {
   st: State | null; lib: Library | null; status: Status | null; providers: Provider[]; settings: any; ready: boolean;
   tab: Tab; right: "props" | "ai"; rightOpen: boolean; leftOpen: boolean; dock: boolean; sel: string[]; media: string[]; range: [number, number] | null; zoom: number; tool: "select" | "blade"; clipTab: string; motionTab: string;
-  modal: null | { kind: string; [k: string]: any }; menu: null | { x: number; y: number; items: MenuItem[] }; toasts: Toast[]; overlay: Overlay; drag: null | (DragItem & { x: number; y: number }); template: string | null; settingsPage: string; full: boolean; chat: { role: "user" | "assistant"; text: string; error?: boolean; meta?: string }[]; aiMode: string;
+  modal: null | { kind: string; [k: string]: any }; /** Words waiting to be put into the online chat. */ aiText: string; menu: null | { x: number; y: number; items: MenuItem[] }; toasts: Toast[]; overlay: Overlay; drag: null | (DragItem & { x: number; y: number }); template: string | null; settingsPage: string; full: boolean; chat: { role: "user" | "assistant"; text: string; error?: boolean; meta?: string; /** Questions that fit after this answer. */ next?: string[] }[]; aiMode: string;
   /** What the right panel describes, and the file open in the player. */
   focus: "clip" | "media"; source: Viewed | null;
   /** The cut being given a transition, and whether effects go on the clip or on a layer over everything. */
@@ -26,7 +26,7 @@ type App = {
 };
 export type MenuItem = null | { label: string; key?: string; run?: () => void; off?: boolean; on?: boolean; items?: MenuItem[] };
 export const useApp = create<App>((set) => ({
-  st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip", keysel: null, marking: null, custom: false, helper: false, watch: null,
+  aiText: "", st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip", keysel: null, marking: null, custom: false, helper: false, watch: null,
   set,
 }));
 export const app = () => useApp.getState();
@@ -174,26 +174,30 @@ async function finished(t: Status["tasks"][number]) {
   if (MEDIA_TASKS.includes(t.kind)) return mediaDone(t);
   if (["open", "template", "demo"].includes(t.kind)) accept(await call<State>("state"));
   if (t.kind === "template") { put({ sel: [], tab: "media", template: null }); toast("Template built. Every clip, title and effect can be edited.", "good"); setTimeout(() => window.dispatchEvent(new Event("keo-fit")), 60); }
-  if (t.kind === "import") { if (r.errors?.length) toast(`${r.errors.length} file${r.errors.length > 1 ? "s" : ""} could not be imported: ${r.errors[0].file} - ${r.errors[0].error}`, "error"); else if (r.added) toast(`Imported ${r.added} ${r.added === 1 ? "file" : "files"}${r.same ? `. ${r.same} ${r.same === 1 ? "has" : "have"} the same contents as media you already had` : ""}`, "good"); else if (r.media?.length) toast("That media is already in this project"); put({ media: r.media ?? [] }); showNew(r.media ?? []); if (r.clips?.length) put({ sel: r.clips }); }
+  if (t.kind === "import") { if (r.errors?.length) toast(`${r.errors.length} file${r.errors.length > 1 ? "s" : ""} could not be imported: ${r.errors[0].file} - ${r.errors[0].error}`, "error"); else if (r.added) toast(`Imported ${r.added} ${r.added === 1 ? "file" : "files"}${r.same ? `. ${r.same} ${r.same === 1 ? "has" : "have"} the same contents as media you already had` : ""}`, "good"); else if (r.media?.length) toast("That media is already in this project"); put({ media: r.media ?? [] }); showNew(r.media ?? []); if (r.clips?.length) put({ sel: r.clips }); import("./modules/media/services").then((s) => s.arrived(t.id, r.media ?? [])); }
   if (t.kind === "record") { if (r.clip) put({ sel: [r.clip] }); return r.warn ? toast(r.warn, "error") : toast(r.clip ? "Recording added to the timeline" : "Recording added to Media", "good", { label: "Show file", run: () => import("./api").then((a) => a.reveal(r.path)) }); }
   if (t.kind === "archive") toast("Project archive saved", "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(r.path)) });
   if (t.kind === "voice" || t.kind === "picture") { toast(t.kind === "voice" ? "Voice-over added" : "Picture added", "good"); if (r.clip) put({ sel: [r.clip] }); }
   if (t.kind === "speech_model") refreshLibrary();
   if (r.message) toast(r.message, "good");
 }
+/** Takes the follow-up questions off the end of an answer: "Next: a | b | c". */
+const followed = (s: string) => { const m = /\n?\s*\**Next:\**\s*(.+)\s*$/i.exec(s); return m && m.index > 0 ? { text: s.slice(0, m.index).trim(), next: m[1].split("|").map((x) => x.trim()).filter((x) => x && x.length < 120).slice(0, 3) } : { text: s }; };
 function aiDone(t: Status["tasks"][number]) {
   const r = t.result ?? {};
   const cost = r.input_tokens != null ? `${r.model} · ${(r.input_tokens + r.output_tokens).toLocaleString()} tokens · ${r.cost == null ? "cost: see provider" : "about $" + r.cost.toFixed(r.cost < 0.1 ? 3 : 2)}` : undefined;
-  const m = t.state === "failed" ? { role: "assistant" as const, text: t.error, error: true } : t.state === "cancelled" ? { role: "assistant" as const, text: "Stopped. Nothing was changed." } : { role: "assistant" as const, text: r.summary || (r.draft ? "The draft is ready." : "No changes were needed."), meta: cost };
+  const m = t.state === "failed" ? { role: "assistant" as const, text: t.error, error: true } : t.state === "cancelled" ? { role: "assistant" as const, text: "Stopped. Nothing was changed." } : { role: "assistant" as const, ...followed(r.summary || (r.draft ? "The draft is ready." : "No changes were needed.")), meta: cost };
   put({ chat: [...app().chat, m], right: "ai", rightOpen: true });
 }
 export async function refreshSettings() { put({ settings: await call("settings"), providers: await call("ai_providers") }); }
 export async function setting(key: string, value: unknown) { put({ settings: { ...app().settings, [key]: value } }); try { put({ settings: await call("set", { key, value }) }); } catch (e) { fail(e); } }
 export const refreshLibrary = async () => put({ lib: await call("library") });
 
-export const seek = (f: number) => { if (app().source) setSource(null); const e = length(project()); const g = Math.max(0, Math.min(Math.round(f), Math.max(0, e))); usePlay.setState({ frame: g }); wanted = g; pump(); };
+export const seek = (f: number) => { if (app().source) setSource(null); const e = length(project()); const g = Math.max(0, Math.min(Math.round(f), Math.max(0, e))); usePlay.setState({ frame: g }); sought = performance.now(); wanted = g; pump(); };
+/** When the playhead was last put somewhere. Pictures asked for before that still carry the old place. */
+export let sought = 0;
 let wanted: number | null = null, seeking = false;
-async function pump() { if (seeking) return; seeking = true; while (wanted !== null) { const f = wanted; wanted = null; await call("seek", { frame: f }).catch(() => {}); } seeking = false; }
+async function pump() { if (seeking) return; seeking = true; while (wanted !== null) { const f = wanted; wanted = null; await call("seek", { frame: f }).catch(() => {}); } seeking = false; sought = performance.now(); }
 export const seekPending = () => seeking || wanted !== null;
 export const play = async (on = !usePlay.getState().playing || (!!app().source && beside())) => { if (beside()) await release(); usePlay.setState({ playing: on }); call("play", { on }).catch(fail); };
 

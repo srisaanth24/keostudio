@@ -1,11 +1,12 @@
-import { ChevronFirst, ChevronLast, Maximize2, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeX, X, Camera } from "lucide-react";
+import { Minus, Plus, ChevronFirst, ChevronLast, Maximize2, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeX, X, Camera } from "lucide-react";
 import { corners, within } from "./space";
 import { useEffect, useRef, useState } from "react";
 import { blob, call, pickSave, reveal } from "./api";
-import { act, allClips, app, beside, edit, fail, findClip, length, live, mediaOf, now, play, project, put, release, seek, seekPending, settle, task, toast, useApp, usePlay, useProject } from "./hooks";
+import { usePinch } from "./gestures";
+import { act, allClips, app, beside, edit, fail, findClip, length, live, mediaOf, now, place, play, project, put, release, seek, seekPending, sought, settle, task, toast, useApp, usePlay, useProject } from "./hooks";
 import { at, timecode, type Clip, type Media, type Project } from "./types";
 import { SafeSelect, useZone, ZoneLines } from "./Safe";
-import { ASPECTS, aspectOf, pathKeys, setAspect, thin } from "./actions";
+import { ASPECTS, aspectOf, pathKeys, resize, resizeTo, setAspect, shown, thin } from "./actions";
 import { cx, Icon, Select, Slider } from "./ui";
 import { SourceControls, SourceHead, SourceOverlay, useSource, type Look } from "./modules/media/components/MediaPreview";
 import { openSource } from "./modules/media/services";
@@ -31,7 +32,7 @@ export async function frames() {
       const d = new DataView(b);
       after = d.getUint32(0, true);
       const playing = d.getUint32(4, true) === 1, w = d.getUint32(8, true), h = d.getUint32(12, true), pos = d.getInt32(16, true);
-      const fresh = began > touched && !seekPending();
+      const fresh = began > Math.max(touched, sought) && !seekPending();
       usePlay.setState({ peaks: [d.getFloat32(24, true), d.getFloat32(28, true)], ms: d.getFloat32(32, true), serial: after, ...(fresh ? { playing, [d.getFloat32(36, true) > 0.5 ? "at" : "frame"]: pos } : {}) });
       if (w) { const px = new ImageData(new Uint8ClampedArray(b, 40, w * h * 4), w, h); if (d.getFloat32(36, true) > 0.5 && beside()) sourcePixels = px; else { pixels = px; paint(); } watchers.forEach((f) => f()); }
       if (!playing && !w) await new Promise((r) => setTimeout(r, 15));
@@ -49,6 +50,8 @@ export function base(p: Project, c: Clip, m?: Media): [number, number] {
     const lines = (t.uppercase ? t.content.toUpperCase() : t.content).split("\n"), out: number[] = [];
     for (const l of lines) { let cur = 0; const sp = ruler.measureText(" ").width; if (!t.wrap_width) { out.push(ruler.measureText(l).width + t.tracking * l.length); continue; } for (const w of l.split(" ")) { const x = ruler.measureText(w).width + t.tracking * w.length; if (cur && cur + sp + x > t.wrap_width) { out.push(cur); cur = x; } else cur += (cur ? sp : 0) + x; } out.push(cur); }
     const pad = t.background ? t.background_padding * 2 : 0;
+    // Bent text is as wide as its bow and as high as the bow and its lines.
+    if (t.curve) { const wide = Math.max(...out, 20), a = (Math.min(100, Math.abs(t.curve)) / 100) * Math.PI * 2 * 0.96, r = Math.max(wide / a, t.size * 0.4), tall = out.length * t.size * t.line_height; return [((a >= Math.PI ? 2 * r : 2 * r * Math.sin(a / 2)) + t.size + pad) * u, (r * (1 - Math.cos(a / 2)) + tall + pad) * u]; }
     return [(Math.max(...out, 20) + pad) * u, (out.length * t.size * t.line_height + pad) * u];
   }
   if (m && c.fit !== "stretch") { const q = c.crop ?? [0, 0, 0, 0], mw = m.width * (1 - q[0] - q[2]), mh = m.height * (1 - q[1] - q[3]); const k = (c.fit === "cover" ? Math.max : Math.min)(W / mw, H / mh); return [mw * k, mh * k]; }
@@ -68,11 +71,21 @@ function Overlay({ k }: { k: number }) {
   const frame = usePlay((s) => (s.playing && !beside() ? -1 : s.frame)), file = useApp((s) => !!s.source), playing = usePlay((s) => s.playing) && !file; // Nothing to hold while it plays, so nothing is drawn again either.
   const [box, setBox] = useState<null | { x: number; y: number; w: number; h: number }>(null);
   const [hold, setHold] = useState<{ f: number; x: number; y: number } | null>(null), showPath = useApp((s) => s.settings.motion_path !== false);
+  /** Lines shown while a clip sits exactly in the middle or at an edge, in project pixels from the middle. */
+  const [lines, setLines] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [ghost, setGhost] = useState<null | { x: number; y: number; s: number; r: number }>(null);
   const el = useRef<HTMLDivElement>(null);
   const { width: W, height: H } = p.settings;
   const f = findClip(p, sel[0]), c = f?.clip, m = mediaOf(p, c);
   const visual = c && f.track.kind === "video" && !f.track.hidden && !f.track.locked && c.source.type !== "adjustment" && frame >= c.start && frame < c.start + c.duration;
+  // Two fingers on the trackpad, or ⌘, Ctrl or Alt with the wheel, change the size of the selected clip.
+  const near = useRef<number | null>(null);
+  usePinch(el, (by, _x, _y, done) => {
+    if (!visual || !c || draft || playing || overlay) return void (near.current = null);
+    if (done) { near.current = null; setTimeout(() => setGhost(null), 80); return void settle(); }
+    const l = local(c), t = c.transform; near.current ??= at(t.scale, l); near.current = Math.max(0.02, Math.min(20, near.current * by)); let s = near.current; if (Math.abs(s - 1) < 0.012) s = 1; s = Math.round(s * 1000) / 1000;
+    setGhost({ x: at(t.x, l), y: at(t.y, l), s, r: at(t.rotation, l) }); send(c, { scale: s }, "Resize");
+  });
   const pt = (e: { clientX: number; clientY: number }) => { const b = el.current!.getBoundingClientRect(); return [(e.clientX - b.left) / k - W / 2, (e.clientY - b.top) / k - H / 2] as const; };
   const drag = (e: React.PointerEvent, move: (m: PointerEvent) => void, up: () => void) => { e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); const t = e.target as HTMLElement; const end = () => { t.removeEventListener("pointermove", move); t.removeEventListener("pointerup", end); t.removeEventListener("pointercancel", end); up(); }; t.addEventListener("pointermove", move); t.addEventListener("pointerup", end); t.addEventListener("pointercancel", end); };
 
@@ -101,7 +114,16 @@ function Overlay({ k }: { k: number }) {
   const send = (c: Clip, props: Record<string, number>, name: string) => { const f = local(c); live(`${c.id}:move:${f}`, Object.entries(props).map(([k, v]) => ({ operation: "set_property", clip_id: c.id, property: "transform." + k, value: v, frame: (c.transform as any)[k].keyframes?.length ? f : undefined })), name); };
   const grab = (e: React.PointerEvent, c: Clip) => {
     const [x0, y0] = pt(e), l = local(c), ox = at(c.transform.x, l), oy = at(c.transform.y, l), s = at(c.transform.scale, l), r = at(c.transform.rotation, l); let moved = false;
-    drag(e, (q) => { const [x, y] = pt(q); let nx = ox + x - x0, ny = oy + y - y0; if (!moved && Math.hypot(nx - ox, ny - oy) * k < 3) return; moved = true; if (Math.abs(nx) * k < 6) nx = 0; if (Math.abs(ny) * k < 6) ny = 0; setGhost({ x: nx, y: ny, s, r }); send(c, { x: Math.round(nx), y: Math.round(ny) }, "Move in frame"); }, () => { setTimeout(() => setGhost(null), 80); if (moved) settle(); });
+    // Half of the room it takes, also when it is turned. It holds on to the middle and to the edges of the frame, unless ⌘ or Ctrl is held.
+    const [w0, h0] = base(p, c, mediaOf(p, c)), q0 = (r * Math.PI) / 180, w = Math.abs(w0 * s * at(c.transform.scale_x, l)), h = Math.abs(h0 * s * at(c.transform.scale_y, l)), hw = (w * Math.abs(Math.cos(q0)) + h * Math.abs(Math.sin(q0))) / 2, hh = (w * Math.abs(Math.sin(q0)) + h * Math.abs(Math.cos(q0))) / 2;
+    const hold = (v: number, half: number, side: number): [number, number | null] => { for (const [to, line] of [[0, 0], [half - side, -side], [side - half, side]] as const) if (Math.abs(v - to) * k < 6) return [to, line]; return [v, null]; };
+    drag(e, (q) => { const [x, y] = pt(q); let nx = ox + x - x0, ny = oy + y - y0; if (!moved && Math.hypot(nx - ox, ny - oy) * k < 3) return; moved = true; let lx: number | null = null, ly: number | null = null; if (!q.metaKey && !q.ctrlKey) { [nx, lx] = hold(nx, hw, W / 2); [ny, ly] = hold(ny, hh, H / 2); } setLines({ x: lx, y: ly }); setGhost({ x: nx, y: ny, s, r }); send(c, { x: Math.round(nx), y: Math.round(ny) }, "Move in frame"); }, () => { setLines({ x: null, y: null }); setTimeout(() => setGhost(null), 80); if (moved) settle(); });
+  };
+  /** Where the corners can be held. A video that fills the frame, or is larger, keeps them inside the picture, so they can always be reached. */
+  const grips = (x: number, y: number, hw: number, hh: number, r: number): [number, number, string][] => {
+    const q = (r * Math.PI) / 180, on = (u: number, v: number): [number, number] => [(x + u * Math.cos(q) - v * Math.sin(q) + W / 2) * k, (y + u * Math.sin(q) + v * Math.cos(q) + H / 2) * k], hold = ([a, b]: [number, number]): [number, number] => [Math.max(9, Math.min(W * k - 9, a)), Math.max(9, Math.min(H * k - 9, b))];
+    const c: [number, number][] = [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]], top = on(0, -hh), away = 20, up = hold([top[0] + Math.sin(q) * away, top[1] - Math.cos(q) * away]);
+    return [...c.map(([u, v]) => { const a = ((Math.atan2(v, u) * 180) / Math.PI + r + 360) % 180; return [...hold(on(u, v)), a < 22.5 || a > 157.5 ? "ew-resize" : a < 67.5 ? "nwse-resize" : a < 112.5 ? "ns-resize" : "nesw-resize"] as [number, number, string]; }), [...up, "grab"]];
   };
   let frameEl = null;
   const [bw, bh] = c && visual ? base(p, c, m) : [0, 0], solid = c && visual ? corners(p, c, bw, bh, frame, ghost ?? undefined) : null;
@@ -109,9 +131,9 @@ function Overlay({ k }: { k: number }) {
   else if (visual && c && !playing && !draft) {
     const t = c.transform, l = local(c), [w, h] = base(p, c, m), g = ghost ?? { x: at(t.x, l), y: at(t.y, l), s: at(t.scale, l), r: at(t.rotation, l) };
     const sx = g.s * at(t.scale_x, l), sy = g.s * at(t.scale_y, l);
-    const size = (e: React.PointerEvent) => { const s0 = g.s, [a, b] = pt(e), d0 = Math.max(4, Math.hypot(a - g.x, b - g.y)); drag(e, (q) => { const [x, y] = pt(q); const s = Math.max(0.02, Math.round((s0 * Math.hypot(x - g.x, y - g.y)) / d0 * 1000) / 1000); setGhost({ ...g, s }); send(c, { scale: s }, "Resize"); }, () => { setTimeout(() => setGhost(null), 80); settle(); }); };
-    const turn = (e: React.PointerEvent) => drag(e, (q) => { const [x, y] = pt(q); let r = (Math.atan2(y - g.y, x - g.x) * 180) / Math.PI + 90; if (r > 180) r -= 360; for (const s of [-90, 0, 90]) if (Math.abs(r - s) < 3) r = s; r = Math.round(r * 10) / 10; setGhost({ ...g, r }); send(c, { rotation: r }, "Rotate"); }, () => { setTimeout(() => setGhost(null), 80); settle(); });
-    frameEl = <div className="frame" style={{ left: (g.x + W / 2) * k, top: (g.y + H / 2) * k, width: w * sx * k, height: h * sy * k, transform: `translate(-50%,-50%) rotate(${g.r}deg)` }}>{[0, 1, 2, 3].map((i) => <b key={i} className={"c" + i} onPointerDown={size} />)}<b className="turn" onPointerDown={turn} /></div>;
+    const size = (e: React.PointerEvent) => { const s0 = g.s, [a, b] = pt(e), d0 = Math.max(24 / k, Math.hypot(a - g.x, b - g.y)); drag(e, (q) => { const [x, y] = pt(q); const s = Math.max(0.02, Math.round((s0 * Math.hypot(x - g.x, y - g.y)) / d0 * 1000) / 1000); setGhost({ ...g, s }); send(c, { scale: s }, "Resize"); }, () => { setTimeout(() => setGhost(null), 80); settle(); }); };
+    const turn = (e: React.PointerEvent) => drag(e, (q) => { const [x, y] = pt(q); let r = (Math.atan2(y - g.y, x - g.x) * 180) / Math.PI + 90; if (r > 180) r -= 360; if (q.shiftKey) r = Math.round(r / 15) * 15; else for (const s of [-90, 0, 90, 180, -180]) if (Math.abs(r - s) < 3) r = s; r = Math.round(r * 10) / 10; setGhost({ ...g, r }); send(c, { rotation: r }, "Rotate"); }, () => { setTimeout(() => setGhost(null), 80); settle(); });
+    frameEl = <><div className="frame" style={{ left: (g.x + W / 2) * k, top: (g.y + H / 2) * k, width: w * sx * k, height: h * sy * k, transform: `translate(-50%,-50%) rotate(${g.r}deg)` }} />{grips(g.x, g.y, w * sx / 2, h * sy / 2, g.r).map(([x, y, cur], i) => <b key={i} className={cx("pullbox", i === 4 && "turn")} title={i === 4 ? "Drag to turn" : "Drag to make it smaller or bigger"} style={{ left: x, top: y, cursor: cur }} onPointerDown={i === 4 ? turn : size} />)}</>;
   }
   const mask = overlay?.mode === "mask" ? c?.masks.find((m) => m.id === overlay.id) : null;
   let maskEl = null;
@@ -133,7 +155,7 @@ function Overlay({ k }: { k: number }) {
     const dot = (f: number) => (e: React.PointerEvent) => { const [a, b] = pt(e), x0 = at(c.transform.x, f), y0 = at(c.transform.y, f); let on = false; drag(e, (q) => { const [x, y] = pt(q); if (!on && Math.hypot(x - a, y - b) * k < 3) return; on = true; const v = { f, x: Math.round(x0 + x - a), y: Math.round(y0 + y - b) }; setHold(v); live(`${c.id}:path:${f}`, [["x", v.x], ["y", v.y]].map(([p, v]) => ({ operation: "set_property", clip_id: c.id, property: "transform." + p, value: v, frame: f })), "Move path point"); }, () => { setTimeout(() => setHold(null), 120); if (on) settle(); else { touch(); seek(c.start + f); } }); };
     pathEl = <><svg className="mpath" aria-hidden><polyline points={Array.from({ length: n + 1 }, (_, i) => at2((i / n) * (c.duration - 1)).join(",")).join(" ")} /></svg>{fr.map((f) => { const [x, y] = at2(f); return <b key={f} className={cx("pdot", f === frame - c.start && "on")} style={{ left: x, top: y }} title="Drag to move this point. Click to go to it." onPointerDown={dot(f)} />; })}</>;
   }
-  return <div ref={el} className="overlay" onPointerDown={pick}>{frameEl}{maskEl}{pathEl}</div>;
+  return <div ref={el} className="overlay" onPointerDown={pick} onDoubleClick={(e) => { if (c?.source.type === "text" && !(e.target as HTMLElement).closest(".pullbox")) editWords(c.id); }}>{lines.x !== null && <i className="snapline" style={{ left: Math.max(0, Math.min(W * k - 1, (lines.x + W / 2) * k)), top: 0, bottom: 0, width: 1 }} />}{lines.y !== null && <i className="snapline" style={{ top: Math.max(0, Math.min(H * k - 1, (lines.y + H / 2) * k)), left: 0, right: 0, height: 1 }} />}{frameEl}{maskEl}{pathEl}</div>;
 }
 /** The pen for motion paths. The line is drawn straight into the page, without waiting for anything else, so it keeps up with the hand.
  *  One stroke draws freely; single clicks place points, and a double click or Enter ends the path. */
@@ -167,7 +189,23 @@ function Guides() {
   const g = useApp((s) => s.settings.guides), { w, h, on, zone } = useZone();
   return <>{g && g !== "none" && <svg className="gl" aria-hidden preserveAspectRatio="none" viewBox="0 0 100 100"><path d={g === "thirds" ? "M33.33 0V100M66.67 0V100M0 33.33H100M0 66.67H100" : g === "centre" ? "M50 0V100M0 50H100" : Array.from({ length: 11 }, (_, i) => `M${(i + 1) * 8.333} 0V100M0 ${(i + 1) * 8.333}H100`).join("")} /></svg>}{on && <ZoneLines w={w} h={h} zone={zone} />}</>;
 }
-function Clock({ p }: { p: Project }) { const f = usePlay((s) => s.frame); return <span className="clock"><b>{timecode(f, p.settings.fps)}</b> / {timecode(length(p), p.settings.fps)}</span>; }
+/** Opens the words of a title for typing. */
+export const editWords = (id: string) => { put({ sel: [id], right: "props", rightOpen: true, clipTab: "text", focus: "clip" }); setTimeout(() => { const t = document.querySelector<HTMLTextAreaElement>('.right textarea[aria-label="Text"], textarea[aria-label="Text"]'); t?.focus(); t?.select(); }, 90); };
+/** A plain title at the playhead, with its words ready to be typed over. */
+export const addText = async (id = "plain") => { const p = project(); if (!p) return; const had = new Set(allClips(p).map((c) => c.id)), name = app().lib?.texts.find((t) => t.id === id)?.name ?? "Text"; await place({ kind: "text", id, label: name }); const n = app().sel[0]; if (n && !had.has(n)) editWords(n); };
+/** The time, and a place to type one: 12 is twelve seconds, 1:05 is a minute and five, 0:01:05:12 adds frames. */
+function Clock({ p }: { p: Project }) {
+  const f = usePlay((s) => s.frame), [t, set] = useState<string | null>(null), r = p.settings.fps;
+  const go = () => { const n = (t ?? "").trim().split(/[:;]/).map((x) => parseFloat(x.replace(",", ".") || "0")), v = r.num / r.den; set(null); if (!t?.trim() || n.some((x) => !isFinite(x)) || n.length > 4) return; const s = n.length === 4 ? n[0] * 3600 + n[1] * 60 + n[2] + n[3] / v : n.reduce((a, x) => a * 60 + x, 0); touch(); seek(s * v); };
+  return <span className="clock">{t === null ? <button title="Click to type a time to go to" onClick={() => set("")}><b>{timecode(f, r)}</b></button> : <input autoFocus aria-label="Go to this time" placeholder="0:05" value={t} onChange={(e) => set(e.target.value)} onBlur={go} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { set(null); } }} />} / {timecode(length(p), r)}</span>;
+}
+/** The size of the selected clip, one click away from the picture. */
+function Size() {
+  const p = useProject(), sel = useApp((s) => s.sel), f = findClip(p, sel[0]), c = f?.clip, k = usePlay((s) => (c?.transform.scale.keyframes?.length ? s.frame : 0));
+  if (!c || !shown(f) || f!.track.locked) return null;
+  const v = at(c.transform.scale, Math.max(0, Math.min(c.duration - 1, k - c.start)));
+  return <span className="sizer" data-help="sizer" role="group" aria-label="Size of the selected clip"><Icon label="Make it smaller" onClick={() => resize(1 / 1.1)}><Minus size={13} /></Icon><button title="Back to 100 %" onClick={() => resizeTo("one")}>{Math.round(v * 100)}%</button><Icon label="Make it bigger" onClick={() => resize(1.1)}><Plus size={13} /></Icon><button title="Show all of it, with bars if needed" onClick={() => resizeTo("fit")}>Fit</button><button title="Cover the whole frame" onClick={() => resizeTo("fill")}>Fill</button></span>;
+}
 function Scrub({ p }: { p: Project }) {
   const f = usePlay((s) => s.frame), n = Math.max(1, length(p) - 1), el = useRef<HTMLDivElement>(null);
   const go = (x: number) => { const b = el.current!.getBoundingClientRect(); touch(); seek(((x - b.left) / b.width) * n); };
@@ -193,7 +231,7 @@ export function Preview() {
       <Select label="Preview quality" value={String(status?.quality ?? 0)} options={[["0", "Auto quality"], [String(Math.max(W, H)), "Full quality"], [String(Math.round(Math.max(W, H) / 2)), "Half"], [String(Math.round(Math.max(W, H) / 4)), "Quarter"]]} onChange={(v) => call("quality", { value: +v }).then(() => put({ status: { ...app().status!, quality: +v } }))} />
       <span className="grow" />{draft && <span className="ab"><button className={cx(!draft.after && "on")} onClick={() => act("ai_view", { after: false })}>Before</button><button className={cx(draft.after && "on")} onClick={() => act("ai_view", { after: true })}>After</button></span>}
       {status?.demo && <Icon label="Close template preview" onClick={() => call("template_demo_end").then(() => act("state"))}><X size={14} /></Icon>}
-      {!status?.demo && <SafeSelect />}<Icon label="Save this frame as a picture" onClick={saveFrame}><Camera size={14} /></Icon></header>}
+      {!status?.demo && !draft && <Size />}{!status?.demo && <SafeSelect />}<Icon label="Save this frame as a picture" onClick={saveFrame}><Camera size={14} /></Icon></header>}
     <div className={cx("holder", !!src && look.zoom > 0 && "zoomed")} ref={holder}><div className="stage" style={{ width: dw * k, height: dh * k }}><canvas ref={cv} />
       {empty ? <div className="start"><p>Import footage or drag it onto the timeline to begin.</p></div> : src ? <SourceOverlay {...src} look={look} w={dw * k} h={dh * k} /> : !status?.demo && <><Guides /><Overlay k={k} /></>}{status?.error && <p className="hint bad">{status.error}</p>}</div></div>
     {src ? <SourceControls {...src} /> : <><Scrub p={p} />

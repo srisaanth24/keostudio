@@ -13,6 +13,7 @@ wgpu.workspace = true
 bytemuck.workspace = true
 pollster.workspace = true
 resvg.workspace = true
+rustybuzz = "0.20.1"
 image.workspace = true
 keo-core.workspace = true
 keo-keyframes.workspace = true

@@ -21,7 +21,7 @@ fn defaults() -> Value {
 }
 fn first() -> Value { json!({ "autosave": 30, "quality": 0, "proxies": true, "auto_proxies": true, "volume": 1.0, "snapping": true, "effort": "medium", "new_width": 1920, "new_height": 1080, "new_fps": 30, "caption_words": 7, "caption_style": "caption_box", "caption_letters": "own", "spoken": "", "keys": {}, "favorites": [], "ripple_trim": false, "presets": [], "looks": [], "onboarded": false, "timeline_height": 300, "scale": 1.0, "record": {}, "workspace": {}, "layouts": [], "curves": [], "move_linked": true, "safe_app": "all", "export_folder": "",
     // Media
-    "import_options": {}, "import_ask": true, "media_view": "grid", "media_size": 116, "media_sort": "name", "media_down": false, "thumb_quality": 320, "cache_folder": "", "cache_limit": 0, "projects_folder": "",
+    "import_options": {}, "video_ask": true, "drop_over": "above", "import_details": false, "media_view": "grid", "media_size": 116, "media_sort": "name", "media_down": false, "thumb_quality": 320, "cache_folder": "", "cache_limit": 0, "projects_folder": "",
     "proxy_size": 960, "proxy_codec": "mjpeg", "proxy_folder": "", "ai_local": true, "ai_model": "auto", "ai_priority": "normal", "ai_kinds": ["scenes", "objects", "audio", "quality"], "speech_language": "en-US" }) }
 pub fn get(k: &str) -> Value { match store().get(k) { Value::Null => defaults()[k].clone(), v => v } }
 pub fn put(k: &str, v: Value) -> Result<()> { store().set(k, &v) }

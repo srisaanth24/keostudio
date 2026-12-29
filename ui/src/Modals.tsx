@@ -1,3 +1,4 @@
+import { AddVideo } from "./modules/media/components/AddVideo";
 import { MAKER, News, Rights, RIGHTS } from "./About";
 import { checkUpdates, UpdateCard } from "./update";
 import { CropModal } from "./Crop";
@@ -50,7 +51,7 @@ export function Modals() {
   if (!m) return null;
   switch (m.kind) {
     case "rename": return <Name key={m.title} m={m} />; case "path": return <PathAsk m={m} />; case "new": return <NewProject />; case "export": return <Export />; case "swap": return <Swap />; case "queue": return <Queue />; case "versions": return <Versions />; case "silence": return <Silence />; case "consent": return <Consent m={m} />; case "track": return <TrackMix m={m} />;
-    case "import": return <ImportDialog m={m as any} />; case "collection": return <CollectionDialog key={m.id ?? String(m.smart)} m={m as any} />; case "relink": return <RelinkDialog />; case "keolib": return <LibraryDialog />;
+    case "import": return <ImportDialog m={m as any} />; case "addvideo": return <AddVideo m={m as any} />; case "collection": return <CollectionDialog key={m.id ?? String(m.smart)} m={m as any} />; case "relink": return <RelinkDialog />; case "keolib": return <LibraryDialog />;
     case "look": return <Name m={{ title: "Save look", value: m.name, done: (v: string) => call("look_save", { clip: m.clip, name: v }).then((l) => { put({ settings: { ...app().settings, looks: l } }); toast("Look saved in Assets", "good"); }).catch(fail) }} />;
     case "textstyle": return <Name m={{ title: "Save text style", value: m.name, done: (v: string) => call("look_save", { clip: m.clip, name: v }).then((l) => { put({ settings: { ...app().settings, looks: l } }); toast("Saved. It is at the top of Text, and in the caption styles.", "good"); }).catch(fail) }} />;
     case "confirm": { const out = () => put({ modal: m.back ?? null }); return <Modal title={m.title} onClose={out} foot={<><Btn onClick={out}>Cancel</Btn><Btn kind="danger" onClick={() => { out(); m.run(); }}>{m.yes}</Btn></>}><p>{m.text}</p></Modal>; }

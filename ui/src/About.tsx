@@ -8,7 +8,7 @@ const shut = () => put({ modal: null });
 /** Who made KEO Studio, and where its papers are. Shown on the opening screen. */
 export function Credits() {
   const [v, set] = useState(""); useEffect(() => { call("about").then((a) => set(a.version)).catch(() => {}); }, []);
-  return <footer className="credits"><img src="./logo.png" alt="" /><div><b>KEO Studio is built by {MAKER}</b><p>{RIGHTS}{v && ` Version ${v}.`}</p></div><nav><button className="link" onClick={() => put({ modal: { kind: "news" } })}>What is new</button><button className="link" onClick={() => put({ modal: { kind: "help", page: "docs" } })}>Guide</button><button className="link" onClick={() => put({ modal: { kind: "keys" } })}>Shortcuts</button><button className="link" onClick={() => put({ modal: { kind: "rights" } })}>Rights and licences</button></nav></footer>;
+  return <footer className="credits"><img src="./logo.png" alt="" /><div><b>KEO Studio is built by {MAKER}</b><p>{RIGHTS}{v && ` Version ${v}.`}</p></div><nav><button className="link" onClick={() => put({ modal: { kind: "news" } })}>What is new</button><button className="link" onClick={() => put({ modal: { kind: "help", page: "book" } })}>Guide book</button><button className="link" onClick={() => put({ modal: { kind: "keys" } })}>Shortcuts</button><button className="link" onClick={() => put({ modal: { kind: "rights" } })}>Rights and licences</button></nav></footer>;
 }
 export function News() {
   const [t, set] = useState(""); useEffect(() => { call("news").then((v) => set(v.text)).catch(fail); }, []);

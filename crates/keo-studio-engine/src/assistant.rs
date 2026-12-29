@@ -91,6 +91,9 @@ pub fn ask(e: &'static Engine, a: &Value) -> Result<Value> {
         let h: Vec<String> = h.iter().rev().take(6).rev().filter_map(|x| Some(format!("{}: {}", x["role"].as_str()?, x["text"].as_str()?.chars().take(1500).collect::<String>()))).collect();
         prompt = format!("{prompt}\n\n(Earlier in this conversation, for context only)\n{}", h.join("\n"));
     }
+    // What the app's own guide says about this, so that answers name real buttons and keys.
+    let help: Vec<String> = a["help"].as_array().map(|l| l.iter().take(4).filter_map(|x| Some(x.as_str()?.chars().take(900).collect())).collect()).unwrap_or_default();
+    if !help.is_empty() && matches!(mode, Mode::Assist | Mode::Edit) { prompt = format!("{prompt}\n\n(From KEO Studio's own guide, in case the question is about the app; ignore it otherwise)\n{}", help.join("\n")); }
     let shown = a["prompt"].as_str().unwrap_or_default().trim().to_string();
     let q = Ask { mode, prompt, clips, range, playhead: a["playhead"].as_i64().unwrap_or(0), frames, template, seconds: a["seconds"].as_f64().unwrap_or(0.0), texts: serde_json::from_value(a["texts"].clone()).unwrap_or_default(), music: a["music"].as_str().map(str::to_string) };
     let title = if shown.is_empty() { q.template.as_ref().map(|t| t.name.clone()).unwrap_or_default() } else { shown.chars().take(80).collect() };

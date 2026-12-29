@@ -18,3 +18,4 @@ docs/capcut-*.md
 docs/images/
 *.tmp
 .claude/
+docs/*.pdf

@@ -198,6 +198,7 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
         "attach_to_motion" => { run(e, "track_attach", &json!({"clip": need("tracked_clip_id")?, "target": need("clip_id")?, "tracking": a["tracking"].as_str().unwrap_or(""), "scale": a["follow_size"], "rotation": a["follow_rotation"]}))?; text(json!("Attached")) }
         "follow_person" => task("follow", json!({"clip": need("clip_id")?})),
         "hide_face" => task("hide_face", json!({"clip": need("clip_id")?, "effect": if a["style"] == "blur" { "gaussian_blur" } else { "pixelate" }})),
+        "steady_video" => task("steady", json!({"clip": need("clip_id")?, "strength": a["strength"].as_f64().unwrap_or(0.5)})),
         "reframe" => task("reframe", json!({"clips": many("clip_ids")?})),
         "auto_color" => task("auto_color", json!({"clips": many("clip_ids")?})),
         "remove_silence" => task("silence", json!({"clips": many("clip_ids")?, "threshold": a["threshold_db"], "pause": a["min_seconds"]})),
@@ -266,6 +267,7 @@ fn list() -> Vec<Tool> {
         t("attach_to_motion", "Make a title, element or other clip follow a tracked clip.", false, json!({"tracked_clip_id": s, "clip_id": s, "tracking": {"type": "string", "description": "Id from track_motion; the first one if left out"}, "follow_size": b, "follow_rotation": b}), &["tracked_clip_id", "clip_id"]),
         t("follow_person", "Move the frame so the main person stays in view for the whole clip.", false, json!({"clip_id": s}), &["clip_id"]),
         t("hide_face", "Find the main face, follow it and cover it.", false, json!({"clip_id": s, "style": {"type": "string", "enum": ["pixelate", "blur"]}}), &["clip_id"]),
+        t("steady_video", "Take the camera shake out of a video clip. strength 0 to 1 says how calm the camera becomes; 0.5 is a good default.", false, json!({"clip_id": s, "strength": n}), &["clip_id"]),
         t("reframe", "Place clips so faces stay in the frame, for example after changing to vertical video.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("auto_color", "Balance exposure, contrast and white balance.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("translate_captions", "Put captions in another language, with the same timing and look. Call it without lines to read them, translate them yourself, then call it again with language and lines. Or set offline to true with a language, and KEO translates them on this computer. The first captions are hidden, not removed.", false, json!({"language": {"type": "string", "description": "Such as Tamil, Hindi, Telugu, Malayalam, Kannada, Tanglish or English"}, "track_id": s, "offline": b, "lines": {"type": "array", "items": {"type": "object", "properties": {"id": s, "text": s}, "required": ["id", "text"]}}, "keep_both": {"type": "boolean", "description": "Show both languages, the new one above"}}), &[]),
@@ -286,7 +288,7 @@ fn list() -> Vec<Tool> {
         t("open_project", "Open a recent project by id, or a project file by full path.", false, json!({"project_id": s, "path": s}), &[]),
         t("new_project", "Create and open an empty project.", false, json!({"name": s, "width": i, "height": i, "fps": i}), &["name"]),
         t("save_project", "Save the open project.", false, json!({}), &[]),
-        t("export_video", "Render the timeline to a new file in KEO Studio's Exports folder, all of it or from one frame to another. Existing files are never replaced.", false, json!({"name": s, "height": {"type": "integer", "description": "Shorter side in pixels: 480, 720, 1080, 1440 or 2160"}, "codec": {"enum": ["h264", "h265", "av1", "prores"]}, "container": {"enum": ["mp4", "mov"]}, "fps": n, "bitrate_kbps": i, "sound": b, "from": i, "to": i}), &[]),
+        t("export_video", "Render the timeline to a new file in KEO Studio's Exports folder, all of it or from one frame to another. Existing files are never replaced.", false, json!({"name": s, "height": {"type": "integer", "description": "Shorter side in pixels: 480, 720, 1080, 1440 or 2160"}, "codec": {"enum": ["h264", "h265", "av1", "prores", "gif", "sound"], "description": "gif has no sound; sound writes only the sound"}, "container": {"enum": ["mp4", "mov", "m4a", "wav"]}, "fps": n, "bitrate_kbps": i, "sound": b, "from": i, "to": i}), &[]),
         t("check_task", "Check on an export or a tool that was still running.", true, json!({"task": s}), &["task"]),
     ];
     v.extend(control::list());

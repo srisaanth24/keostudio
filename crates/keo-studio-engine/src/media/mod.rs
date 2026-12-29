@@ -210,7 +210,7 @@ fn put(p: &Project, id: &str, range: Option<(f64, f64)>, start: i64, track: Opti
 fn place(e: &'static Engine, a: &Value) -> Result<Value> {
     let list: Vec<Value> = crate::arg(a, "items")?;
     let what = a["what"].as_str().unwrap_or("both");
-    let mode = if a["insert"] == json!(true) { PlaceMode::Insert } else { PlaceMode::Overwrite };
+    let mode = if a["insert"] == json!(true) { PlaceMode::Insert } else if a["cover"] == json!(true) || crate::settings::get("drop_over") == json!("cover") { PlaceMode::Overwrite } else { PlaceMode::Above };
     let track = a["track"].as_str().map(str::to_string);
     let mut at = a["start"].as_i64().unwrap_or(0).max(0);
     let (made, next) = e.commit(if list.len() == 1 { "Add to timeline" } else { "Add clips to timeline" }, "", |p| {

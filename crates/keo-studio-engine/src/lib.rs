@@ -325,7 +325,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "paste" => {
             let v = e.clipboard.lock().clone();
             if v.is_empty() { return invalid("Copy a clip first"); }
-            let o = e.commit("Paste", "", |p| ops::apply(p, &[EditCommand::PasteClips { clips: v, start: n("start").unwrap_or(0) }]))?;
+            let o = e.commit("Paste", "", |p| ops::apply(p, &[EditCommand::PasteClips { clips: v, start: n("start").unwrap_or(0), track_id: a["track"].as_str().map(str::to_string), mode: if settings::get("drop_over") == json!("cover") { Default::default() } else { keo_timeline::PlaceMode::Above } }]))?;
             let mut v = e.state()?; v["created"] = json!(o.created); v
         }
         "paste_look" => {
@@ -479,6 +479,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
             })
         }
         "follow" => { let id = s("clip")?.to_string(); tool("Follow person", Box::new(move |p, c| tools::follow(p, &id, c))) }
+        "steady" => { let (id, k) = (s("clip")?.to_string(), a["strength"].as_f64().unwrap_or(0.5)); tool("Steady the video", Box::new(move |p, c| tools::steady(p, &id, k, c))) }
         "hide_face" => { let (id, fx) = (s("clip")?.to_string(), a["effect"].as_str().unwrap_or("pixelate").to_string()); tool("Hide face", Box::new(move |p, c| tools::hide_face(p, &id, &fx, c))) }
         "track_attach" => { let p = e.project()?; let c = tools::attach(&p, s("clip")?, a["tracking"].as_str().unwrap_or(""), s("target")?, a["mask"].as_str(), a["scale"] == json!(true), a["rotation"] == json!(true))?; e.commit("Attach to motion", "", |p| ops::apply(p, &c))?; e.state()? }
         "track_hide" => { let p = e.project()?; let (q, _) = tools::hide_tracked(&p, s("clip")?, a["tracking"].as_str().unwrap_or(""), a["effect"].as_str().unwrap_or("pixelate"), a["width"].as_f64().unwrap_or(260.0), a["height"].as_f64().unwrap_or(260.0))?; e.commit("Hide tracked area", "", |_| Ok((q, ())))?; e.state()? }
@@ -558,7 +559,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         // Export
         "export_formats" => { let p = e.project()?; json!({"formats": keo_export::formats(), "sizes": ([480, 720, 1080, 1440, 2160, 4320].map(|h| { let (w, x) = keo_export::output_size(&p, h); json!({"height": h, "width": w, "h": x}) }))}) }
         "export_estimate" => { let p = e.project()?; let o: keo_export::Options = arg(a, "options")?; let (w, h) = keo_export::output_size(&p, o.height); json!({"bytes": keo_export::estimate(&p, &p.active_sequence, &o), "width": w, "height": h, "auto": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "bitrate": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "problem": keo_export::check_settings(&p, &p.active_sequence, &o).err().map(|e| e.to_string())}) }
-        "export_place" => json!(made("Exports", &keo_core::safe_name(s("name")?), if a["ext"] == "mov" { "mov" } else { "mp4" })?),
+        "export_place" => json!(made("Exports", &keo_core::safe_name(s("name")?), a["ext"].as_str().filter(|x| ["mov", "gif", "m4a", "wav"].contains(x)).unwrap_or("mp4"))?),
         "export" => {
             let (p, o) = e.with(|o| if o.draft.is_some() { invalid("Accept or reject the AI draft before exporting") } else { Ok(o.project.clone()) }).and_then(|p| Ok((p, arg::<keo_export::Options>(a, "options")?)))?;
             let mut keep = json!(o); keep["path"] = Value::Null;

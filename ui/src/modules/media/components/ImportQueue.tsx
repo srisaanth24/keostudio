@@ -28,8 +28,8 @@ export function OptionRows({ o, set, part }: { o: ImportOptions; set: (o: Partia
 }
 export function ImportDialog({ m }: { m: { paths: string[]; run: (o: ImportOptions) => void; extra?: Partial<ImportOptions> } }) {
   const [o, setO] = useState<ImportOptions>({ ...savedOptions(), ...m.extra }), [ask, setAsk] = useState(true), shut = () => put({ modal: null }), name = m.paths[0].split(/[/\\]/).pop();
-  const go = async () => { shut(); const { sound_only: _, whole_set: __, ...keep } = o; await setting("import_options", keep); await setting("import_ask", ask); m.run(o); };
-  return <Modal title={m.paths.length === 1 ? `Import ${name}` : `Import ${many(m.paths.length, "item")}`} wide foot={<><Row label=""><Toggle label="Ask every time" on={ask} onChange={setAsk} /><span className="mute">Ask every time</span></Row><span className="grow" /><Btn onClick={shut}>Cancel</Btn><Btn kind="main" autoFocus onClick={go}>Import</Btn></>}><OptionRows o={o} set={(x) => setO({ ...o, ...x })} /></Modal>;
+  const go = async () => { shut(); const { sound_only: _, whole_set: __, ...keep } = o; await setting("import_options", keep); await setting("import_details", ask); m.run(o); };
+  return <Modal title={m.paths.length === 1 ? `Import ${name}` : `Import ${many(m.paths.length, "item")}`} wide foot={<><Row label=""><Toggle label="Show these choices every time" on={ask} onChange={setAsk} /><span className="mute">Show these choices every time</span></Row><span className="grow" /><Btn onClick={shut}>Cancel</Btn><Btn kind="main" autoFocus onClick={go}>Import</Btn></>}><OptionRows o={o} set={(x) => setO({ ...o, ...x })} /></Modal>;
 }
 export function LibraryDialog() {
   const lib = useApp((s) => s.lib)!, [tab, setTab] = useState("music"), [on, setOn] = useState<string | null>(null), [q, setQ] = useState(""); useEffect(() => () => { call("audition").catch(() => {}); }, []);

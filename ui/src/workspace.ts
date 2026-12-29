@@ -8,12 +8,14 @@ export type Workspace = {
   left: number; media: number; right: number; watch: number; rail: Shown; tools: Shown; bar: Shown; showBar: boolean;
 };
 const small = () => typeof innerWidth !== "undefined" && innerWidth < 1450;
-export const usual = (): Workspace => ({ cols: ["left", "player", "right"], railRight: false, railNames: true, timelineTop: false, rows: "normal", monitor: "right", left: small() ? 290 : 312, media: small() ? 400 : 440, right: small() ? 326 : 348, watch: small() ? 150 : 176, rail: { order: [], hidden: [] }, tools: { order: [], hidden: [] }, bar: { order: [], hidden: [] }, showBar: true });
+export const usual = (): Workspace => ({ cols: ["left", "player", "right"], railRight: false, railNames: true, timelineTop: false, rows: "normal", monitor: "right", left: small() ? 372 : 412, media: small() ? 400 : 440, right: small() ? 326 : 348, watch: small() ? 150 : 176, rail: { order: [], hidden: [] }, tools: { order: [], hidden: [] }, bar: { order: [], hidden: [] }, showBar: true });
 let last: any = NaN, made: Workspace = usual();
 /** The saved arrangement on top of the usual one. The same object is given back until it changes. */
 export function read(v: any): Workspace {
   if (v === last) return made;
   last = v; const u = usual(); made = { ...u, ...(v ?? {}) };
+  // The width it came with before tiles stood four in a row.
+  if (made.left === 290 || made.left === 312) made.left = u.left;
   if (made.cols?.length !== 3 || u.cols.some((c) => !made.cols.includes(c))) made.cols = u.cols;
   return made;
 }

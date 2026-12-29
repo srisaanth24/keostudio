@@ -2,7 +2,7 @@ import { act, allClips, app, edit, findClip, mediaOf, now, project, put, rate, s
 import { hint } from "./shortcuts";
 import { CURVES, MOVES } from "./curves";
 import { props, useGraph } from "./panels/Graph";
-import { touch } from "./Preview";
+import { base, touch } from "./Preview";
 import { at, nice, type Clip, type Cmd, type Easing, type Key, type Project } from "./types";
 import { setWs, usual, useLayout, ws, type Saved } from "./workspace";
 
@@ -187,4 +187,51 @@ export const LAYOUTS: [string, string, () => void][] = [
   ["colour", "Colour", () => { put({ leftOpen: true, rightOpen: true, right: "props", tab: "colour", clipTab: "colour", dock: false }); tall(220); }],
 ];
 export const layoutMenu = (): MenuItem[] => { const mine = (app().settings.layouts ?? []) as Saved[]; return [...LAYOUTS.map(([, l, f]) => ({ label: l, run: f })), ...(mine.length ? [null, ...mine.map((l) => ({ label: l.name, run: () => useLayout(l) }))] : []), null, { label: "Customise the workspace…", run: () => put({ custom: true }) }]; };
+/** A clip that has a size in the picture. */
+export const shown = (f?: { clip: Clip; track: { kind: string } } | null) => !!f && f.track.kind === "video" && !f.clip.camera && f.clip.source.type !== "adjustment";
+const sizes = (label: string, to: (c: Clip, now: number) => Record<string, number>) => {
+  const p = project(), l = app().sel.map((id) => findClip(p, id)).filter((f) => shown(f) && !f!.track.locked).map((f) => f!.clip); if (!l.length) return toast("Select a video, picture, title or shape first");
+  return edit(l.flatMap((c) => { const f = Math.max(0, Math.min(c.duration - 1, now() - c.start)); return Object.entries(to(c, at(c.transform.scale, f))).map(([k, value]) => ({ operation: "set_property", clip_id: c.id, property: "transform." + k, value, frame: (c.transform as any)[k].keyframes?.length ? f : undefined })); }), label);
+};
+/** Makes the selected clips smaller or bigger. */
+export const resize = (by: number) => sizes(by < 1 ? "Make smaller" : "Make bigger", (_, s) => ({ scale: Math.round(Math.max(0.02, Math.min(20, s * by)) * 1000) / 1000 }));
+export const resizeTo = (how: "fit" | "fill" | "one") => sizes(how === "one" ? "Usual size" : how === "fit" ? "Fit in the frame" : "Fill the frame", (c): Record<string, number> => {
+  if (how === "one") return { scale: 1 };
+  const p = project()!, { width: W, height: H } = p.settings, f = Math.max(0, Math.min(c.duration - 1, now() - c.start)), t = c.transform, [w0, h0] = base(p, c, mediaOf(p, c)), r = (at(t.rotation, f) * Math.PI) / 180, w1 = w0 * at(t.scale_x, f), h1 = h0 * at(t.scale_y, f), a = Math.abs(Math.cos(r)), b = Math.abs(Math.sin(r));
+  // The room it takes when it is turned; to fill, the frame is measured from the side of the clip instead.
+  const s = how === "fit" ? Math.min(W / (w1 * a + h1 * b), H / (w1 * b + h1 * a)) : Math.max((W * a + H * b) / w1, (W * b + H * a) / h1); return { scale: Math.round(s * 1000) / 1000, x: 0, y: 0 };
+});
+/** Puts the selected clips against a side or the middle of the frame, whatever their size and turn. */
+export const align = (x: -1 | 0 | 1 | null, y: -1 | 0 | 1 | null) => sizes("Align", (c, s): Record<string, number> => {
+  const p = project()!, { width: W, height: H } = p.settings, f = Math.max(0, Math.min(c.duration - 1, now() - c.start)), t = c.transform, [w0, h0] = base(p, c, mediaOf(p, c)), r = (at(t.rotation, f) * Math.PI) / 180, w = w0 * s * at(t.scale_x, f), h = h0 * s * at(t.scale_y, f), a = Math.abs(Math.cos(r)), b = Math.abs(Math.sin(r));
+  return { ...(x === null ? {} : { x: Math.round((x * (W - (w * a + h * b))) / 2) }), ...(y === null ? {} : { y: Math.round((y * (H - (w * b + h * a))) / 2) }) };
+});
+/** A quarter turn, from wherever the clip stands now. */
+export const turn = (by: 90 | -90) => sizes(by > 0 ? "Turn right" : "Turn left", (c) => { const v = at(c.transform.rotation, Math.max(0, now() - c.start)) + by; return { rotation: v > 180 ? v - 360 : v < -180 ? v + 360 : v }; });
+/** Something behind a clip that does not fill the frame: a blurred copy of itself, or one colour. */
+export async function backdrop(what: "blur" | string) {
+  const p = project(), l = (need() ?? []).filter((x) => x.track.kind === "video" && !x.track.locked && x.clip.source.type === "media" && canCrop(x.clip)); if (!p || !l.length) return app().sel.length ? toast("Select a video or picture") : undefined;
+  const key = "backdrop-" + Date.now(), label = what === "blur" ? "Blurred background" : "Colour background", ids = l.map((x) => x.clip.id);
+  if (what === "blur") {
+    for (const x of l) {
+      // The copy goes below, so that titles and captions over the clip stay where they are.
+      const q = seqOf(project()!), at0 = q.tracks.findIndex((t) => t.id === x.track.id), under = q.tracks[at0 - 1], end = x.clip.start + x.clip.duration, free = under?.kind === "video" && !under.locked && !under.hidden && !under.clips.some((c) => c.start < end && c.start + c.duration > x.clip.start);
+      const below = free ? under.id : (await edit([{ operation: "add_track", kind: "video", index: at0 }], label, key))?.created?.[0]; if (!below) return;
+      const had = new Set(seqOf(project()!).tracks.map((t) => t.id)), copy = (await edit([{ operation: "duplicate_clips", clip_ids: [x.clip.id], above: true }], label, key))?.created?.at(-1); if (!copy) return;
+      const extra = seqOf(project()!).tracks.filter((t) => !had.has(t.id)).map((t) => t.id), still = [["x", 0], ["y", 0], ["rotation", 0], ["scale", 1]] as const;
+      await edit([{ operation: "move_clip", clip_id: copy, start: x.clip.start, track_id: below }, ...extra.map((track_id) => ({ operation: "remove_track", track_id })), { operation: "set_clip", clip_id: copy, options: { fit: "cover" } }, ...still.flatMap(([k, value]) => [{ operation: "set_keyframes", clip_id: copy, property: "transform." + k, keyframes: [] }, { operation: "set_property", clip_id: copy, property: "transform." + k, value }]), { operation: "add_effect", clip_id: copy, effect: "gaussian_blur", params: { radius: 60 } }, { operation: "set_audio", clip_id: copy, audio: { muted: true } },
+        { operation: "set_clip", clip_id: x.clip.id, options: { fit: "contain" } }, { operation: "group_clips", clip_ids: [x.clip.id, copy] }], label, key);
+    }
+    put({ sel: ids }); return toast("The clip lies on a blurred copy of itself. Both move together.", "good");
+  }
+  const t = await edit([{ operation: "add_track", kind: "video", index: seqOf(p).tracks.indexOf(l.reduce((a, b) => (seqOf(p).tracks.indexOf(a.track) < seqOf(p).tracks.indexOf(b.track) ? a : b)).track) }], label, key), track_id = t?.created?.[0]; if (!track_id) return;
+  await edit([...l.map((x) => ({ operation: "add_solid", start: x.clip.start, duration: x.clip.duration, track_id, color: what })), ...ids.map((clip_id) => ({ operation: "set_clip", clip_id, options: { fit: "contain" } }))], label, key);
+  put({ sel: ids });
+}
+/** Everything on the timeline from the playhead on, or up to it. */
+export function selectSide(after: boolean) {
+  const f = now(), l = seqOf(project()!).tracks.filter((t) => !t.locked).flatMap((t) => t.clips).filter((c) => (after ? c.start + c.duration > f : c.start < f));
+  if (!l.length) return toast(after ? "Nothing comes after the playhead" : "Nothing comes before the playhead");
+  put({ sel: l.map((c) => c.id), focus: "timeline" } as any); toast(`${l.length} ${l.length === 1 ? "clip" : "clips"} selected`);
+}
 export { useApp, rate };

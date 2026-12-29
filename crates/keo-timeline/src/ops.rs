@@ -101,6 +101,8 @@ fn cut_right(c: &mut Clip, at: i64) {
     c.audio.fade_out = 0;
     c.audio.fade_in = c.audio.fade_in.min(d);
 }
+/// Steadying was measured on the frames that were shown before.
+fn unsteady(c: &mut Clip) { c.tracking.retain(|t| t.mode != STEADY); }
 /// Keep the part of the clip from timeline frame `at`.
 fn cut_left(c: &mut Clip, at: i64) {
     let d = at - c.start;
@@ -130,8 +132,28 @@ fn place(t: &mut Track, c: Clip, mode: PlaceMode) {
             let mut edge = c.end();
             for x in t.clips.iter_mut().filter(|x| x.start >= c.start) { if x.start < edge { x.start = edge; } edge = x.end(); }
         }
+        // The caller has already looked for a free track.
+        PlaceMode::Above => {}
     }
     insert_sorted(t, c);
+}
+fn busy(t: &Track, l: &[Clip]) -> bool { l.iter().any(|c| t.clips.iter().any(|x| x.start < c.end() && x.end() > c.start)) }
+/// Puts clips that belong on one track there. With `Above` nothing that is already there is touched: they go together to the next free track.
+fn seat(s: &mut Sequence, to: usize, l: Vec<Clip>, mode: PlaceMode) {
+    let mut to = to;
+    if mode == PlaceMode::Above && busy(&s.tracks[to], &l) {
+        let kind = s.tracks[to].kind;
+        to = (to + 1..s.tracks.len()).find(|i| { let t = &s.tracks[*i]; t.kind == kind && !t.locked && !busy(t, &l) }).unwrap_or_else(|| add_track(s, kind, None, Some(to + 1)));
+    }
+    for c in l { place(&mut s.tracks[to], c, mode); }
+}
+/// The same for clips of several tracks. Clips of one track stay together, and the order from back to front is kept.
+fn seat_all(s: &mut Sequence, items: Vec<(Id, Clip)>, mode: PlaceMode) {
+    let mut groups: Vec<(Id, Vec<Clip>)> = vec![];
+    for (t, c) in items { match groups.iter_mut().find(|g| g.0 == t) { Some(g) => g.1.push(c), None => groups.push((t, vec![c])) } }
+    let at = |s: &Sequence, id: &Id| s.tracks.iter().position(|t| &t.id == id).unwrap_or(0);
+    groups.sort_by_key(|g| at(s, &g.0));
+    for (t, l) in groups { let i = at(s, &t); seat(s, i, l, mode); }
 }
 fn ripple(t: &mut Track, from: i64, by: i64) { for c in t.clips.iter_mut().filter(|c| c.start >= from) { c.start += by; } }
 
@@ -195,7 +217,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             c.source_in = sin;
             if m.kind == MediaKind::Svg { c.fit = Fit::Contain; }
             out.created.push(c.id.clone());
-            place(&mut p.seq_mut().tracks[ti], c, mode);
+            seat(p.seq_mut(), ti, vec![c], mode);
         }
         AddText { start, duration, track_id, text, x, y } => {
             if text.content.is_empty() { return invalid("Text is empty"); }
@@ -342,9 +364,9 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let to = match &track_id { Some(_) => pick_track(p, track_id.as_ref(), kind, 0, 0, false)?, None => t };
             let mut clip = p.seq_mut().tracks[t].clips.remove(c);
             clip.start = start;
-            place(&mut p.seq_mut().tracks[to], clip, mode);
+            seat(p.seq_mut(), to, vec![clip], mode);
         }
-        MoveClips { clip_ids, delta, track_delta } => {
+        MoveClips { clip_ids, delta, track_delta, mode } => {
             let mut moving = vec![];
             for id in &clip_ids { let (t, c) = locate(p, id)?; moving.push((t, p.seq_mut().tracks[t].clips.remove(c))); }
             let min = moving.iter().map(|(_, c)| c.start).min().unwrap_or(0);
@@ -355,7 +377,8 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
                 if to < 0 || to as usize >= s.tracks.len() || s.tracks[to as usize].kind != s.tracks[*t].kind { return invalid(format!("\"{}\" cannot move to that track", c.name)); }
                 if s.tracks[to as usize].locked { return invalid(format!("Track {} is locked", s.tracks[to as usize].name)); }
             }
-            for (t, mut c) in moving { c.start += delta; place(&mut s.tracks[(t as i64 + track_delta as i64) as usize], c, PlaceMode::Overwrite); }
+            let items = moving.into_iter().map(|(t, mut c)| { c.start += delta; (s.tracks[(t as i64 + track_delta as i64) as usize].id.clone(), c) }).collect();
+            seat_all(s, items, mode);
         }
         TrimClip { clip_id, start, end, ripple: r } => {
             let (t, i) = locate(p, &clip_id)?;
@@ -403,7 +426,9 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let c = &p.seq().tracks[t].clips[i];
             if !has_time(c) { return invalid("This clip has no source footage to slip"); }
             let max = p.source_len(c).map(|m| (m - time::source_span(c)).max(0)).unwrap_or(i64::MAX);
-            p.seq_mut().tracks[t].clips[i].source_in = source_in.clamp(0, max);
+            let c = &mut p.seq_mut().tracks[t].clips[i];
+            c.source_in = source_in.clamp(0, max);
+            unsteady(c);
         }
         SplitClip { clip_id, frame } => {
             let (t, i) = locate(p, &clip_id)?;
@@ -570,7 +595,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
                 d
             })?;
         }
-        SetAudio { clip_id, audio } => { let c = clip_mut(p, &clip_id)?; let back = audio.background_only == Some(true); audio.apply(&mut c.audio); let a = &mut c.audio; if a.voice_isolation && a.background_only { a.voice_isolation = !back; a.background_only = back; } a.noise_reduction = a.noise_reduction.clamp(0.0, 1.0); for v in [&mut a.eq_low, &mut a.eq_mid, &mut a.eq_high] { *v = v.clamp(-24.0, 24.0); } tidy(c); }
+        SetAudio { clip_id, audio } => { let c = clip_mut(p, &clip_id)?; let back = audio.background_only == Some(true); audio.apply(&mut c.audio); let a = &mut c.audio; if a.voice_isolation && a.background_only { a.voice_isolation = !back; a.background_only = back; } a.noise_reduction = a.noise_reduction.clamp(0.0, 1.0); a.pitch = a.pitch.clamp(-12.0, 12.0); a.echo = a.echo.clamp(0.0, 1.0); a.reverb = a.reverb.clamp(0.0, 1.0); for v in [&mut a.eq_low, &mut a.eq_mid, &mut a.eq_high] { *v = v.clamp(-24.0, 24.0); } tidy(c); }
         DetachAudio { clip_id } => {
             let (t, i) = locate(p, &clip_id)?;
             let c = p.seq().tracks[t].clips[i].clone();
@@ -636,7 +661,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
         SetClip { clip_id, options: o } => {
             let c = clip_mut(p, &clip_id)?;
             if let Some(v) = o.name { c.name = v; } if let Some(v) = o.enabled { c.enabled = v; } if let Some(v) = o.blend { c.blend = v; } if let Some(v) = o.fit { c.fit = v; }
-            if let Some(v) = o.reverse { c.reverse = v; } if let Some(v) = o.preserve_pitch { c.preserve_pitch = v; } if let Some(v) = o.frame_blend { c.frame_blend = v; } if let Some(v) = o.motion_blur { c.motion_blur = v.clamp(0.0, 1.0); }
+            if let Some(v) = o.reverse { if c.reverse != v { unsteady(c); } c.reverse = v; } if let Some(v) = o.preserve_pitch { c.preserve_pitch = v; } if let Some(v) = o.frame_blend { c.frame_blend = v; } if let Some(v) = o.motion_blur { c.motion_blur = v.clamp(0.0, 1.0); }
             if let Some(v) = o.three_d { c.three_d = v; } if let Some(v) = o.mirror_edges { c.mirror_edges = v; }
             if let Some(v) = o.crop {
                 if v.iter().any(|x| !x.is_finite() || *x < 0.0) || v[0] + v[2] > 0.95 || v[1] + v[3] > 0.95 { return invalid("A crop has to leave part of the picture"); }
@@ -789,7 +814,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let (t, i) = locate(p, &clip_id)?;
             if (p.seq().tracks[t].kind == TrackKind::Audio) != (m.kind == MediaKind::Audio) && !m.has_audio { return invalid("That media does not fit on this track"); }
             let c = &mut p.seq_mut().tracks[t].clips[i];
-            c.source = ClipSource::Media { media_id }; c.source_in = 0; c.name = m.name.clone();
+            c.source = ClipSource::Media { media_id }; c.source_in = 0; unsteady(c); c.name = m.name.clone();
             if !m.is_still() { let len = (m.duration * fps).floor() as i64; while c.duration > 1 && time::consumed(c, c.duration as f64) > len as f64 { c.duration -= 1; } }
             tidy(c);
         }
@@ -818,19 +843,20 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             if let Some(v) = fps { if !v.valid() { return invalid("Unsupported frame rate"); } if v != p.settings.fps { rescale(p, v.fps() / p.settings.fps.fps()); p.settings.fps = v; } }
         }
         OpenSequence { sequence_id } => { if p.sequence(&sequence_id).is_none() { return Err(KeoError::NotFound("sequence".into())); } p.active_sequence = sequence_id; }
-        PasteClips { clips, start } => {
+        PasteClips { clips, start, track_id: onto, mode } => {
             let min = clips.iter().map(|c| c.clip.start).min().unwrap_or(0);
-            let mut sets = Sets::default();
+            let (mut sets, mut items) = (Sets::default(), vec![]);
             for PastedClip { track_id, mut clip } in clips {
                 if let Some(m) = clip.media_id() { if p.media(m).is_none() { return invalid(format!("The media for \"{}\" is not in this project", clip.name)); } }
                 clip.id = new_id("clip"); sets.renew(&mut clip); clip.start = clip.start - min + start.max(0);
                 let audio = clip.media_id().and_then(|m| p.media(m)).is_some_and(|m| m.kind == MediaKind::Audio);
-                let want = p.seq().track(&track_id).filter(|t| !t.locked).map(|t| t.id.clone());
+                let want = onto.as_ref().and_then(|t| p.seq().track(t)).filter(|t| t.kind == if audio { TrackKind::Audio } else { TrackKind::Video }).or_else(|| p.seq().track(&track_id)).filter(|t| !t.locked).map(|t| t.id.clone());
                 let kind = want.as_ref().and_then(|t| p.seq().track(t)).map(|t| t.kind).unwrap_or(if audio { TrackKind::Audio } else { TrackKind::Video });
                 let ti = pick_track(p, want.as_ref(), kind, clip.start, clip.end(), false)?;
                 out.created.push(clip.id.clone());
-                place(&mut p.seq_mut().tracks[ti], clip, PlaceMode::Overwrite);
+                if mode == PlaceMode::Above { items.push((p.seq().tracks[ti].id.clone(), clip)); } else { place(&mut p.seq_mut().tracks[ti], clip, mode); }
             }
+            seat_all(p.seq_mut(), items, mode);
         }
         SetTracking { clip_id, tracking } => clip_mut(p, &clip_id)?.tracking = tracking,
         PutClip { clip, track_id, mode } => {
@@ -838,7 +864,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let kind = if audio { TrackKind::Audio } else { TrackKind::Video };
             let ti = pick_track(p, track_id.as_ref(), kind, clip.start, clip.end(), !has_time(&clip))?;
             out.created.push(clip.id.clone());
-            place(&mut p.seq_mut().tracks[ti], *clip, mode);
+            seat(p.seq_mut(), ti, vec![*clip], mode);
         }
     }
     Ok(out)
@@ -852,7 +878,8 @@ fn add_generated(p: &mut Project, out: &mut Outcome, source: ClipSource, name: S
     c.transform.x = finite(x, "x")?.into();
     c.transform.y = finite(y, "y")?.into();
     out.created.push(c.id.clone());
-    place(&mut p.seq_mut().tracks[ti], c, PlaceMode::Overwrite);
+    // A title or a shape dropped onto footage lies over it. It never cuts a hole into it.
+    seat(p.seq_mut(), ti, vec![c], PlaceMode::Above);
     Ok(())
 }
 /// Change a clip's length after a speed change; following clips are pushed (or pulled with ripple), never overwritten.

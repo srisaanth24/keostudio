@@ -1,11 +1,12 @@
 import { openRecord } from "../../Record";
 // Everything the Media screens can do. The player, inspector, menus and keyboard all call the same functions.
 import { call, FILES, MEDIA, openMedia, pickFiles, pickFolder, reveal } from "../../api";
-import { act, openSettings, app, dragStart, edit, fail, now, play, poll, project, put, seek, setSource, task, toast, usePlay, type MenuItem, type Placed } from "../../store";
+import { act, openSettings, app, dragStart, edit, fail, now, play, poll, project, put, seek, setSource, task, toast, useApp, usePlay, type MenuItem, type Placed } from "../../store";
 import type { Media, Subclip, Viewed } from "../../types";
 import { menu } from "../../ui";
 import { touch } from "../../Preview";
 import { entry, go, med, moving, mset, selected } from "./store";
+import type { Fresh } from "./components/AddVideo";
 import type { ImportOptions } from "./types";
 
 export const LABELS: [string, string][] = [["red", "#f0665f"], ["orange", "#f0913c"], ["yellow", "#f0c429"], ["green", "#43c98a"], ["teal", "#2dd4c4"], ["blue", "#4a9bf0"], ["purple", "#8b6cf5"], ["pink", "#e56bb5"]];
@@ -57,11 +58,11 @@ export const capture = async () => { try { const r = await call<any>("source_cap
 export const sourceOption = async (o: { proxy?: boolean; full?: boolean }) => { try { setSource(await call<Viewed>("source_options", o)); } catch (e) { fail(e); } };
 
 // Timeline
-export async function toTimeline(items: Placed[], o: { insert?: boolean; what?: "both" | "audio" | "video"; start?: number } = {}) {
+export async function toTimeline(items: Placed[], o: { insert?: boolean; what?: "both" | "audio" | "video"; start?: number; track?: string } = {}) {
   const p = project(), gone = items.map((i) => p?.media.find((m) => m.id === i.media)).find((m) => m?.offline);
   if (gone) return toast(`${gone.name} is missing. Relink it first.`, "error");
   const start = o.start ?? now();
-  const open = !!app().source || !!app().watch, v = await act("media_place", { items, start, insert: o.insert, what: o.what, follow: true });
+  const open = !!app().source || !!app().watch, v = await act("media_place", { items, start, track: o.track, insert: o.insert, what: o.what, follow: true });
   if (v?.created) {
     // From the player, the playhead moves past what was added, so the next one follows it.
     if (open && v.next != null) { if (app().source) usePlay.setState({ frame: v.next }); else seek(v.next); }
@@ -81,12 +82,29 @@ export async function showOnTimeline(m: Media) { const r = await call<{ clips: {
 const AUDIO = ["wav", "mp3", "m4a", "aac", "flac", "ogg", "opus", "aif", "aiff", "wma"], PICTURE = ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
 export const DEFAULTS: ImportOptions = { copy: false, folder: null, structure: true, thumbnails: true, waveforms: true, metadata: true, proxies: true, analysis: false, duplicates: true, sequences: true, sequence_fps: 24 };
 export const savedOptions = (): ImportOptions => ({ ...DEFAULTS, proxies: app().settings.auto_proxies !== false, ...(app().settings.import_options ?? {}) });
+/** Imports started here by the user. What an AI app imports is never asked about. */
+const asked = new Map<string, { start?: number; track?: string }>();
+let waiting: Fresh[] = [];
+/** Shows the question as soon as no other window is open. */
+const question = () => { if (app().modal || !waiting.length) return; const w = waiting; waiting = []; const old = w.find((x) => x.start !== undefined); put({ modal: { kind: "addvideo", ids: w.flatMap((x) => x.ids), others: w.flatMap((x) => x.others), start: old?.start, track: old?.track } }); };
+if (typeof document !== "undefined") useApp.subscribe((s, o) => { if (o.modal && !s.modal && waiting.length) setTimeout(question, 60); });
+/** An import has finished. Videos are asked about, and other files go where they were dropped. */
+export function arrived(id: string, media: string[]) {
+  const a = asked.get(id); if (!a) return; asked.delete(id);
+  const l = media.map((i) => project()?.media.find((m) => m.id === i)).filter((m): m is Media => !!m && !m.offline), films = l.filter((m) => m.kind === "video" && !m.sequence && m.duration > 0.2), others = l.filter((m) => !films.includes(m)).map((m) => m.id);
+  if (films.length) { waiting.push({ ids: films.map((m) => m.id), others: a.start !== undefined ? others : [], ...a }); question(); }
+  else if (a.start !== undefined && others.length) void toTimeline(others.map((i) => ({ media: i, range: null })), a);
+}
 /** New files land in the folder that is open. */
 const into = () => (app().tab === "media" && med().page.startsWith("bin:") ? med().page.slice(4) : null);
 export function bringIn(paths: string[], o: { bin?: string | null; start?: number; track?: string; extra?: Partial<ImportOptions> } = {}) {
   if (!paths.length) return;
-  const args = { bin: o.bin === undefined ? into() : o.bin, start: o.start, track: o.track }, run = (x: ImportOptions) => task("import", { paths, ...args, options: { ...x, ...o.extra } });
-  if (app().settings.import_ask === false) run(savedOptions()); else put({ modal: { kind: "import", paths, run, extra: o.extra } });
+  const bin = o.bin === undefined ? into() : o.bin, run = async (x: ImportOptions) => {
+    // When videos are asked about, nothing goes on the timeline before the answer.
+    const ask = app().settings.video_ask !== false && !o.extra?.sound_only, args = ask ? { bin } : { bin, start: o.start, track: o.track };
+    try { const v = await call<{ task: string }>("import", { paths, ...args, options: { ...x, ...o.extra } }); if (ask && v?.task) asked.set(v.task, { start: o.start, track: o.track }); poll(); } catch (e) { fail(e); }
+  };
+  if (app().settings.import_details === true) put({ modal: { kind: "import", paths, run, extra: o.extra } }); else void run(savedOptions());
 }
 export const importFiles = async (bin?: string | null) => bringIn(await pickFiles("Import media", [{ name: "Media and projects", extensions: [...MEDIA[0].extensions, "keoz", "keo"] }], true), { bin });
 export const importFolder = async (sound = false, from?: string) => { const d = await pickFolder(sound ? "Choose a folder of sounds" : "Choose a folder to import", from); if (d) bringIn([d], { extra: sound ? { sound_only: true } : undefined }); };

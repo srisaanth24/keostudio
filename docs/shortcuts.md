@@ -13,8 +13,10 @@ Every one of these can be changed: press the keyboard button at the top right of
 | One second forward | `⇧→` | `Shift+→` |
 | Previous cut | `↑` | `↑` |
 | Next cut | `↓` | `↓` |
-| Go to the start | `Home` | `Home` |
-| Go to the end | `End` | `End` |
+| Go to the start | `Home` or `⌘←` | `Home` or `Ctrl+←` |
+| Go to the end | `End` or `⌘→` | `End` or `Ctrl+→` |
+| One screen back | `Page Up` | `Page Up` |
+| One screen forward | `Page Down` | `Page Down` |
 | Full preview | `F` | `F` |
 
 ## Cut and trim
@@ -26,8 +28,8 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Trim the end to the playhead | `W` | `W` |
 | Blade tool | `B` | `B` |
 | Select tool | `V` | `V` |
-| Delete | `Backspace` or `Delete` | `Backspace` or `Delete` |
-| Delete and close the gap | `⇧Backspace` or `⇧Delete` | `Shift+Backspace` or `Shift+Delete` |
+| Delete | `Delete` or `Forward Delete` | `Backspace` or `Delete` |
+| Delete and close the gap | `⇧Delete` or `⇧Forward Delete` | `Shift+Backspace` or `Shift+Delete` |
 | Move the clip one frame back | `,` | `,` |
 | Move the clip one frame forward | `.` | `.` |
 | Snapping on or off | `N` | `N` |
@@ -49,6 +51,21 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Move to the track above | `⌥↑` | `Alt+↑` |
 | Move to the track below | `⌥↓` | `Alt+↓` |
 | Select everything | `⌘A` | `Ctrl+A` |
+| Select everything from the playhead on | `A` | `A` |
+| Select everything up to the playhead | `⇧A` | `Shift+A` |
+
+## Text, size and place
+
+| Command | Mac | Windows |
+|---|---|---|
+| Add plain text | `T` | `T` |
+| Make the clip smaller | `[` | `[` |
+| Make the clip bigger | `]` | `]` |
+| Fit the clip in the frame | `⇧F` | `Shift+F` |
+| Fill the frame with the clip | `⌥F` | `Alt+F` |
+| Clip back to 100 % | `⌥0` | `Alt+0` |
+| Put the clip in the middle | `⌥M` | `Alt+M` |
+| Turn the clip 90° to the right | `⌥Q` | `Alt+Q` |
 
 ## Keyframes
 
@@ -80,7 +97,7 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Auto captions | `⇧C` | `Shift+C` |
 | Transcript | `⇧T` | `Shift+T` |
 | Remove the background | `⇧B` | `Shift+B` |
-| KEO assistant | `⌘K` | `Ctrl+K` |
+| Ask KEO: edit with AI | `⌘K` | `Ctrl+K` |
 
 ## Marks and view
 
@@ -90,8 +107,8 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Start the range here | `I` | `I` |
 | End the range here | `O` | `O` |
 | Fit the timeline | `⇧Z` | `Shift+Z` |
-| Zoom in | `+` or `=` | `+` or `=` |
-| Zoom out | `-` | `-` |
+| Zoom the timeline in | `+` or `=` or `⌘=` or `⌘+` | `+` or `=` or `Ctrl+=` or `Ctrl++` |
+| Zoom the timeline out | `-` or `⌘-` | `-` or `Ctrl+-` |
 | Show or hide the left panel | `⇧1` | `Shift+1` |
 | Show or hide the right panel | `⇧2` | `Shift+2` |
 
@@ -126,3 +143,44 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Ask KEO | `⌘F` | `Ctrl+F` |
 | Keyboard shortcuts | `?` | `?` |
 | Step back or select nothing | `Esc` | `Esc` |
+
+## With the mouse
+
+| | |
+|---|---|
+| **Click** | Anywhere in the timeline, ahead or behind: the playhead goes there |
+| **Drag** | The playhead or the time line above the tracks: move through the video. Hold at the edge to keep going |
+| **Wheel** | Up and down the tracks. Over the time line, or with ⇧, along the video |
+| **Middle button** | Hold and move the whole timeline |
+| **Drag a clip** | On the timeline: move it. In the player: place it, with lines for the middle and the edges. ⌘ switches the snapping off |
+| **Drag an edge** | Of a clip on the timeline: trim it |
+| **Drag a corner** | In the player: make the clip smaller or bigger |
+| **Drag the round handle** | In the player: turn the clip. ⇧ goes in steps of 15° |
+| **Double-click a slider** | Back to its usual value |
+| **Double-click** | A title in the player: change its words |
+| **⌥ click** | On a clip: ask where the duplicate goes |
+| **⌥ drag** | Copy a clip to where you drop it |
+| **⇧ click** | Select more clips or keyframes |
+| **Double click** | On the strip under a selected clip: add or remove a keyframe |
+| **Right-click** | Everything that can be done to a clip |
+| **⌘ scroll** | Over the timeline: zoom. Over the player: size of the selected clip |
+
+## With the trackpad
+
+| | |
+|---|---|
+| **Two fingers** | Move along the timeline and through the tracks |
+| **Pinch** | Over the timeline: zoom in and out |
+| **Pinch the player** | Make the selected clip smaller or bigger |
+| **Two-finger click** | Everything that can be done to a clip |
+
+## In the media monitor
+
+| | |
+|---|---|
+| **J K L** | Backwards, stop, forwards |
+| **I / O** | In and Out |
+| **,** | Insert at the playhead |
+| **.** | Add at the playhead |
+| **↩** | Add the selected media |
+| **Esc** | Back to the timeline |

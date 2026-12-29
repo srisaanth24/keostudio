@@ -29,7 +29,7 @@ pub fn first(p: &Project, a: &Ask) -> String {
             if !a.clips.is_empty() { s += &format!("Selected clips: {}\n", a.clips.join(", ")); }
             if let Some((x, y)) = a.range { s += &format!("Selected range: frames {x} to {y}\n"); }
         }
-        Mode::Assist => s += "Task: answer the user's question about their project or about editing in KEO Studio. You cannot change anything in this mode.\n",
+        Mode::Assist => s += "Task: answer the user's question about their project or about editing in KEO Studio. You cannot change anything in this mode. Be concrete: name the clip, the time and the setting. End with one last line that starts with \"Next:\" and gives two or three short follow-up questions this user is likely to have, separated by |.\n",
         Mode::Template => if let Some(t) = &a.template {
             s += "Task: build an edit in the style of the template below from the user's footage. Analyse the footage, choose the best moments, then call submit_plan. After that you may refine details with apply_edits.\n";
             let secs = if a.seconds > 0.0 { a.seconds } else { t.seconds };

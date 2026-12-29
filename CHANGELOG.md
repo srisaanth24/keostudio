@@ -1,5 +1,39 @@
 # What is new
 
+## 0.11.0
+
+**Easier to use**
+
+- Click anywhere in the timeline, also far ahead, and the playhead goes there. Hold it at the edge and the timeline scrolls along
+- Make a video smaller or bigger by dragging its corners in the player, with − and + above the player, with the keys, or by pinching. The corners stay in reach when the video is larger than the frame
+- Lines in the player show when a clip sits in the middle or at an edge, and the clip holds on to them
+- After an import KEO Studio asks how to use each video: only a part (or several), with the start and end trimmed, or as it is. The question can be switched off
+- Mouse, trackpad and keyboard do what you expect: pinch and ⌘ wheel zoom where you point, two fingers scroll, the middle button moves the timeline, and new keys for text, size, place and selecting everything before or after the playhead
+- A guide book under Help, and as a PDF: 12 chapters, all from one source
+- Everything in the library is shown four in a row
+
+**Ask KEO**
+
+- Does simple jobs when you say them: split here, make it 30% smaller, speed 2x, add glitch, add text Hello, remove background. One click undoes them
+- Answers are followed by related questions, and it suggests while you type
+- Looks at the open project: why there is no sound, why the picture is black, why a clip does not move, and what is worth doing next
+- The assistant that uses your own API key is now called Ask KEO online. It knows the guide book and suggests what to ask next
+
+**New basics**
+
+- Plain text with one key (T), headings and lists, two outlines, shadow, highlight, curve, coloured words, underline and strike-through, and many more ready styles
+- About sixty objects, large emoji, and emoji and Indian letters together in one title
+- Backgrounds: colours, moving scenes, and a blurred copy of the video behind it
+- Align and turn buttons, twelve voice effects, and Steady for shaky videos
+- Export a GIF, or only the sound
+- An Insert menu
+
+**Fixed**
+
+- Pasting, copying by dragging, or dropping a clip or title onto another clip no longer cuts away what is there. It goes on a free track above. Settings, Timeline can bring the old way back
+- Copying a clip by dragging it to another track now puts it on that track
+- Tamil, Hindi and emoji in one title no longer turn into empty boxes
+
 ## 0.10.1
 
 - Fixed on the Mac: the sample picture on the opening screen had an empty strip along its top, and the caption style preview was cut off at the bottom
