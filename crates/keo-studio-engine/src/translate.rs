@@ -233,6 +233,7 @@ mod tests {
     use crate::dispatch;
     #[test]
     fn only_the_user_stops_the_translator_from_being_added() {
+        let _turn = crate::TURN.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("keo-adding-{}", std::process::id()));
         std::env::set_var("KEO_DATA_DIR", &d);
         let id = tasks::spawn("translator", "Adding", |c| loop { if !c.progress(0.5) { return Err(KeoError::Cancelled); } std::thread::sleep(std::time::Duration::from_millis(5)); })["task"].as_str().unwrap().to_string();
@@ -243,5 +244,6 @@ mod tests {
         assert_eq!(settings::get("add_translator"), json!(true));
         dispatch("task_cancel", json!({"id": id})).unwrap();
         assert_eq!((state(&id).as_str(), settings::get("add_translator")), ("cancelled", json!(false)));
+        dispatch("close", json!({"discard": true})).unwrap();
     }
 }

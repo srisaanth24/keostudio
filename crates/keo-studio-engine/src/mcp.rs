@@ -369,6 +369,7 @@ mod tests {
 
     #[test]
     fn an_ai_app_can_edit_only_while_the_connection_is_on() {
+        let _turn = crate::TURN.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("keo-mcp-{}", std::process::id()));
         std::env::set_var("KEO_DATA_DIR", &dir);
         let v = call("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}}));

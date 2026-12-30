@@ -36,6 +36,10 @@ pub struct Engine { open: Mutex<Option<Open>>, clipboard: Mutex<Vec<PastedClip>>
 thread_local! { /// The number of the project the window has, while one of its requests runs.
     static HAVE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; }
 
+/// Tests that use the shared engine take turns, or one finds the other's project open.
+#[cfg(test)]
+pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn engine() -> &'static Engine {
     static E: OnceLock<Engine> = OnceLock::new();
     static START: std::sync::Once = std::sync::Once::new();
