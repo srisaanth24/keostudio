@@ -70,7 +70,10 @@ fn cover(kind: &str, id: &str) -> &'static str {
         "look" => "sunset",
         "animation" => "camera",
         // These need something they can take out, or a sky.
-        _ => match id { "chroma_key" => "sample_green", "luma_key" => "moon", "object_removal" | "sky_replacement" => "sample", _ => {
+        _ => match id { "chroma_key" => "sample_green", "luma_key" => "moon", "object_removal" | "sky_replacement" => "sample",
+            // Lights that shine need lights, and small bright things need the dark.
+            "star_filter" | "anamorphic" => "taxi", "god_rays" => "sunset", "starry_night" | "glitter" | "shooting_stars" | "fall_dandelion" | "embers" => "dark",
+            _ => {
             let e = keo_effects::get(id);
             let (group, category) = e.as_ref().map(|e| (e.group.as_str(), e.category.as_str())).unwrap_or_default();
             if group == "filter" { return match category { "Portrait" => "man", "Movie" => "platform", "Night" => "taxi", "Scenery" => "boat", "Food" => "food", "Retro" => "van", "Black and White" => "stairs", _ => "scarf" }; }

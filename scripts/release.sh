@@ -16,6 +16,7 @@ V=$(sed -n 's/.*"version": "\([0-9.]*\)", "identifier".*/\1/p' src-tauri/tauri.c
 signing() { local k="${KEO_UPDATE_KEY:-$HOME/.keo-studio-signing/update.key}"; [[ -f "$k" ]] || { echo "The update key is missing: $k"; exit 1 }; export TAURI_SIGNING_PRIVATE_KEY="$(<"$k")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${KEO_UPDATE_PASSWORD:-}"; }
 case "$1" in
   previews)
+    rm -f vendor/models/previews.pack "${CARGO_TARGET_DIR:-target}/release/models/previews.pack" # Otherwise only what is missing in it is drawn.
     D=$(mktemp -d); KEO_FFMPEG_DIR="$PWD/vendor/ffmpeg" cargo run --release --example previews -p keo-studio-engine -- "$D"; python3 tools/pack_previews.py "$D" vendor/models/previews.pack; rm -rf "$D" ;;
   mac)
     KEO_MODELS_DIR="$PWD/vendor/models" cargo run --release --example previews -p keo-studio-engine -- check
