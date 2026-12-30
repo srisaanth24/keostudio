@@ -58,6 +58,26 @@ fn ducking_eq_and_solo() {
     let (q, _) = cmd(&p, json!({"operation":"set_audio","clip_id":music,"audio":{"eq_mid":-18}}));
     assert!(rms(&Mixer::new(&q, &q.active_sequence).mix(48000, 24000)) < flat * 0.3);
 }
+#[test]
+fn track_pan_levels_and_channels() {
+    init();
+    // The left side holds 300 Hz, the right side 1000 Hz.
+    let f = keo_core::data_dir().join("two.wav");
+    keo_media::run(keo_media::ffmpeg().args(["-f", "lavfi", "-i", "aevalsrc='0.4*sin(2*PI*300*t)|0.4*sin(2*PI*1000*t)':d=4:s=48000", "-y"]).arg(&f)).unwrap();
+    let (p, id) = cmd(&project(&[(f.to_str().unwrap(), 4.0)]), json!({"operation":"add_clip","media_id":"a0","start":0}));
+    let track = p.seq().tracks[p.seq().find(&id).unwrap().0].id.clone();
+    let hear = |p: &Project| { let mut m = Mixer::new(p, &p.active_sequence); m.prepare().unwrap(); let b = m.mix(48000, 24000); let side = |i: usize| b.iter().skip(i).step_by(2).flat_map(|x| [*x, *x]).collect::<Vec<f32>>(); (side(0), side(1), m.levels[&track]) };
+    let (l, r, _) = hear(&p);
+    assert!((pitch(&l) - 300.0).abs() < 5.0 && (pitch(&r) - 1000.0).abs() < 5.0);
+    for (how, a, b) in [("left", 300.0, 300.0), ("right", 1000.0, 1000.0), ("swap", 1000.0, 300.0)] {
+        let (l, r, _) = hear(&cmd(&p, json!({"operation":"set_audio","clip_id":id,"audio":{"channels":how}})).0);
+        assert!((pitch(&l) - a).abs() < 5.0 && (pitch(&r) - b).abs() < 5.0, "{how}");
+    }
+    let (l, r, _) = hear(&cmd(&p, json!({"operation":"set_audio","clip_id":id,"audio":{"channels":"both"}})).0);
+    assert!(l == r && rms(&l) > 0.15);
+    let (l, r, v) = hear(&cmd(&p, json!({"operation":"set_track","track_id":track,"options":{"pan":1.0}})).0);
+    assert!(rms(&l) < 1e-4 && rms(&r) > 0.2 && v[0] < 1e-4 && (v[1] - 0.4).abs() < 0.02, "{v:?}");
+}
 fn m_duck(m: &Mixer) -> f32 { m.duck_gain() }
 #[test]
 fn finds_beats_and_pauses() {

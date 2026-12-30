@@ -216,7 +216,8 @@ patch!(AudioPatch for AudioProps { muted: bool, /// Frames.
     background_only: bool, eq_low: f64, eq_mid: f64, eq_high: f64, is_voice: bool, /// Semitones, -12..12.
     pitch: f64, /// 0..1.
     echo: f64, /// 0..1.
-    reverb: f64, through: Through });
+    reverb: f64, through: Through, /// left or right for one microphone on both sides, both for a mono mix, swap to change sides.
+    channels: Channels });
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -233,7 +234,8 @@ pub struct ClipPatch {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
-pub struct TrackPatch { pub name: Option<String>, pub locked: Option<bool>, pub hidden: Option<bool>, pub muted: Option<bool>, pub solo: Option<bool>, pub volume_db: Option<f64>, /// Reduction in dB while speech plays; 0 turns ducking off.
+pub struct TrackPatch { pub name: Option<String>, pub locked: Option<bool>, pub hidden: Option<bool>, pub muted: Option<bool>, pub solo: Option<bool>, pub volume_db: Option<f64>, /// -1 left .. 1 right.
+    pub pan: Option<f64>, /// Reduction in dB while speech plays; 0 turns ducking off.
     pub ducking_db: Option<f64> }
 
 /// What an edit changed, used for selection, AI scoping and messages.

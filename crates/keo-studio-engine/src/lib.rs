@@ -218,7 +218,7 @@ fn changed(new: &Project, old: &Project) -> Value {
     let sequences: Vec<Value> = new.sequences.iter().map(|s| {
         let tracks: Vec<Value> = s.tracks.iter().map(|t| {
             let clips: Vec<Value> = t.clips.iter().map(|c| if was.get(c.id.as_str()).is_some_and(|o| *o == c) { json!(c.id) } else { json!(c) }).collect();
-            let mut v = json!(Track { id: t.id.clone(), name: t.name.clone(), kind: t.kind, locked: t.locked, hidden: t.hidden, muted: t.muted, solo: t.solo, volume_db: t.volume_db, ducking_db: t.ducking_db, clips: vec![] });
+            let mut v = json!(Track { id: t.id.clone(), name: t.name.clone(), kind: t.kind, locked: t.locked, hidden: t.hidden, muted: t.muted, solo: t.solo, volume_db: t.volume_db, pan: t.pan, ducking_db: t.ducking_db, clips: vec![] });
             v["clips"] = json!(clips);
             v
         }).collect();
@@ -463,6 +463,10 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "silence" => { let (v, t, q, d) = (ids(a, "clips"), a["threshold"].as_f64().unwrap_or(-32.0), a["pause"].as_f64().unwrap_or(0.5), a["padding"].as_f64().unwrap_or(0.12)); if v.is_empty() { return invalid("Select a clip with sound first"); } tool("Remove silence", Box::new(move |p, _| tools::remove_silence(p, &v, t, q, d))) }
         "beat_sync" => { let (v, m, k) = (ids(a, "clips"), s("music")?.to_string(), n("every").unwrap_or(1).max(1) as usize); tool("Sync cuts to beat", Box::new(move |p, _| tools::sync_to_beats(p, &v, &m, k))) }
         "loudness" => { let (v, t) = (ids(a, "clips"), a["target"].as_f64().map(|t| t.clamp(-40.0, -8.0))); tool("Match loudness", Box::new(move |p, _| tools::match_loudness(p, &v, t))) }
+        "cameras_line_up" => { let v = ids(a, "clips"); tool("Line up cameras", Box::new(move |p, c| tools::line_up_cameras(p, &v, c))) }
+        "camera_switch" => { let (id, f, not) = (s("clip")?.to_string(), a["frame"].as_i64().unwrap_or(0), ids(a, "not")); e.commit("Switch camera", "", |p| { let (q, _) = tools::switch_camera(p, &id, f, &not)?; Ok((q, ())) })?; e.state()? }
+        "smooth_slow" => { let id = s("clip")?.to_string(); tool("Smooth slow motion", Box::new(move |p, c| tools::smooth_slow(p, &id, c))) }
+        "levels" => json!(view().want.lock().play.as_ref().map(|p| p.tracks()).unwrap_or_default()),
         "sound_sync" => { let (v, m) = (ids(a, "clips"), a["mute"] != false); tool("Sync recording", Box::new(move |p, _| tools::sync_sound(p, &v, m))) }
         "beat_markers" => { let m = s("music")?.to_string(); tool("Mark beats", Box::new(move |p, _| { let (bpm, f) = tools::beat_frames(p, &m)?; let q = ops::apply(p, &f.iter().map(|f| EditCommand::AddMarker { frame: *f, name: "Beat".into(), color: "#8b6cf6".into() }).collect::<Vec<_>>())?.0; Ok((q, format!("Marked {} beats at {bpm:.0} BPM", f.len()))) })) }
         "auto_color" => { let v = ids(a, "clips"); tool("Auto colour", Box::new(move |p, _| tools::auto_color(p, &v))) }

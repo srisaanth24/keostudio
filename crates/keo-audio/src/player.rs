@@ -3,7 +3,7 @@ use crate::{mixer::Mixer, RATE};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use keo_timeline::Project;
 use parking_lot::Mutex;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::*};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 struct Shared { queue: Mutex<VecDeque<f32>>, /// Samples handed over before the newest block, the size of that block and when it was taken.
     clock: Mutex<(i64, i64, Option<Instant>)>, /// Nothing is heard and time stands still until this is set.
     go: AtomicBool, /// The sound card is open and the first sounds are mixed.
-    ready: AtomicBool, last: AtomicI64, stop: AtomicBool, silent: AtomicBool, peaks: [AtomicU32; 2], next: Mutex<Option<Arc<Project>>> }
+    ready: AtomicBool, last: AtomicI64, stop: AtomicBool, silent: AtomicBool, peaks: [AtomicU32; 2], next: Mutex<Option<Arc<Project>>>, /// How loud each track is, block by block, with the sample each block starts at.
+    tracks: Mutex<VecDeque<(i64, HashMap<String, [f32; 2]>)>> }
 pub struct Player { s: Arc<Shared>, start: i64, began: Mutex<Option<Instant>>, fps: f64, gain: Arc<AtomicU32> }
 
 impl Player {
@@ -20,7 +21,7 @@ impl Player {
     /// Get everything ready but wait for [`Player::go`], so the picture can be ready too.
     pub fn hold(p: Arc<Project>, seq: String, frame: i64, volume: f32) -> Self {
         let fps = p.settings.fps.fps();
-        let s = Arc::new(Shared { queue: Mutex::new(VecDeque::new()), clock: Mutex::new((0, 0, None)), go: AtomicBool::new(false), ready: AtomicBool::new(false), last: AtomicI64::new(0), stop: AtomicBool::new(false), silent: AtomicBool::new(false), peaks: Default::default(), next: Mutex::new(None) });
+        let s = Arc::new(Shared { queue: Mutex::new(VecDeque::new()), clock: Mutex::new((0, 0, None)), go: AtomicBool::new(false), ready: AtomicBool::new(false), last: AtomicI64::new(0), stop: AtomicBool::new(false), silent: AtomicBool::new(false), peaks: Default::default(), next: Mutex::new(None), tracks: Default::default() });
         let start = (frame as f64 * RATE as f64 / fps).round() as i64;
         let gain = Arc::new(AtomicU32::new(volume.to_bits()));
         let (s2, g2) = (s.clone(), gain.clone());
@@ -42,6 +43,13 @@ impl Player {
     }
     pub fn update(&self, p: Arc<Project>) { *self.s.next.lock() = Some(p); }
     pub fn set_volume(&self, v: f32) { self.gain.store(v.to_bits(), Relaxed); }
+    /// How loud every track is at this moment.
+    pub fn tracks(&self) -> HashMap<String, [f32; 2]> {
+        let at = (self.position() / self.fps * RATE as f64) as i64;
+        let mut q = self.s.tracks.lock();
+        while q.len() > 1 && q[1].0 <= at { q.pop_front(); }
+        q.iter().take(3).fold(HashMap::new(), |mut m, (_, l)| { for (k, v) in l { let o: &mut [f32; 2] = m.entry(k.clone()).or_default(); for i in 0..2 { o[i] = o[i].max(v[i]); } } m })
+    }
     pub fn peaks(&self) -> [f32; 2] { [f32::from_bits(self.s.peaks[0].load(Relaxed)), f32::from_bits(self.s.peaks[1].load(Relaxed))] }
 }
 impl Drop for Player { fn drop(&mut self) { self.s.stop.store(true, Relaxed); } }
@@ -78,7 +86,7 @@ fn run(s: Arc<Shared>, p: Arc<Project>, seq: String, start: i64, gain: Arc<Atomi
     let t = Instant::now(); let say = |w: &str| if std::env::var_os("KEO_TRACE").is_some() { eprintln!("sound: {w} at {:?}", t.elapsed()); };
     let mut m = Mixer::new(&p, &seq);
     let mut at = start;
-    let fill = |m: &mut Mixer, at: &mut i64| { let b = m.mix(*at, 512); *at += 512; s.queue.lock().extend(b); };
+    let fill = |m: &mut Mixer, at: &mut i64| { let b = m.mix(*at, 512); { let mut t = s.tracks.lock(); t.push_back((*at, m.levels.clone())); while t.len() > 64 { t.pop_front(); } } *at += 512; s.queue.lock().extend(b); };
     m.wait(start, RATE as i64 * 2, Duration::ZERO, &|| true);
     say("mixer");
     let stream = open(&s, gain);

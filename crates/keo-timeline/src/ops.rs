@@ -675,7 +675,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
         SetTrack { track_id, options: o } => {
             let t = p.seq_mut().tracks.iter_mut().find(|t| t.id == track_id).ok_or_else(|| KeoError::NotFound(format!("track {track_id}")))?;
             if let Some(v) = o.name { t.name = v; } if let Some(v) = o.locked { t.locked = v; } if let Some(v) = o.hidden { t.hidden = v; } if let Some(v) = o.muted { t.muted = v; } if let Some(v) = o.solo { t.solo = v; }
-            if let Some(v) = o.volume_db { t.volume_db = finite(v, "volume")?.clamp(-60.0, 12.0); } if let Some(v) = o.ducking_db { t.ducking_db = finite(v, "ducking")?.abs().min(40.0); }
+            if let Some(v) = o.volume_db { t.volume_db = finite(v, "volume")?.clamp(-60.0, 12.0); } if let Some(v) = o.pan { t.pan = finite(v, "pan")?.clamp(-1.0, 1.0); } if let Some(v) = o.ducking_db { t.ducking_db = finite(v, "ducking")?.abs().min(40.0); }
         }
         MoveTrack { track_id, position } => {
             let s = p.seq_mut();

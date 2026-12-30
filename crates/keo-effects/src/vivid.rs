@@ -4,7 +4,7 @@ use super::more::{f, m};
 use super::EffectDef;
 
 /// More shared helpers: the picture smeared along a movement, and seen through an open lens.
-const LENS: &str = r#"
+pub(super) const LENS: &str = r#"
 fn trail(uv: vec2f, a: f32, z: f32, v: vec2f) -> vec4f { var c = vec4f(0.0); for (var i = 0; i < 14; i++) { c += tex(mir(turned(uv + v * (f32(i) / 13.0 - 0.5), a, z))); } return c / 14.0; }
 fn disc(uv: vec2f, r: f32) -> vec4f { if (r < 0.4) { return tex(uv); } var c = vec4f(0.0); let j = hash(uv * u.res) * 6.283; for (var i = 0; i < 44; i++) { let a = f32(i) * 2.39996 + j; c += tex(mir(uv + vec2f(cos(a), sin(a)) * sqrt((f32(i) + 0.5) / 44.0) * px(r))); } return c / 44.0; }
 fn beat(i: i32) -> vec2f { let b = u.time * P(i) / 60.0; return vec2f(floor(b), fract(b)); }

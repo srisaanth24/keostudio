@@ -1,12 +1,13 @@
 //! Mixes any range of a sequence. Playback and export use the same code, so they sound identical.
 use crate::{pcm::*, voice::{self, Voice}, RATE};
-use keo_core::Result;
+use keo_core::{Id, Result};
 use keo_timeline::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// One clip placed in absolute time, after nested sequences are flattened.
-struct Item { clip: Clip, variant: Variant, offset: i64, clip_from: i64, clip_to: i64, track_db: f64, ducking: f64, voice: bool, /// Frames this clip keeps sounding under the next clip's transition.
+struct Item { clip: Clip, variant: Variant, offset: i64, clip_from: i64, clip_to: i64, track_db: f64, /// The track in the open sequence it belongs to, and where that sits between left and right.
+    track: Id, pan: f64, ducking: f64, voice: bool, /// Frames this clip keeps sounding under the next clip's transition.
     tail: i64, /// Frames of crossfade from the previous clip.
     head: i64 }
 #[derive(Clone, Copy, Default)]
@@ -39,14 +40,15 @@ impl Biquad {
     }
 }
 
-pub struct Mixer { items: Vec<Item>, fps: f64, eq: HashMap<String, [Biquad; 3]>, voices: HashMap<String, Voice>, grains: HashMap<String, Grain>, duck: f32, expect: i64 }
+pub struct Mixer { items: Vec<Item>, fps: f64, eq: HashMap<String, [Biquad; 3]>, voices: HashMap<String, Voice>, grains: HashMap<String, Grain>, duck: f32, expect: i64, /// How loud each track was in the last block, left and right.
+    pub levels: HashMap<Id, [f32; 2]> }
 fn db(v: f64) -> f32 { if v <= -60.0 { 0.0 } else { 10f64.powf(v / 20.0) as f32 } }
 
 impl Mixer {
     pub fn new(p: &Project, seq: &str) -> Self {
         let mut items = vec![];
-        if let Some(s) = p.sequence(seq) { collect(p, s, 0, (0, i64::MAX), 0.0, 0.0, 0, &mut items); }
-        Self { items, fps: p.settings.fps.fps(), eq: HashMap::new(), voices: HashMap::new(), grains: HashMap::new(), duck: 1.0, expect: -1 }
+        if let Some(s) = p.sequence(seq) { collect(p, s, 0, (0, i64::MAX), 0.0, 0.0, None, 0, &mut items); }
+        Self { items, fps: p.settings.fps.fps(), eq: HashMap::new(), voices: HashMap::new(), grains: HashMap::new(), duck: 1.0, expect: -1, levels: HashMap::new() }
     }
     /// Current ducking gain, 1 when music is at full level.
     pub fn duck_gain(&self) -> f32 { self.duck }
@@ -88,6 +90,7 @@ impl Mixer {
         let mut depth: f64 = 0.0;
         let spf = RATE as f64 / self.fps;
         let mut buf = vec![0f32; n * 2];
+        self.levels.clear();
         for it in &self.items {
             let (a, b) = (((it.clip_from + it.offset) as f64 * spf) as i64, ((it.clip_to + it.offset + it.tail) as f64 * spf) as i64);
             // Echo and room go on for a while after the clip.
@@ -107,6 +110,8 @@ impl Mixer {
             else if any_duck && (it.voice || !any_voice) { voice += buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32; }
             let to = if it.ducking > 0.0 { &mut under } else { &mut main };
             for (o, x) in to.iter_mut().zip(&buf) { *o += x; }
+            let l = self.levels.entry(it.track.clone()).or_default();
+            for (i, x) in buf.iter().enumerate() { l[i & 1] = l[i & 1].max(x.abs()); }
         }
         // Music drops quickly when speech starts and returns gently.
         let goal = if voice.sqrt() > 0.012 { db(-depth) } else { 1.0 };
@@ -126,7 +131,7 @@ impl Mixer {
 fn limit(x: f32) -> f32 { let a = x.abs(); if a <= 0.84 { x } else { x.signum() * (0.84 + 0.159 * ((a - 0.84) / 0.159).tanh()) } }
 
 #[allow(clippy::too_many_arguments)]
-fn collect(p: &Project, s: &Sequence, offset: i64, window: (i64, i64), gain: f64, ducking: f64, depth: u32, out: &mut Vec<Item>) {
+fn collect(p: &Project, s: &Sequence, offset: i64, window: (i64, i64), gain: f64, ducking: f64, outer: Option<(&str, f64)>, depth: u32, out: &mut Vec<Item>) {
     if depth > 8 { return; }
     let solo = s.tracks.iter().any(|t| t.solo);
     for t in &s.tracks {
@@ -134,11 +139,13 @@ fn collect(p: &Project, s: &Sequence, offset: i64, window: (i64, i64), gain: f64
         for (i, c) in t.clips.iter().enumerate() {
             if !c.enabled || c.audio.muted { continue; }
             let duck = ducking.max(t.ducking_db);
+            // Sound inside a nested clip belongs to the track the nested clip is on.
+            let (track, pan) = outer.map(|(id, v)| (id, v + t.pan)).unwrap_or((t.id.as_str(), t.pan));
             match &c.source {
                 ClipSource::Sequence { sequence_id } => if let Some(inner) = p.sequence(sequence_id) {
                     let at = offset + c.start - c.source_in;
                     let w = ((offset + c.start).max(window.0), (offset + c.end()).min(window.1));
-                    collect(p, inner, at, w, gain + t.volume_db + c.audio.volume_db.value, duck, depth + 1, out);
+                    collect(p, inner, at, w, gain + t.volume_db + c.audio.volume_db.value, duck, Some((track, pan)), depth + 1, out);
                 },
                 ClipSource::Media { media_id } => {
                     let Some(m) = p.media(media_id).filter(|m| m.has_audio || m.kind == MediaKind::Audio) else { continue };
@@ -150,7 +157,7 @@ fn collect(p: &Project, s: &Sequence, offset: i64, window: (i64, i64), gain: f64
                     let head = if i > 0 && t.clips[i - 1].end() == c.start { c.transition_in.as_ref().map(|t| t.duration).unwrap_or(0) } else { 0 };
                     let mut clip = c.clone();
                     clip.effects.clear(); clip.tracking.clear();
-                    out.push(Item { variant: Variant { path: m.path.clone(), noise_reduction: (c.audio.noise_reduction * 100.0).round() as u8, voice_isolation: c.audio.voice_isolation, background: c.audio.background_only }, clip, offset, clip_from: from, clip_to: to, track_db: gain + t.volume_db, ducking: duck, voice: c.audio.is_voice, tail: next, head });
+                    out.push(Item { variant: Variant { path: m.path.clone(), noise_reduction: (c.audio.noise_reduction * 100.0).round() as u8, voice_isolation: c.audio.voice_isolation, background: c.audio.background_only }, clip, offset, clip_from: from, clip_to: to, track: track.into(), pan, track_db: gain + t.volume_db, ducking: duck, voice: c.audio.is_voice, tail: next, head });
                 }
                 _ => {}
             }
@@ -201,7 +208,7 @@ fn render(it: &Item, pcm: &Pcm, pos: i64, buf: &mut [f32], fps: f64, (a, b): (i6
     for i in 0..n {
         let t = pos + i as i64;
         let rel = t as f64 - start;
-        if i % 64 == 0 { g0 = gain_at(rel); g1 = gain_at(rel + 64.0); pan = c.audio.pan.at(rel / spf).clamp(-1.0, 1.0) as f32; }
+        if i % 64 == 0 { g0 = gain_at(rel); g1 = gain_at(rel + 64.0); pan = (c.audio.pan.at(rel / spf) + it.pan).clamp(-1.0, 1.0) as f32; }
         if t < a || t >= b { continue; }
         let s = if normal && !shifted { pcm.at((src0 + rel).round() as i64) }
         else if c.preserve_pitch || shifted {
@@ -217,6 +224,7 @@ fn render(it: &Item, pcm: &Pcm, pos: i64, buf: &mut [f32], fps: f64, (a, b): (i6
             let (p, q) = (pcm.lerp(grain.old + dir * (x + HOP)), pcm.lerp(grain.new + dir * x));
             [p[0] * (1.0 - w) + q[0] * w, p[1] * (1.0 - w) + q[1] * w]
         } else { pcm.lerp(map(rel)) };
+        let s = match c.audio.channels { Channels::Stereo => s, Channels::Left => [s[0]; 2], Channels::Right => [s[1]; 2], Channels::Both => [(s[0] + s[1]) * 0.5; 2], Channels::Swap => [s[1], s[0]] };
         let g = g0 + (g1 - g0) * (i % 64) as f32 / 64.0;
         buf[i * 2] = s[0] * g * (1.0 - pan.max(0.0));
         buf[i * 2 + 1] = s[1] * g * (1.0 + pan.min(0.0));

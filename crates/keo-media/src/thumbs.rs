@@ -72,6 +72,50 @@ pub fn proxy(s: &Source, o: &ProxyOptions, progress: &dyn Fn(f64) -> bool) -> Re
     if !done { return Err(KeoError::Media("Proxy could not be created".into())); }
     finish(tmp, out)
 }
+/// A copy of one part of a video with new pictures worked out between the recorded ones, at `fps` pictures a second.
+/// Each processor takes a slice, because the filter itself uses only one.
+#[allow(clippy::too_many_arguments)]
+pub fn between(path: &str, out: &Path, from: f64, len: f64, fps: f64, side: u32, sound: bool, progress: &dyn Fn(f64) -> bool) -> Result<()> {
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+    let n = keo_core::machine::pick(2, 3, std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 6)).min((len / 0.5).ceil() as usize).max(1);
+    let dir = out.with_extension("parts");
+    std::fs::create_dir_all(&dir)?;
+    let (stop, done) = (AtomicBool::new(false), (0..n).map(|_| AtomicU32::new(0)).collect::<Vec<_>>());
+    let part = |i: usize| dir.join(format!("{i}.mov"));
+    let make = |i: usize| -> Result<()> {
+        // A slice starts a little early and ends a little late, so the movement at its edges is known too.
+        let (a, b) = (len * i as f64 / n as f64, len * (i + 1) as f64 / n as f64);
+        let lead = if i > 0 { 0.2 } else { 0.0 };
+        let f = format!("scale=w='min(iw,{side})':h='min(ih,{side})':force_original_aspect_ratio=decrease:force_divisible_by=2,minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:me=epzs:vsbmc=1:scd=fdiff,trim=start={lead}:end={:.6},setpts=PTS-STARTPTS,format=yuv422p", lead + b - a);
+        let mut child = crate::ffmpeg_calm().args(["-ss", &format!("{:.6}", from + a - lead), "-t", &format!("{:.6}", b - a + lead + 0.2), "-i", &crate::input(path), "-map", "0:v:0", "-an", "-vf", &f, "-c:v", "mjpeg", "-q:v", "2", "-huffman", "optimal", "-progress", "pipe:1", "-stats_period", "0.25", "-y"]).arg(part(i)).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+        for l in BufReader::new(child.stdout.take().unwrap()).lines().map_while(|l| l.ok()) {
+            if let Some(us) = l.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok()) { done[i].store(((us / 1e6 / (b - a).max(0.01)).clamp(0.0, 1.0) * 1000.0) as u32, Relaxed); }
+            if stop.load(Relaxed) { let _ = child.kill(); let _ = child.wait(); return Err(KeoError::Cancelled); }
+        }
+        if child.wait()?.success() { done[i].store(1000, Relaxed); Ok(()) } else { stop.store(true, Relaxed); Err(KeoError::Media("The pictures in between could not be made from this video".into())) }
+    };
+    let r = std::thread::scope(|s| -> Result<()> {
+        let l: Vec<_> = (0..n).map(|i| { let make = &make; s.spawn(move || make(i)) }).collect();
+        while l.iter().any(|h| !h.is_finished()) {
+            if !progress(done.iter().map(|d| d.load(Relaxed) as f64).sum::<f64>() / n as f64 / 1000.0 * 0.97) { stop.store(true, Relaxed); }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+        let all: Vec<Result<()>> = l.into_iter().map(|h| h.join().unwrap_or_else(|_| Err(KeoError::Media("Stopped unexpectedly".into())))).collect();
+        all.into_iter().collect()
+    }).and_then(|_| {
+        let list = dir.join("list.txt");
+        std::fs::write(&list, (0..n).map(|i| format!("file '{i}.mov'\n")).collect::<String>())?;
+        let tmp = dir.join("all.mov");
+        let mut c = crate::ffmpeg_calm();
+        c.args(["-f", "concat", "-safe", "0", "-i"]).arg(&list);
+        if sound { c.args(["-ss", &format!("{from:.6}"), "-t", &format!("{len:.6}"), "-i", &crate::input(path), "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "pcm_s16le"]); }
+        crate::run(c.args(["-c:v", "copy", "-y"]).arg(&tmp))?;
+        std::fs::rename(&tmp, out)?;
+        Ok(())
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    r
+}
 fn make_proxy(s: &Source, o: &ProxyOptions, tmp: &Path, gpu: bool, progress: &dyn Fn(f64) -> bool) -> Result<bool> {
     let mut c = crate::ffmpeg_calm();
     if !gpu { let n = keo_core::machine::pick("2", "4", "0"); c.args(["-threads", n]); }

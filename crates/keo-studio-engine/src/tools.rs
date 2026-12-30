@@ -226,6 +226,67 @@ pub fn sync_sound(p: &Project, ids: &[String], mute: bool) -> Result<(Project, S
     }
     Ok((q, format!("\"{}\" is in step with \"{}\"{}", mic.name, cam.name, if mute { ". The camera's own sound is muted" } else { "" })))
 }
+/// The clips at `frame` that can be a camera: moving pictures on tracks of their own.
+fn cameras(p: &Project, frame: i64, not: &[String]) -> Vec<Clip> {
+    p.seq().tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden && !not.contains(&t.id)).filter_map(|t| t.clips.iter().find(|c| c.start <= frame && c.end() > frame))
+        .filter(|c| match &c.source { ClipSource::Media { media_id } => p.media(media_id).is_some_and(|m| m.kind == MediaKind::Video), ClipSource::Sequence { .. } => true, _ => false }).cloned().collect()
+}
+/// From `frame` until the next cut, show this camera and hide the others. Nothing is removed, so every choice can be changed later.
+pub fn switch_camera(p: &Project, id: &str, frame: i64, not: &[String]) -> Result<(Project, String)> {
+    let all = cameras(p, frame, not);
+    let c = all.iter().find(|c| c.id == id).ok_or_else(|| KeoError::Invalid("Put the playhead where this camera is recording".into()))?;
+    if all.len() < 2 { return invalid("Put the videos of two or more cameras above each other first"); }
+    let name = c.name.clone();
+    if all.iter().all(|x| x.enabled == (x.id == id)) { return Ok((p.clone(), format!("\"{name}\" is already shown here"))); }
+    let mut q = p.clone();
+    for x in &all {
+        let piece = if x.start < frame { run(&mut q, vec![EditCommand::SplitClip { clip_id: x.id.clone(), frame }])?.remove(0) } else { x.id.clone() };
+        run(&mut q, vec![EditCommand::SetClip { clip_id: piece, options: ClipPatch { enabled: Some(x.id == id), ..Default::default() } }])?;
+    }
+    Ok((q, format!("\"{name}\" from here")))
+}
+/// Put the recordings of several cameras in step by what they heard, and keep one sound for all of them.
+pub fn line_up_cameras(p: &Project, ids: &[String], c: &Ctx) -> Result<(Project, String)> {
+    let kind = |id: &str| p.seq().clip(id).and_then(|c| c.media_id()).and_then(|m| p.media(m)).map(|m| m.kind);
+    let (films, sounds): (Vec<&String>, Vec<&String>) = ids.iter().filter(|i| matches!(kind(i), Some(MediaKind::Video | MediaKind::Audio))).partition(|i| kind(i) == Some(MediaKind::Video));
+    if films.len() + sounds.len() < 2 || films.is_empty() { return invalid("Select the clips of all cameras, and the separate sound if there is one"); }
+    let first = films[0].clone();
+    let mut q = p.clone();
+    let rest: Vec<&String> = films[1..].iter().chain(&sounds).copied().collect();
+    for (i, id) in rest.iter().enumerate() { c.check()?; q = sync_sound(&q, &[first.clone(), id.to_string()], false)?.0; c.progress((i + 1) as f64 / rest.len() as f64); }
+    let quiet = |id: &str| EditCommand::SetAudio { clip_id: id.into(), audio: AudioPatch { muted: Some(true), ..Default::default() } };
+    // A picture that is switched off is silent, so the sound that stays gets a track of its own.
+    if sounds.is_empty() && q.seq().clip(&first).is_some_and(|c| !c.audio.muted) { run(&mut q, vec![EditCommand::DetachAudio { clip_id: first.clone() }])?; }
+    let from = if sounds.is_empty() { 1 } else { 0 };
+    run(&mut q, films[from..].iter().map(|i| quiet(i)).collect())?;
+    Ok((q, format!("{} cameras are in step. Choose who is seen in Cameras", films.len())))
+}
+/// How many new pictures are made for each one in the recording, so slow motion never shows one twice.
+fn between(fps: f64, source: f64, speed: f64) -> i64 { (fps / (source * speed).max(0.01) - 0.05).ceil().clamp(1.0, 8.0) as i64 }
+/// Slow motion with pictures worked out in between. Makes a new file of the part in use; the recording stays as it is.
+pub fn smooth_slow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> {
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?.clone();
+    if m.is_still() || !m.is_visual() || m.sequence.is_some() { return invalid("Only video clips can play in slow motion"); }
+    let (fps, source) = (p.settings.fps.fps(), if m.fps > 0.0 { m.fps } else { 30.0 });
+    let speed = cl.speed.keyframes.iter().map(|k| k.value).chain([if cl.speed.animated() { f64::MAX } else { cl.speed.value }]).fold(f64::MAX, f64::min).max(0.05);
+    let n = between(fps, source, speed);
+    if n < 2 { return invalid("This clip already has a picture for every frame. Slow it down first, under Speed"); }
+    let spare = fps.round() as i64;
+    let (a, b) = ((cl.source_in - spare).max(0), cl.source_in + time::source_span(cl) + spare);
+    let (from, len) = (p.settings.fps.secs(a as f64), p.settings.fps.secs((b - a) as f64).min((m.duration - p.settings.fps.secs(a as f64)).max(0.1)));
+    if len > 60.0 { return invalid(format!("This works on up to one minute of recording at a time, and this clip uses {:.0} seconds. Split it and keep the slow part.", len)); }
+    let out = crate::generated(&format!("{} smooth", m.name.rsplit_once('.').map(|x| x.0).unwrap_or(&m.name)), "mov")?;
+    let side = p.settings.width.max(p.settings.height).max(640);
+    c.heavy(|| keo_media::thumbs::between(&m.path, &out, from, len, source * n as f64, side, m.has_audio, &|v| c.progress(v)))?;
+    let asset = keo_project::asset(&out.to_string_lossy())?;
+    let media_id = asset.id.clone();
+    let bin = m.bin.clone();
+    let mut q = p.clone();
+    run(&mut q, vec![EditCommand::AddMedia { asset: Box::new(MediaAsset { bin, ..asset }) }])?;
+    for t in &mut q.sequences { for x in t.tracks.iter_mut().flat_map(|t| &mut t.clips) { if x.id == cl.id { x.source = ClipSource::Media { media_id: media_id.clone() }; x.source_in = cl.source_in - a; x.frame_blend = false; } } }
+    Ok((q, format!("{} new pictures for each one that was recorded", n - 1)))
+}
 struct Stats { mean: [f64; 3], low: f64, high: f64, luma: f64 }
 fn stats(p: &Project, c: &Clip) -> Result<Stats> {
     let mut q = p.clone();

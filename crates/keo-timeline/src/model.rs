@@ -169,6 +169,8 @@ pub struct Track {
     #[serde(default)] pub muted: bool,
     #[serde(default)] pub solo: bool,
     #[serde(default)] pub volume_db: f64,
+    /// -1 all left, 1 all right. Added to where each clip already is.
+    #[serde(default, skip_serializing_if = "still")] pub pan: f64,
     /// Lower this track by this many dB while speech plays on other tracks. Zero is off.
     #[serde(default)] pub ducking_db: f64,
     /// Clips sorted by start; they never overlap.
@@ -345,7 +347,14 @@ pub struct AudioProps {
     #[serde(skip_serializing_if = "still")] pub reverb: f64,
     /// What the sound seems to come through.
     #[serde(skip_serializing_if = "Through::is_clean")] pub through: Through,
+    /// Which side of a stereo recording is used.
+    #[serde(skip_serializing_if = "Channels::is_stereo")] pub channels: Channels,
 }
+/// What is taken from a stereo recording. Two microphones are often recorded as left and right.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Channels { #[default] Stereo, Left, Right, Both, Swap }
+impl Channels { fn is_stereo(&self) -> bool { *self == Self::Stereo } }
 fn still(v: &f64) -> bool { *v == 0.0 }
 /// Something a voice is heard through.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -353,7 +362,7 @@ fn still(v: &f64) -> bool { *v == 0.0 }
 pub enum Through { #[default] Clean, Telephone, Radio, Megaphone, Robot, Underwater }
 impl Through { fn is_clean(&self) -> bool { *self == Self::Clean } }
 impl Default for AudioProps {
-    fn default() -> Self { Self { volume_db: Param::from(0.0), pan: Param::from(0.0), muted: false, fade_in: 0, fade_out: 0, noise_reduction: 0.0, voice_isolation: false, background_only: false, eq_low: 0.0, eq_mid: 0.0, eq_high: 0.0, is_voice: false, pitch: 0.0, echo: 0.0, reverb: 0.0, through: Through::Clean } }
+    fn default() -> Self { Self { volume_db: Param::from(0.0), pan: Param::from(0.0), muted: false, fade_in: 0, fade_out: 0, noise_reduction: 0.0, voice_isolation: false, background_only: false, eq_low: 0.0, eq_mid: 0.0, eq_high: 0.0, is_voice: false, pitch: 0.0, echo: 0.0, reverb: 0.0, through: Through::Clean, channels: Channels::Stereo } }
 }
 
 /// Colour grading. Sliders run -100..100 unless noted; exposure is in stops.
@@ -426,13 +435,13 @@ pub enum TextAnimation { #[default] None, Fade, SlideUp, SlideDown, SlideLeft, S
     // The whole text at once.
     Bounce, ZoomOut, Elastic, SpinIn, FlipIn, Stretch, LineRise,
     // Word after word.
-    WordPop, WordBounce, WordRise, WordDrop, WordSpin, WordSlam, WordSlide, WordSwing, WordSides,
+    WordPop, WordBounce, WordRise, WordDrop, WordSpin, WordSlam, WordSlide, WordSwing, WordSides, WordFlip, WordCascade, WordRumble,
     // Letter after letter; whole words in scripts whose letters join.
-    LetterPop, LetterDrop, LetterSpin, LetterScatter, Scramble, LetterZoom, LetterRise, LetterRandom, LetterTwirl, LetterElastic,
+    LetterPop, LetterDrop, LetterSpin, LetterScatter, Scramble, LetterZoom, LetterRise, LetterRandom, LetterTwirl, LetterElastic, LetterFlip, LetterStretch, LetterZip, LetterMagnet, LetterSlide,
     // For captions: the word being spoken stands out.
     WordBox, WordBig, Marker, Underline,
     // Keeps going for as long as the text shows.
-    Shake, Pulse, Float, Swing, Flicker, Glitch, Breathe, Heartbeat, Hop, Spread,
+    Shake, Pulse, Float, Swing, Flicker, Glitch, Breathe, Heartbeat, Hop, Spread, Jelly, Tremble, TurnLoop, SlowZoom, Drift, Blink,
     // Numbers in the text: up from zero as it enters, or down to zero over the whole clip.
     CountUp, CountDown,
     // Runs along from the right, or rolls up from below, once over the whole clip.
@@ -574,7 +583,7 @@ pub struct TrackSample { pub x: f64, pub y: f64, pub scale: f64, pub rotation: f
 
 impl Track {
     pub fn new(kind: TrackKind, name: impl Into<String>) -> Self {
-        Self { id: new_id("track"), name: name.into(), kind, locked: false, hidden: false, muted: false, solo: false, volume_db: 0.0, ducking_db: 0.0, clips: vec![] }
+        Self { id: new_id("track"), name: name.into(), kind, locked: false, hidden: false, muted: false, solo: false, volume_db: 0.0, pan: 0.0, ducking_db: 0.0, clips: vec![] }
     }
     pub fn end(&self) -> i64 { self.clips.last().map(|c| c.end()).unwrap_or(0) }
     pub fn clip_at(&self, f: i64) -> Option<usize> {

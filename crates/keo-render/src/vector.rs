@@ -174,10 +174,11 @@ impl Bow {
 }
 /// One word or letter that moves by itself.
 #[derive(Clone, Copy)]
-struct Bit { o: f64, dx: f64, dy: f64, s: f64, r: f64, /// 1 in the highlight colour, 2 on a box of that colour.
+struct Bit { o: f64, dx: f64, dy: f64, s: f64, r: f64, /// Width on its own, for turning and stretching.
+    w: f64, /// 1 in the highlight colour, 2 on a box of that colour.
     hi: u8, /// Shows another letter for now.
     odd: bool }
-const PUT: Bit = Bit { o: 1.0, dx: 0.0, dy: 0.0, s: 1.0, r: 0.0, hi: 0, odd: false };
+const PUT: Bit = Bit { o: 1.0, dx: 0.0, dy: 0.0, s: 1.0, r: 0.0, w: 1.0, hi: 0, odd: false };
 /// How piece `i` of `n` stands when the animation is at `x` (0 hidden, 1 in place).
 fn bit(a: TextAnimation, x: f64, i: usize, n: usize, size: f64) -> Bit {
     use TextAnimation::*;
@@ -204,6 +205,13 @@ fn bit(a: TextAnimation, x: f64, i: usize, n: usize, size: f64) -> Bit {
         LetterRandom => { let at = (chance(i as f64, 7.0) + 1.0) / 2.0 * 0.75; let v = smooth((x - at) / 0.25); Bit { o: v, s: 0.85 + 0.15 * v, ..PUT } }
         LetterTwirl => { let g = (1.0 - e) * 4.2 + i as f64 * 0.4 * (1.0 - e); Bit { o, dx: (1.0 - e) * size * 1.7 * g.cos(), dy: (1.0 - e) * size * 1.7 * g.sin(), r: (1.0 - e) * 220.0, s: e.max(0.01), ..PUT } }
         LetterElastic => Bit { o: (k * 6.0).min(1.0), s: (1.0 - (-5.0 * k).exp() * (k * 19.0).cos() * (1.0 - k)).max(0.01), ..PUT },
+        WordFlip | LetterFlip => Bit { o: (k * 6.0).min(1.0), w: { let v = ((1.0 - e) * 4.712).cos(); if v.abs() < 0.02 { 0.02 } else { v.abs() } }, s: 1.0 + 0.18 * (1.0 - e), ..PUT },
+        WordCascade => Bit { o, dx: (e - 1.0) * size * 1.5, dy: (e - 1.0) * size * 1.7, r: (1.0 - e) * 24.0, ..PUT },
+        WordRumble => { let v = (1.0 - k) * (1.0 - k); let q = k * 30.0 + i as f64; Bit { o: (k * 6.0).min(1.0), dx: (q * 2.3).sin() * v * size * 0.35, dy: (q * 3.1).cos() * v * size * 0.35, s: 1.0 + 0.9 * v, ..PUT } }
+        LetterStretch => Bit { o, w: 1.0 + (1.0 - e) * 4.0, ..PUT },
+        LetterZip => Bit { o, dy: if i % 2 == 0 { -1.0 } else { 1.0 } * (1.0 - e) * size * 1.3, ..PUT },
+        LetterMagnet => { let v = i as f64 - (n as f64 - 1.0) / 2.0; let g = smooth(x); Bit { o: (x * 4.0).min(1.0), dx: -v * size * 0.5 * (1.0 - g) + v.signum() * size * 0.3 * (g * std::f64::consts::PI).sin(), s: 0.7 + 0.3 * g, ..PUT } }
+        LetterSlide => Bit { o: e, dx: (1.0 - e) * size * 2.2, r: (1.0 - e) * 14.0, ..PUT },
         Scramble => Bit { o: if k > 0.0 { 1.0 } else { 0.0 }, odd: true, ..PUT },
         _ => PUT,
     }
@@ -215,10 +223,18 @@ struct Pieces { letters: bool, how: Box<dyn Fn(usize, usize) -> Bit>, seed: f64 
 fn pieces(t: &TextProps, f: f64, xi: f64, xo: f64, words: usize, duration: i64) -> Option<Pieces> {
     use TextAnimation::*;
     let size = t.size;
-    let own = |a: TextAnimation| matches!(a, WordPop | WordBounce | WordRise | WordDrop | WordSpin | WordSlam | WordSlide | WordSwing | WordSides | LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LetterZoom | LetterRise | LetterRandom | LetterTwirl | LetterElastic | LineRise);
-    let letters = |a: TextAnimation| matches!(a, LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LetterZoom | LetterRise | LetterRandom | LetterTwirl | LetterElastic) && !t.content.chars().any(|c| joins(c) || matches!(c as u32, 0x0600..=0x08FF));
-    let (a, x) = if xo < 1.0 && own(t.animation_out) { (t.animation_out, xo) } else if xi < 1.0 && own(t.animation_in) { (t.animation_in, xi) } else if matches!(t.animation_in, WordBox | WordBig) { (t.animation_in, 1.0) } else { return Option::None };
+    let own = |a: TextAnimation| matches!(a, WordPop | WordBounce | WordRise | WordDrop | WordSpin | WordSlam | WordSlide | WordSwing | WordSides | WordFlip | WordCascade | WordRumble | LetterFlip | LetterStretch | LetterZip | LetterMagnet | LetterSlide | LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LetterZoom | LetterRise | LetterRandom | LetterTwirl | LetterElastic | LineRise);
+    let letters = |a: TextAnimation| matches!(a, LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LetterZoom | LetterRise | LetterRandom | LetterTwirl | LetterElastic | LetterFlip | LetterStretch | LetterZip | LetterMagnet | LetterSlide | Jelly | Tremble | TurnLoop) && !t.content.chars().any(|c| joins(c) || matches!(c as u32, 0x0600..=0x08FF));
+    let (a, x) = if xo < 1.0 && own(t.animation_out) { (t.animation_out, xo) } else if xi < 1.0 && own(t.animation_in) { (t.animation_in, xi) } else if matches!(t.animation_in, WordBox | WordBig | Jelly | Tremble | TurnLoop) { (t.animation_in, 1.0) } else { return Option::None };
     if a == LineRise { return Some(Pieces { letters: false, seed: 0.0, how: Box::new(move |_, line| { let e = smooth((x * 2.2 - line as f64 * 0.4).clamp(0.0, 1.0)); Bit { o: e, dy: (1.0 - e) * size * 0.9, ..PUT } }) }); }
+    // These never come to rest, and every letter has its own moment.
+    if matches!(a, Jelly | Tremble | TurnLoop) {
+        return Some(Pieces { letters: letters(a), seed: 0.0, how: Box::new(move |i, _| { let i = i as f64; match a {
+            Jelly => { let q = f * 0.21 - i * 0.7; Bit { w: 1.0 + 0.16 * q.sin(), s: 1.0 - 0.07 * q.sin(), dy: -0.05 * size * q.cos(), ..PUT } }
+            Tremble => { let q = (f / 2.0).floor(); Bit { dx: chance(i, q) * size * 0.035, dy: chance(i + 40.0, q) * size * 0.045, r: chance(i + 80.0, q) * 5.0, ..PUT } }
+            _ => { let q = (f * 0.014 - i * 0.06).rem_euclid(1.0); let v = if q < 0.3 { (smooth(q / 0.3) * std::f64::consts::TAU).cos().abs().max(0.03) } else { 1.0 }; Bit { w: v, ..PUT } }
+        } }) });
+    }
     if matches!(a, WordBox | WordBig) {
         // Longer words take longer to say.
         let len: Vec<f64> = t.content.split_whitespace().map(|w| w.chars().count() as f64 + 1.5).collect();
@@ -261,7 +277,7 @@ impl Pieces {
                 let whole = { let a = l[..from].rfind(char::is_whitespace).map(|q| q + l[q..].chars().next().map_or(1, char::len_utf8)).unwrap_or(0); let b = l[from..].find(char::is_whitespace).map(|q| q + from).unwrap_or(l.len()); &l[a..b] };
                 let paint = match k.hi { 0 if stands_out(t, whole) => ink(t, &color(&t.highlight_color)), 0 => t.color2.as_ref().map(|c| { let id = format!("g{li}_{n}"); *grads += &gradient(t, &id, c, (frame.0 - at, frame.1 - mid, frame.2, frame.3)); ink(t, &format!("url(#{id})")) }).unwrap_or_default(), 1 => ink(t, &color(&t.highlight_color)), 2 => format!(r#" fill="{}""#, if bright(&t.highlight_color) { "#101010" } else { "#ffffff" }), _ => String::new() };
                 let (px, py, turn) = arc.map(|c| c.put(at, mid)).unwrap_or((at, mid, 0.0));
-                let place = format!(r#"translate({:.2} {:.2}) rotate({:.2}) scale({:.4})"#, px + k.dx, py + k.dy, k.r + turn, k.s);
+                let place = format!(r#"translate({:.2} {:.2}) rotate({:.2}) scale({:.4} {:.4})"#, px + k.dx, py + k.dy, k.r + turn, k.s * k.w, k.s);
                 if k.hi == 2 { let p = t.size * 0.16; boxes += &format!(r#"<g transform="{place}"><rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="{:.1}" fill="{}" stroke="none"/></g>"#, own - p, -t.size * 0.56, wd + p * 2.0, t.size * 1.16, t.size * 0.16, color(&t.highlight_color)); }
                 out += &format!(r#"<g transform="{place}" fill-opacity="{0:.3}" stroke-opacity="{0:.3}"><text x="0" y="{1:.1}" text-anchor="middle"{paint}{2}>{3}</text></g>"#, k.o, t.size * 0.35, if k.hi == 2 { r#" stroke="none""# } else { "" }, esc(&shaped(&shown)));
             }
@@ -347,6 +363,9 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
         Swing => m.turn += (sec * 3.2).sin() * 5.0,
         Breathe => m.scale *= 1.0 + 0.06 * (sec * 2.2).sin(),
         Heartbeat => { let q = (sec * 1.15).fract(); let b = |t: f64| if t < 0.0 { 0.0 } else { (t * 24.0).min(1.0) * (-t * 11.0).exp() }; m.scale *= 1.0 + 0.24 * b(q) + 0.17 * b(q - 0.22); }
+        SlowZoom => m.scale *= 1.0 + 0.28 * (f / duration.max(1) as f64).clamp(0.0, 1.0),
+        Drift => m.dx += t.size * 1.1 * ((f / duration.max(1) as f64).clamp(0.0, 1.0) - 0.5),
+        Blink => m.opacity *= if (sec * 1.5).fract() < 0.6 { 1.0 } else { 0.0 },
         Spread => track += t.size * 0.22 * (f / duration.max(1) as f64).clamp(0.0, 1.0),
         Flicker => { let q = (f / 2.0).floor(); m.opacity *= if xi < 1.0 { if chance(q, 5.0) > 0.0 { 1.0 } else { 0.15 } } else if chance((f / 3.0).floor(), 6.0) > 0.82 { 0.45 } else { 1.0 }; }
         _ => {}
@@ -586,6 +605,18 @@ pub const ELEMENTS: &[Element] = &[
     el("arrow_loop", "Looping arrow", "arrows", 420.0, 420.0, None, W, 14.0, "#<path d=\"M6 70C30 84 58 74 60 50C62 30 38 26 36 46C34 66 62 72 90 40M72 38L91 38L88 57\" {L}/>"),
     el("scribble", "Scribble", "arrows", 460.0, 300.0, None, W, 12.0, "#<path d=\"M4 60C18 20 30 24 24 60C20 86 32 82 42 46C48 24 58 26 52 58C48 84 60 82 70 50C76 32 84 34 80 58C78 72 86 74 96 60\" {L}/>"),
     el("frame_double", "Double line", "frames", 1700.0, 900.0, None, W, 5.0, "<rect width=\"{W}\" height=\"{H}\" {L}/><path d=\"M22 22H{Wi}V{Hi}H22Z\" {L}/>"),
+    el("icon_mountain", "Mountains", "icons", 340.0, 260.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M2 88L38 20L54 50L64 34L98 88ZM38 34L28 53L36 49L41 56L48 52Z\" {F}/>"),
+    el("icon_sun", "Sun", "icons", 300.0, 300.0, Some("#ffd60a"), None, 0.0, "#<circle cx=\"50\" cy=\"50\" r=\"22\" {F}/><path d=\"M50 6V18M50 82V94M6 50H18M82 50H94M19 19L27 27M73 73L81 81M81 19L73 27M27 73L19 81\" fill=\"none\" stroke=\"{C}\" stroke-width=\"7\" stroke-linecap=\"round\"/>"),
+    el("icon_moon", "Moon", "icons", 280.0, 280.0, Some("#ffe9a8"), None, 0.0, "#<path d=\"M62 6A46 46 0 1 0 94 66A38 38 0 0 1 62 6Z\" {F}/>"),
+    el("icon_plane", "Plane", "icons", 300.0, 300.0, W, None, 0.0, "#<path d=\"M94 8L60 94L46 56L6 42Z\" {F}/><path d=\"M94 8L46 56\" stroke=\"#1a1a1a\" stroke-width=\"3\"/>"),
+    el("icon_car", "Car", "icons", 340.0, 220.0, Some("#c8402c"), None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M4 66V50L20 46L32 26H66L82 46L96 52V66H86A10 10 0 0 0 66 66H34A10 10 0 0 0 14 66ZM36 32L28 46H48V32ZM53 32V46H74L63 32Z\" {F}/><circle cx=\"24\" cy=\"68\" r=\"8\" fill=\"#1a1a1a\"/><circle cx=\"76\" cy=\"68\" r=\"8\" fill=\"#1a1a1a\"/>"),
+    el("icon_film", "Film roll", "icons", 300.0, 260.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M6 14H94V86H6ZM13 20V28H21V20ZM13 36V44H21V36ZM13 56V64H21V56ZM13 72V80H21V72ZM79 20V28H87V20ZM79 36V44H87V36ZM79 56V64H87V56ZM79 72V80H87V72ZM28 20V46H72V20ZM28 54V80H72V54Z\" {F}/>"),
+    el("icon_headphones", "Headphones", "icons", 300.0, 300.0, W, None, 0.0, "#<path d=\"M14 62V50A36 36 0 0 1 86 50V62\" fill=\"none\" stroke=\"{C}\" stroke-width=\"8\"/><rect x=\"6\" y=\"56\" width=\"22\" height=\"36\" rx=\"9\" {F}/><rect x=\"72\" y=\"56\" width=\"22\" height=\"36\" rx=\"9\" {F}/>"),
+    el("sticker_flower", "Flower", "stickers", 360.0, 360.0, Some("#f4f1e6"), None, 0.0, "#<path d=\"M50 50C30 44 32 8 50 8C68 8 70 44 50 50C64 34 98 42 92 60C86 77 52 68 50 50C61 68 42 98 27 88C12 77 34 50 50 50C30 56 2 34 13 20C24 5 49 31 50 50Z\" {F}/><circle cx=\"50\" cy=\"50\" r=\"12\" fill=\"#ffb52e\"/>"),
+    el("sticker_cassette", "Cassette", "stickers", 460.0, 300.0, Some("#e2673b"), None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M10 6H90A6 6 0 0 1 96 12V88A6 6 0 0 1 90 94H10A6 6 0 0 1 4 88V12A6 6 0 0 1 10 6ZM14 16V62H86V16Z\" {F}/><path d=\"M30 74L24 94H76L70 74Z\" fill=\"#a8452a\"/><rect x=\"14\" y=\"16\" width=\"72\" height=\"46\" fill=\"#f4f1e6\"/><rect x=\"26\" y=\"32\" width=\"48\" height=\"20\" rx=\"9\" fill=\"#26352f\"/><circle cx=\"35\" cy=\"42\" r=\"6\" fill=\"#f4f1e6\"/><circle cx=\"65\" cy=\"42\" r=\"6\" fill=\"#f4f1e6\"/>"),
+    el("sticker_photo", "Instant photo", "stickers", 360.0, 420.0, Some("#fbf8ee"), None, 0.0, "#<rect x=\"6\" y=\"4\" width=\"88\" height=\"92\" rx=\"2\" {F}/><rect x=\"13\" y=\"11\" width=\"74\" height=\"64\" fill=\"#7f9f95\"/><path d=\"M13 75V62L34 36L47 53L58 42L87 70V75Z\" fill=\"#33524a\"/><circle cx=\"70\" cy=\"26\" r=\"7\" fill=\"#ffe9a8\"/>"),
+    el("arrow_zigzag", "Zigzag arrow", "arrows", 420.0, 320.0, None, W, 14.0, "#<path d=\"M6 20L34 60L46 30L88 74M88 74L68 74M88 74L84 54\" {L}/>"),
+    el("frame_corners", "Four corners", "frames", 1700.0, 900.0, None, W, 8.0, "#<path d=\"M2 20V3H12M88 3H98V20M98 80V97H88M12 97H2V80\" {L}/>"),
 ];
 fn path_len(svg: &str) -> f64 {
     fn walk(g: &usvg::Group, m: &mut f64) { for n in g.children() { match n { usvg::Node::Group(g) => walk(g, m), usvg::Node::Path(p) => { let mut l = 0.0; let mut at = (0.0f32, 0.0f32); let mut st = at; use resvg::tiny_skia::PathSegment::*;
