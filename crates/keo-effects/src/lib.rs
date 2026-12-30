@@ -14,6 +14,7 @@ mod extra;
 mod fresh;
 mod lively;
 mod more;
+mod vivid;
 pub mod styles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +73,7 @@ fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
     // Families in the order people look for them; within one the order stays as written.
     const ORDER: &[&str] = &["Body", "Folk Art", "Materials", "Illustration", "Darkroom", "VFX", "Shake", "Motion Shake", "Zoom", "Motion", "Light", "Glitch", "Blur", "Distortion", "Split", "Weather", "Retro", "Film", "Overlay", "Stylize", "Color", "Keying"];
     R.get_or_init(|| {
-        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(bold::effects()).chain(lively::effects()).chain(styles::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).chain(bold::filters()).chain(lively::filters()).collect();
+        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(bold::effects()).chain(lively::effects()).chain(vivid::effects()).chain(styles::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).chain(bold::filters()).chain(lively::filters()).chain(vivid::filters()).collect();
         l.sort_by_key(|e| if e.group == "filter" { ORDER.len() + 1 } else { ORDER.iter().position(|c| *c == e.category).unwrap_or(ORDER.len()) });
         // Filters keep their own families together too.
         let first: Vec<String> = l.iter().filter(|e| e.group == "filter").map(|e| e.category.clone()).collect();
@@ -83,7 +84,7 @@ fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
 /// The ones the newest version brought, shown together under "New".
 pub fn is_new(id: &str) -> bool {
     static N: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
-    N.get_or_init(|| lively::effects().into_iter().chain(lively::filters()).map(|e| e.id).collect()).contains(id)
+    N.get_or_init(|| vivid::effects().into_iter().chain(vivid::filters()).map(|e| e.id).collect()).contains(id)
 }
 pub fn all() -> Vec<Arc<EffectDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<EffectDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

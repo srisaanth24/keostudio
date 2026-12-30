@@ -43,6 +43,43 @@ pub async fn update_check(app: AppHandle) -> Result<Value, String> {
     Ok(r)
 }
 
+const PROJECT: &str = "srisaanth24/keostudio";
+/// Plain x.y.z only: it becomes part of an address.
+fn plain(v: &str) -> bool { v.len() < 24 && v.split('.').count() == 3 && v.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) }
+fn number(v: &str) -> Vec<u32> { v.split('.').map(|n| n.parse().unwrap_or(0)).collect() }
+/// Every published version that can be put in place from here, newest first.
+#[tauri::command]
+pub async fn update_versions() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let now = env!("CARGO_PKG_VERSION");
+        let lost = |e: reqwest::Error| if e.is_connect() || e.is_timeout() { "GitHub could not be reached. Check the internet connection and try again.".to_string() } else { format!("The list of versions could not be read: {}", e.without_url()) };
+        let c = reqwest::blocking::Client::builder().user_agent("KEO-Studio").timeout(Duration::from_secs(20)).build().map_err(lost)?;
+        let r = c.get(format!("https://api.github.com/repos/{PROJECT}/releases?per_page=40")).header("Accept", "application/vnd.github+json").send().map_err(lost)?;
+        if [403, 429].contains(&r.status().as_u16()) { return Err("GitHub is answering too many questions from this internet connection. Try again in an hour.".into()); }
+        let l: Vec<Value> = r.error_for_status().map_err(lost)?.json().map_err(lost)?;
+        // Versions without update information, and trial versions, cannot be installed from inside the app.
+        let mut l: Vec<Value> = l.iter().filter(|r| r["draft"] != true && r["prerelease"] != true && r["assets"].as_array().is_some_and(|a| a.iter().any(|a| a["name"] == "latest.json"))).filter_map(|r| {
+            let v = r["tag_name"].as_str()?.trim_start_matches('v'); if !plain(v) { return None; }
+            Some(json!({ "version": v, "date": r["published_at"], "notes": r["body"], "now": v == now, "older": number(v) < number(now) }))
+        }).collect();
+        l.sort_by_key(|v| std::cmp::Reverse(number(v["version"].as_str().unwrap_or(""))));
+        Ok(json!({ "current": now, "versions": l }))
+    }).await.map_err(|e| e.to_string())?
+}
+/// Choose one version, older or newer. It is downloaded, checked and installed exactly like an update.
+#[tauri::command]
+pub async fn update_pick(app: AppHandle, version: String) -> Result<Value, String> {
+    if !plain(&version) { return Err("That is not a version of KEO Studio".into()); }
+    let at = format!("https://github.com/{PROJECT}/releases/download/v{version}/latest.json").parse().map_err(|_| "That is not a version of KEO Studio")?;
+    let want = version.clone();
+    let u = app.updater_builder().timeout(Duration::from_secs(20)).endpoints(vec![at]).map_err(say)?.version_comparator(move |now, r| r.version != now && r.version.to_string() == want).build().map_err(say)?.check().await.map_err(say)?
+        .ok_or("GitHub offers something else for that version, so it was not used.")?;
+    let r = json!({ "version": u.version, "current": u.current_version, "notes": u.body, "ready": file(&u.version).is_file(), "older": number(&u.version) < number(&u.current_version) });
+    clean(Some(&u.version));
+    *app.state::<Updates>().found.lock().unwrap() = Some(u);
+    Ok(r)
+}
+
 /// Download in the background, telling the window how far it is. The file is kept only when its signature is right.
 #[tauri::command]
 pub fn update_download(app: AppHandle) -> Result<(), String> {
@@ -87,4 +124,15 @@ pub async fn update_install(app: AppHandle, discard: bool) -> Result<(), String>
         Ok(())
     }).await.map_err(|e| e.to_string())??;
     app2.restart()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_real_version_numbers_reach_an_address() {
+        assert!(plain("0.13.0") && plain("1.20.3"));
+        for v in ["", "1.2", "1.2.3.4", "1.2.x", "../../x", "1.2.3/../..", "1..3", "v1.2.3", "1.2.3-beta"] { assert!(!plain(v), "{v}"); }
+        assert!(number("0.9.1") < number("0.13.0"));
+    }
 }

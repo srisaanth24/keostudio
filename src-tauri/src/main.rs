@@ -33,7 +33,9 @@ fn open_media(path: String) -> Result<(), String> {
 const SITES: [&str; 4] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/", "https://github.com/srisaanth24/keostudio/"];
 #[tauri::command]
 fn link(url: String) -> Result<(), String> {
-    if !SITES.iter().any(|s| url.starts_with(s)) || url.contains(['"', ' ', '&', '|', '^']) { return Err("That link is not allowed".into()); }
+    // A new report carries a title and a text, which need the sign between them.
+    let report = url.starts_with("https://github.com/srisaanth24/keostudio/issues/new?");
+    if url.len() > 7000 || !SITES.iter().any(|s| url.starts_with(s)) || url.contains(['"', ' ', '|', '^', '\n']) || (url.contains('&') && !report) { return Err("That link is not allowed".into()); }
     let mut c = if cfg!(target_os = "macos") { Command::new("/usr/bin/open") } else if cfg!(windows) { let mut c = Command::new("rundll32"); c.arg("url.dll,FileProtocolHandler"); c } else { Command::new("xdg-open") };
     c.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -173,7 +175,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Updates::default())
         .manage(Pending(Mutex::new(first)))
-        .invoke_handler(tauri::generate_handler![call, blob, reveal, open_media, link, quit, pending, minimize, privacy, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![call, blob, reveal, open_media, link, quit, pending, minimize, privacy, update::update_check, update::update_versions, update::update_pick, update::update_download, update::update_cancel, update::update_install])
         .setup(|app| { if cfg!(target_os = "macos") { let m = menu(app.handle())?; app.set_menu(m)?; } guard(app); Ok(()) })
         .on_menu_event(|app, e| if e.id() == "quit" { if busy() { ask(app); } else { LEAVING.store(true, SeqCst); app.exit(0); } } else { let _ = app.emit("keo-menu", e.id().0.clone()); })
         .on_window_event(|w, e| if let WindowEvent::CloseRequested { api, .. } = e { if busy() { api.prevent_close(); ask(w.app_handle()); } })

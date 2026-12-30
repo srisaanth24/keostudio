@@ -109,7 +109,22 @@ export async function edit(commands: Cmd[], label?: string, key?: string): Promi
 /** For sliders: only the newest value is sent, and a whole drag is one undo step. */
 const queue = new Map<string, { commands: Cmd[]; label?: string }>();
 let sending = false;
+/** With "Make keyframes while I edit" on, moving something leaves a keyframe at the playhead. The first one keeps the old value at the start, so the change is a movement. */
+function byItself(commands: Cmd[]): Cmd[] | null {
+  if (!app().settings.auto_key) return null; let did = false;
+  const out = commands.flatMap((c): Cmd[] => {
+    const f = c.operation === "set_property" && /^(transform|camera|masks)\./.test(c.property) ? findClip(project(), c.clip_id) : null, at = f ? now() - f.clip.start : -1;
+    if (!f || at < 0 || at >= f.clip.duration) return [c];
+    const [k, a, b] = c.property.split("."), p = k === "masks" ? (f.clip.masks.find((m) => m.id === a) as any)?.[b] : (f.clip as any)[k]?.[a];
+    if (!p || typeof p !== "object") return [c]; did = true;
+    const key = (frame: number, value: number) => ({ operation: "add_keyframe", clip_id: c.clip_id, property: c.property, keyframe: { frame, value, easing: p.keyframes?.find((q: any) => q.frame === frame)?.easing ?? "ease_in_out" } });
+    return [...(p.keyframes?.length || at === 0 ? [] : [key(0, p.value)]), key(at, c.value)];
+  });
+  return did ? out : null;
+}
 export async function live(key: string, commands: Cmd[], label?: string) {
+  const own = byItself(commands);
+  if (own) { commands = own; key = `auto:${now()}:${[...new Set(commands.map((c) => c.clip_id + c.property))].join()}`; }
   queue.set(key, { commands, label });
   if (sending) return;
   sending = true;

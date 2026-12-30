@@ -9,6 +9,7 @@ import { ease, timecode, type Clip } from "../types";
 import { Btn, cx, Empty, Icon, Section, Tabs } from "../ui";
 import { CurveBox, Graph, KeyFields, pickProp, Presets, props, useGraph, type Animated } from "./Graph";
 import { Keyframes, PathTools } from "./Keyframes";
+import { KeyTools } from "./KeyTools";
 
 const words = (c: Clip) => (c.source.type === "text" ? c.source.text.content.replace(/\n/g, " ") : c.name);
 /** One animated setting as a row of diamonds over the length of the clip. */
@@ -33,16 +34,17 @@ function Demo({ m }: { m: Move }) {
   useEffect(() => { still(); return () => cancelAnimationFrame(run.current); }, []);
   return <button className="move" title={`Add ${m.name} to the selected clip`} onPointerEnter={play} onPointerLeave={still} onClick={() => applyMove(m.id)}><span><i ref={el as any} /></span>{m.name}</button>;
 }
+declare const TAB: ReturnType<typeof useGraph.getState>["tab"];
 /** Everything about keyframes in one place: all of them on this timeline, the selected clip's rows, its graph, curves and ready-made moves. */
 export function KeyPanel() {
-  const p = useProject()!, f = useClip(), lib = useApp((s) => s.lib)!, [tab, setTab] = useState<"keys" | "values" | "graph" | "curves" | "moves">("keys"), path = useGraph((g) => g.path), c = f?.clip, sound = f?.track.kind === "audio", shown = c ? props(c, lib).filter((x) => !sound || x.path.startsWith("audio")) : [], a = shown.find((x) => x.path === path) ?? shown.find((x) => x.p.keyframes?.length) ?? shown[0];
+  const p = useProject()!, f = useClip(), lib = useApp((s) => s.lib)!, tab = useGraph((g) => g.tab), setTab = (tab: typeof TAB) => useGraph.setState({ tab }), path = useGraph((g) => g.path), c = f?.clip, sound = f?.track.kind === "audio", shown = c ? props(c, lib).filter((x) => !sound || x.path.startsWith("audio")) : [], a = shown.find((x) => x.path === path) ?? shown.find((x) => x.p.keyframes?.length) ?? shown[0];
   // A clip opens on something that moves, not on the setting that was last looked at.
   useEffect(() => { if (!shown.find((x) => x.path === path)?.p.keyframes?.length) { const m = shown.find((x) => x.p.keyframes?.length); if (m) pickProp(m.path); } }, [c?.id]);
   const animated = seqOf(p).tracks.flatMap((t) => t.clips.map((c) => ({ c, t, n: keysOf(c).length }))).filter((x) => x.n).sort((a, b) => a.c.start - b.c.start), total = animated.reduce((n, x) => n + x.n, 0);
   const jump = (id: string) => { const x = findClip(project(), id); if (x) { put({ sel: [id], right: "props" }); touch(); seek(x.clip.start + (keysOf(x.clip)[0] ?? 0)); } };
   return <><header className="ph"><h2>Keyframes</h2><Icon label="Previous keyframe (J)" disabled={!c} onClick={() => jumpKey(-1)}><ChevronLeft size={14} /></Icon><Btn disabled={!c} title="Add or remove a keyframe at the playhead (K)" onClick={() => addKey()}><Diamond size={11} />Keyframe</Btn><Icon label="Next keyframe (L)" disabled={!c} onClick={() => jumpKey(1)}><ChevronRight size={14} /></Icon></header>
-    <Tabs tabs={[["keys", "All"], ["values", "Values"], ["graph", "Graph"], ["curves", "Curves"], ["moves", "Moves"]]} value={tab} onChange={setTab} /><div className="scrolly keyp">
-      {tab === "moves" ? <>{!c && <p className="mute pad">Select a clip, then pick a movement. It is added as ordinary keyframes you can change.</p>}{(["In", "Out", "Camera", "Loop"] as const).map((g) => <Section key={g} title={{ In: "Coming in", Out: "Going out", Camera: "Camera", Loop: "Repeating" }[g]}><div className="moves">{MOVES.filter((m) => m.group === g).map((m) => <Demo key={m.id} m={m} />)}</div></Section>)}{c && !sound && c.source.type !== "adjustment" && <PathTools c={c} />}</>
+    <Tabs tabs={[["keys", "All"], ["values", "Values"], ["graph", "Graph"], ["curves", "Curves"], ["moves", "Moves"], ["tools", "Tools"]]} value={tab} onChange={setTab} /><div className="scrolly keyp">
+      {tab === "tools" ? <KeyTools /> : tab === "moves" ? <>{!c && <p className="mute pad">Select a clip, then pick a movement. It is added as ordinary keyframes you can change.</p>}{(["In", "Out", "Camera", "Loop"] as const).map((g) => <Section key={g} title={{ In: "Coming in", Out: "Going out", Camera: "Camera", Loop: "Repeating" }[g]}><div className="moves">{MOVES.filter((m) => m.group === g).map((m) => <Demo key={m.id} m={m} />)}</div></Section>)}{c && !sound && c.source.type !== "adjustment" && <PathTools c={c} />}</>
       : <>{c && a ? <fieldset disabled={f!.track.locked}>{tab === "keys" && <Section title={words(c)}><Sheets c={c} shown={shown} locked={f!.track.locked} /></Section>}{tab === "values" && <Keyframes c={c} sound={sound} only />}
           {tab === "graph" && <Section title={a.name} right={<button className="link" onClick={() => put({ dock: true })}>Open large</button>}><Prop l={shown} a={a} /><div className="gbox"><Graph key={c.id + a.path} c={c} a={a} /></div><KeyFields c={c} a={a} /></Section>}
           {tab === "curves" && <><Section title="Twenty curves"><Prop l={shown} a={a} /><Presets c={c} a={a} /><p className="mute">Used from the selected keyframe to the next one, or for every keyframe of {a.name.toLowerCase()} when none is selected.</p></Section><Section title="Draw your own"><CurveBox c={c} a={a} /></Section></>}</fieldset> : <Empty title="Select a clip">Its keyframes can be moved, shaped and copied here.</Empty>}

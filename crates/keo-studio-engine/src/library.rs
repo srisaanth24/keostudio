@@ -11,6 +11,9 @@ use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextPreset { pub id: String, pub name: String, pub category: String, #[serde(default)] pub y: f64, pub text: TextProps }
+/// Texts and objects that came with this version.
+const NEW_TEXTS: &[&str] = &["headline_paper", "cinema_poster", "retro_filmi", "luxury_serif", "editorial", "brutalist", "chalk", "brush", "chrome", "balloon", "documentary", "stretch_wide", "neon_heart", "neon_twirl", "caption_clean", "caption_sides", "kinetic_hop", "kinetic_random", "kinetic_breathe", "minimal_line", "minimal_corner", "social_new"];
+const NEW_OBJECTS: &[&str] = &["icon_calendar", "icon_gift", "icon_download", "icon_share", "icon_chat", "icon_cursor", "icon_bulb", "icon_book", "icon_chart", "icon_rocket", "icon_pin", "icon_download_cloud", "sticker_like", "sticker_splash", "sticker_banner", "sticker_blob", "sticker_puzzle", "sticker_paw", "arrow_loop", "scribble", "frame_double"];
 pub fn text_presets() -> Vec<TextPreset> { serde_json::from_str(include_str!("../presets/text.json")).expect("text presets") }
 
 pub fn all() -> Value {
@@ -20,9 +23,9 @@ pub fn all() -> Value {
         "effects": keo_effects::all().iter().map(|e| new(strip(json!(**e), "passes"), keo_effects::is_new(&e.id))).collect::<Vec<_>>(),
         "transitions": keo_transitions::all().iter().map(|e| new(strip(json!(**e), "code"), keo_transitions::is_new(&e.id))).collect::<Vec<_>>(),
         "animations": keo_transitions::animation::all(),
-        "elements": vector::ELEMENTS, "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
+        "elements": vector::ELEMENTS.iter().map(|e| new(json!(e), NEW_OBJECTS.contains(&e.id))).collect::<Vec<_>>(), "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
         "fonts": if vector::fonts_ready() { json!(vector::font_families()) } else { Value::Null }, "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),
-        "texts": text_presets(), "graphics": graphics::GRAPHICS, "scenes": demo::SCENES, "template_categories": keo_templates::CATEGORIES,
+        "texts": text_presets().iter().map(|t| new(json!(t), NEW_TEXTS.contains(&t.id.as_str()))).collect::<Vec<_>>(), "graphics": graphics::GRAPHICS, "scenes": demo::SCENES, "backdrops": demo::BACKDROPS, "template_categories": keo_templates::CATEGORIES,
         "person_tools": keo_motion_tracking::vision::available(), "languages": crate::translate::languages(), "local_captions": keo_local_ai::speech::available(), "better_captions": keo_local_ai::speech::Better::ready(), "translator": keo_local_ai::translate::available(),
     })
 }
@@ -38,7 +41,7 @@ pub fn for_ai(kind: &str) -> Value {
         "fonts" => json!(vector::font_families()),
         // The text of a style goes into add_text as it is, with other words.
         "text_styles" => text_presets().iter().map(|t| json!({"id": t.id, "name": t.name, "category": t.category, "text": t.text})).collect(),
-        "scenes" => json!(demo::SCENES),
+        "scenes" => json!([demo::SCENES, demo::BACKDROPS].concat()),
         "saved_looks" => crate::settings::get("looks").as_array().into_iter().flatten().map(|l| json!({"id": l["id"], "name": l["name"], "kind": l["kind"]})).collect(),
         "export_formats" => json!(keo_export::formats()),
         _ => keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"lut": format!("builtin:{i}"), "name": n})).collect(),
@@ -52,23 +55,37 @@ pub fn sound(id: &str) -> Result<MediaAsset> {
 }
 pub fn scene_asset(scene: &str) -> Result<MediaAsset> { let mut a = keo_project::asset(&demo::file(scene)?.to_string_lossy())?; a.name = format!("{}{}", scene[..1].to_uppercase(), &scene[1..]); Ok(a) }
 
-/// Pictures only used in previews: a made-up woman on a mountain road, in front of a green screen, and the road alone.
-const PHOTOS: &[(&str, &[u8])] = &[("sample", include_bytes!("../assets/sample.jpg")), ("sample_green", include_bytes!("../assets/sample_green.jpg")), ("sample_dim", include_bytes!("../assets/sample_dim.jpg"))];
+macro_rules! photos { ($($n:literal),*) => { &[$(($n, include_bytes!(concat!("../assets/", $n, ".jpg")))),*] } }
+/// Pictures only used in previews: made-up people and places, one for each kind of tool. "dim" ones stand behind text.
+const PHOTOS: &[(&str, &[u8])] = photos!("sample", "sample_green", "skate", "rain", "dune_dim", "tv", "scarf", "man", "man_dim", "food", "boat", "taxi", "platform", "stairs", "camera", "van", "sunset", "arches", "dark");
 fn cover_asset(name: &str) -> Result<MediaAsset> {
     let Some((n, bytes)) = PHOTOS.iter().find(|p| p.0 == name) else { return scene_asset(name) };
-    let f = cache_dir("scenes").join(format!("{n}_3.jpg"));
+    let f = cache_dir("scenes").join(format!("{n}_4.jpg"));
     if !f.exists() { let t = f.with_extension(keo_core::new_id("tmp")); std::fs::write(&t, bytes)?; std::fs::rename(t, &f)?; }
     keo_project::asset(&f.to_string_lossy())
 }
-/// Which picture an entry is shown on. A whole family shares one, so what differs between two pictures is the effect itself.
+/// Which picture an entry is shown on. A whole family shares one, so what differs between two pictures is the effect itself, and each family is known by its own.
 fn cover(kind: &str, id: &str) -> &'static str {
     match kind {
-        "look" | "animation" => "sample",
-        _ => {
-            // These need a background that they can take out.
-            match id { "chroma_key" => "sample_green", "luma_key" => "moon", _ => "sample" }
-        }
+        "look" => "sunset",
+        "animation" => "camera",
+        // These need something they can take out, or a sky.
+        _ => match id { "chroma_key" => "sample_green", "luma_key" => "moon", "object_removal" | "sky_replacement" => "sample", _ => {
+            let e = keo_effects::get(id);
+            let (group, category) = e.as_ref().map(|e| (e.group.as_str(), e.category.as_str())).unwrap_or_default();
+            if group == "filter" { return match category { "Portrait" => "man", "Movie" => "platform", "Night" => "taxi", "Scenery" => "boat", "Food" => "food", "Retro" => "van", "Black and White" => "stairs", _ => "scarf" }; }
+            // Some effects are only visible with a person in the picture.
+            if e.as_ref().is_some_and(|e| e.needs_matte) { return "sample"; }
+            match category {
+                "Shake" | "Motion Shake" => "skate", "Zoom" => "arches", "Motion" => "taxi", "Blur" => "rain", "Glitch" => "tv", "Distortion" => "stairs", "Weather" => "boat", "Retro" => "van",
+                "VFX" | "Light" => "dark", "Overlay" => "sunset", "Darkroom" | "Film" => "platform", "Materials" | "Illustration" | "Stylize" => "man", "Folk Art" | "Split" | "Color" => "scarf", _ => "sample",
+            }
+        } },
     }
+}
+/// The two pictures a transition goes between.
+fn pair(category: &str) -> (&'static str, &'static str) {
+    match category { "Camera" | "3D" => ("arches", "stairs"), "Glitch" | "Distort" => ("tv", "taxi"), "Shake" | "Blocks" => ("skate", "scarf"), "Slide" | "Shapes" => ("boat", "scarf"), "Light" | "Film" => ("platform", "sunset"), _ => ("van", "sunset") }
 }
 /// Settings that make an entry easier to understand on its cover.
 fn cover_params(id: &str) -> std::collections::BTreeMap<String, f64> {
@@ -226,14 +243,14 @@ mod pack {
 fn key(kind: &str, id: &str, moving: bool) -> Result<u64> {
     let def = match kind {
         "effect" => { let e = keo_effects::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{}{:?}{}{}", cover(kind, id), cover_params(id), json!(*e), e.passes.concat()) }
-        "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("sample{}{}", json!(*t), t.code) }
-        "animation" => { let (_, a) = animation(id)?; format!("sample{}{}", json!(a), a.code) }
+        "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{:?}{}{}", pair(&t.category), json!(*t), t.code) }
+        "animation" => { let (_, a) = animation(id)?; format!("{}{}{}", cover(kind, id), json!(a), a.code) }
         "template" => json!(keo_templates::library::get(id, None)?).to_string(),
-        "text" => format!("sample{}", json!(text_presets().iter().find(|t| t.id == id))),
+        "text" => format!("dune{}", json!(text_presets().iter().find(|t| t.id == id))),
         "graphic" => json!(graphics::GRAPHICS.iter().find(|g| g.id == id)).to_string(),
         _ => String::new(),
     };
-    Ok(hash64(&format!("9|{kind}|{id}|{moving}|{def}")))
+    Ok(hash64(&format!("10|{kind}|{id}|{moving}|{def}")))
 }
 /// Whether this preview came with the app.
 pub fn packed(kind: &str, id: &str, moving: bool) -> Option<bool> { pack::has(key(kind, id, moving).ok()?) }
@@ -261,16 +278,13 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         }
         "scene" => { let (p, _) = demo_project(id)?; keo_render::jpeg(&still(&p, 0, w, h)?, w, h, 86)? }
         "transition" => {
-            // The same person on both sides: as filmed, then mirrored and in another light, so the change is easy to see.
-            let light = match keo_transitions::get(id).map(|t| t.category.clone()).unwrap_or_default().as_str() { "Slide" | "Shapes" => "redscale", "Camera" | "3D" => "platinum_print", "Glitch" | "Distort" => "solarize", _ => "uv_fluorescence" };
-            let (p, _) = demo_project("sample")?;
-            let a = cover_asset("sample")?;
+            let (from, to) = pair(keo_transitions::get(id).map(|t| t.category.clone()).unwrap_or_default().as_str());
+            let (p, _) = demo_project(from)?;
+            let a = cover_asset(to)?;
             let m = a.id.clone();
             let track_id = p.seq().tracks.iter().find(|t| !t.clips.is_empty()).map(|t| t.id.clone());
             let (p, o) = ops::apply(&p, &[EditCommand::AddMedia { asset: Box::new(a) }, EditCommand::AddClip { media_id: m, track_id, start: 90, duration: Some(90), source_in: None, mode: Default::default() }])?;
             let clip = o.created.last().cloned().unwrap_or_default();
-            let turn = ClipPatch { flip_h: Some(true), ..Default::default() };
-            let p = ops::apply(&p, &[EditCommand::SetClip { clip_id: clip.clone(), options: turn }, EditCommand::AddEffect { clip_id: clip.clone(), effect: light.into(), params: Default::default() }])?.0;
             let p = ops::apply(&p, &[EditCommand::SetTransition { clip_id: clip.clone(), edge: Edge::In, transition: Some(keo_transitions::Transition::new(id, 30)) }])?.0;
             let s = p.seq().clip(&clip).map(|c| c.start).unwrap_or(90);
             if moving { strip(TILE, |i| small(&p, s - 5 + i as i64 * 5 / 2))? } else { keo_render::jpeg(&still(&p, s + 13, w, h)?, w, h, 86)? }
@@ -283,7 +297,7 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         }
         "text" => {
             let t = text_presets().into_iter().find(|t| t.id == id).ok_or_else(|| KeoError::NotFound(id.into()))?;
-            let mut p = demo_project("sample_dim")?.0;
+            let mut p = demo_project("dune_dim")?.0;
             // Drawn larger than life so the style is readable in a small tile.
             p = ops::apply(&p, &[EditCommand::AddText { start: 0, duration: 90, track_id: None, text: TextProps { wrap_width: 0.0, ..t.text.clone() }, x: 0.0, y: 0.0 }])?.0;
             let c = p.seq().tracks.iter().flat_map(|t| &t.clips).find(|c| matches!(c.source, ClipSource::Text { .. })).map(|c| (c.id.clone(), t.text.size, t.text.content.lines().map(|l| l.chars().count()).max().unwrap_or(1))).unwrap();
@@ -302,6 +316,11 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
             let c = o.created[0].clone();
             let set = |property: &str, value: f64| EditCommand::SetProperty { clip_id: c.clone(), property: property.into(), value, frame: None };
             p = ops::apply(&q, &[set("transform.scale", k), set("transform.x", -x * k), set("transform.y", -y * k)])?.0;
+            let a = cover_asset("man_dim")?;
+            let media_id = a.id.clone();
+            p = ops::apply(&p, &[EditCommand::AddMedia { asset: Box::new(a) }, EditCommand::AddTrack { kind: TrackKind::Video, name: Some("photo".into()), index: Some(0) }])?.0;
+            let track_id = p.seq().tracks.iter().find(|t| t.name == "photo").map(|t| t.id.clone());
+            p = ops::apply(&p, &[EditCommand::AddClip { media_id, track_id, start: 0, duration: Some(n), source_in: None, mode: Default::default() }])?.0;
             if moving { strip(WIDE, |i| still(&p, i as i64 * (n * 3 / 4) / 16, w, h))? } else { keo_render::jpeg(&still(&p, n * 3 / 5, w, h)?, w, h, 88)? }
         }
         "element" => {

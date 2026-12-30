@@ -12,7 +12,7 @@ export function Picks({ list, cols = 4, wide }: { list: Pick[]; cols?: number; w
 export const Sign = ({ icon: I }: { icon: any }) => <em className="sign"><I size={22} strokeWidth={1.6} /></em>;
 export const photo = "./help/photo.webp";
 /** A photo that really makes the camera move or the 3D move it stands for. Played by style.css, by the same rules as every moving preview. */
-export const Moving = ({ id }: { id: string }) => <b className="mv" data-mv={id}><img src={photo} alt="" draggable={false} /></b>;
+export const Moving = ({ id }: { id: string }) => <b className="mv" data-mv={id}><img src="./help/place.webp" alt="" draggable={false} /></b>;
 /** Tools as tiles, four in a row. The chosen one opens above them. Every child is a tool with a name, a picture or a symbol. */
 export function Shelf({ children, first }: { children: ReactNode; first?: boolean }) {
   const list = Children.toArray(children).filter(isValidElement) as ReactElement<{ name: string; pic?: string; icon?: any }>[], [at, setAt] = useState(first ? list[0]?.props.name : ""), on = list.find((x) => x.props.name === at), plain = useApp((s) => s.settings.examples === false);

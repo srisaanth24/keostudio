@@ -10,8 +10,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.13.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.13.0/KEO-Studio-0.13.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.13.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.13.0/KEO-Studio-0.13.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.14.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.14.0/KEO-Studio-0.14.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.14.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.14.0/KEO-Studio-0.14.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -39,7 +39,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | **Workspace** | The timeline goes anywhere: bottom, top, beside a tall player for upright video, or floating. Tools are picture tiles, four in a row, and the video can play on a dark, blurred background |
 | **Text** | Plain text, headings and lists, two outlines, shadow, glow, highlight, curve, coloured words, and ready styles |
 | **Objects** | Shapes, arrows, frames, icons, stickers and large emoji, plus colour, moving and blurred backgrounds |
-| **Library** | 401 effects, 171 filters, 169 transitions, 129 clip animations and 45 text animations with moving previews, and twenty templates |
+| **Library** | 445 effects, 198 filters, 183 transitions, 144 clip animations, 101 text styles and 57 text animations with moving previews, and twenty templates |
 | **Captions** | Automatic captions in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and more, in their own or English letters |
 | **Translation** | Captions into 102 languages, offline and free, with the same timing |
 | **Transcript** | Read what is said and cut the video by its words |
@@ -47,7 +47,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | **Background** | Remove or blur what is behind a person, without a green screen, and put a title behind them |
 | **Sound** | Take the sound off a video, put voice and background on two tracks, reduce noise, lower music under speech, twelve voice effects |
 | **Steady** | Takes the shake out of handheld video |
-| **Movement** | Keyframes, twenty moves, twenty curves and your own, a drawing pen, motion tracking |
+| **Movement** | Keyframes by hand or automatic, tools that copy, repeat, reverse and mirror them, movement that follows the sound, 33 ready moves, twenty curves and your own, a drawing pen, motion tracking |
 | **3D** | A camera with real depth and focus, and 3D turns for any layer |
 | **Motion graphics** | Nineteen, such as name tags, charts, counters, countdowns, tickers and credits |
 | **Colour** | Wheels for shadows, midtones and highlights, scopes, auto colour |
@@ -71,7 +71,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 
 ## Updates
 
-KEO Studio looks for a newer version on the Releases page when it opens (Settings > General turns that off) and shows an Update button. Nothing is downloaded until you choose it, and a download that is not signed with the project's own key is refused. This needs the repository to be public.
+KEO Studio looks for a newer version on the Releases page when it opens (Settings > General turns that off) and shows an Update button. **Updates** and **Go back** on the opening screen look for a new version or put an older one in place. Nothing is downloaded until you choose it, and a download that is not signed with the project's own key is refused. This needs the repository to be public.
 
 ## KEO MCP
 

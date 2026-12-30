@@ -426,13 +426,13 @@ pub enum TextAnimation { #[default] None, Fade, SlideUp, SlideDown, SlideLeft, S
     // The whole text at once.
     Bounce, ZoomOut, Elastic, SpinIn, FlipIn, Stretch, LineRise,
     // Word after word.
-    WordPop, WordBounce, WordRise, WordDrop, WordSpin, WordSlam,
+    WordPop, WordBounce, WordRise, WordDrop, WordSpin, WordSlam, WordSlide, WordSwing, WordSides,
     // Letter after letter; whole words in scripts whose letters join.
-    LetterPop, LetterDrop, LetterSpin, LetterScatter, Scramble,
+    LetterPop, LetterDrop, LetterSpin, LetterScatter, Scramble, LetterZoom, LetterRise, LetterRandom, LetterTwirl, LetterElastic,
     // For captions: the word being spoken stands out.
     WordBox, WordBig, Marker, Underline,
     // Keeps going for as long as the text shows.
-    Shake, Pulse, Float, Swing, Flicker, Glitch,
+    Shake, Pulse, Float, Swing, Flicker, Glitch, Breathe, Heartbeat, Hop, Spread,
     // Numbers in the text: up from zero as it enters, or down to zero over the whole clip.
     CountUp, CountDown,
     // Runs along from the right, or rolls up from below, once over the whole clip.

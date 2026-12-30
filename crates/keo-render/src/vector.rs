@@ -196,6 +196,14 @@ fn bit(a: TextAnimation, x: f64, i: usize, n: usize, size: f64) -> Bit {
         LetterSpin => Bit { o, s: e.max(0.01), r: (e - 1.0) * 270.0, ..PUT },
         WordSlam => Bit { o, s: 1.0 + (1.0 - e) * 2.4, ..PUT },
         LetterScatter => Bit { o, dx: chance(i as f64, 1.0) * (1.0 - e) * size * 2.4, dy: chance(i as f64, 2.0) * (1.0 - e) * size * 1.8, r: chance(i as f64, 3.0) * (1.0 - e) * 160.0, s: 1.0 + chance(i as f64, 4.0) * (1.0 - e) * 0.6, ..PUT },
+        WordSlide => Bit { o: e, dx: (1.0 - e) * size * 3.2, ..PUT },
+        WordSwing => { let v = (1.0 - k) * (-3.0 * k).exp(); Bit { o, dy: -v * size * 0.35, r: v * 48.0 * (k * 13.0).cos(), ..PUT } }
+        WordSides => { let w = if i % 2 == 0 { -1.0 } else { 1.0 }; Bit { o: e, dx: w * (1.0 - e) * size * 4.5, r: w * (1.0 - e) * 12.0, ..PUT } }
+        LetterZoom => Bit { o: e, s: 1.0 + (1.0 - e) * 3.4, ..PUT },
+        LetterRise => Bit { o: (k * 1.6).min(1.0), dy: (1.0 - e) * size * 0.75, s: 0.7 + 0.3 * e, ..PUT },
+        LetterRandom => { let at = (chance(i as f64, 7.0) + 1.0) / 2.0 * 0.75; let v = smooth((x - at) / 0.25); Bit { o: v, s: 0.85 + 0.15 * v, ..PUT } }
+        LetterTwirl => { let g = (1.0 - e) * 4.2 + i as f64 * 0.4 * (1.0 - e); Bit { o, dx: (1.0 - e) * size * 1.7 * g.cos(), dy: (1.0 - e) * size * 1.7 * g.sin(), r: (1.0 - e) * 220.0, s: e.max(0.01), ..PUT } }
+        LetterElastic => Bit { o: (k * 6.0).min(1.0), s: (1.0 - (-5.0 * k).exp() * (k * 19.0).cos() * (1.0 - k)).max(0.01), ..PUT },
         Scramble => Bit { o: if k > 0.0 { 1.0 } else { 0.0 }, odd: true, ..PUT },
         _ => PUT,
     }
@@ -207,8 +215,8 @@ struct Pieces { letters: bool, how: Box<dyn Fn(usize, usize) -> Bit>, seed: f64 
 fn pieces(t: &TextProps, f: f64, xi: f64, xo: f64, words: usize, duration: i64) -> Option<Pieces> {
     use TextAnimation::*;
     let size = t.size;
-    let own = |a: TextAnimation| matches!(a, WordPop | WordBounce | WordRise | WordDrop | WordSpin | WordSlam | LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LineRise);
-    let letters = |a: TextAnimation| matches!(a, LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble) && !t.content.chars().any(|c| joins(c) || matches!(c as u32, 0x0600..=0x08FF));
+    let own = |a: TextAnimation| matches!(a, WordPop | WordBounce | WordRise | WordDrop | WordSpin | WordSlam | WordSlide | WordSwing | WordSides | LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LetterZoom | LetterRise | LetterRandom | LetterTwirl | LetterElastic | LineRise);
+    let letters = |a: TextAnimation| matches!(a, LetterPop | LetterDrop | LetterSpin | LetterScatter | Scramble | LetterZoom | LetterRise | LetterRandom | LetterTwirl | LetterElastic) && !t.content.chars().any(|c| joins(c) || matches!(c as u32, 0x0600..=0x08FF));
     let (a, x) = if xo < 1.0 && own(t.animation_out) { (t.animation_out, xo) } else if xi < 1.0 && own(t.animation_in) { (t.animation_in, xi) } else if matches!(t.animation_in, WordBox | WordBig) { (t.animation_in, 1.0) } else { return Option::None };
     if a == LineRise { return Some(Pieces { letters: false, seed: 0.0, how: Box::new(move |_, line| { let e = smooth((x * 2.2 - line as f64 * 0.4).clamp(0.0, 1.0)); Bit { o: e, dy: (1.0 - e) * size * 0.9, ..PUT } }) }); }
     if matches!(a, WordBox | WordBig) {
@@ -337,10 +345,14 @@ pub fn text_svg(t: &TextProps, w: u32, h: u32, f: f64, duration: i64) -> (String
         Pulse => m.scale *= 1.0 + 0.09 * (-6.0 * (sec * 1.6).fract()).exp(),
         Float => { m.dy += (sec * 2.1).sin() * 16.0; m.turn += (sec * 1.3).sin() * 1.2; }
         Swing => m.turn += (sec * 3.2).sin() * 5.0,
+        Breathe => m.scale *= 1.0 + 0.06 * (sec * 2.2).sin(),
+        Heartbeat => { let q = (sec * 1.15).fract(); let b = |t: f64| if t < 0.0 { 0.0 } else { (t * 24.0).min(1.0) * (-t * 11.0).exp() }; m.scale *= 1.0 + 0.24 * b(q) + 0.17 * b(q - 0.22); }
+        Spread => track += t.size * 0.22 * (f / duration.max(1) as f64).clamp(0.0, 1.0),
         Flicker => { let q = (f / 2.0).floor(); m.opacity *= if xi < 1.0 { if chance(q, 5.0) > 0.0 { 1.0 } else { 0.15 } } else if chance((f / 3.0).floor(), 6.0) > 0.82 { 0.45 } else { 1.0 }; }
         _ => {}
     }
     if t.animation_in == Wave { let a = t.size * 0.12; letter = Box::new(move |i, _| (1.0, (f * 0.22 - i as f64 * 0.55).sin() * a, false)); }
+    if t.animation_in == Hop { let a = t.size * 0.32; letter = Box::new(move |i, _| { let q = (f * 0.05 - i as f64 * 0.07).rem_euclid(1.0); (1.0, if q < 0.28 { -(q / 0.28 * std::f64::consts::PI).sin() * a } else { 0.0 }, false) }); }
     if t.animation_in == Karaoke { let at = (f / duration.max(1) as f64 * words as f64) as usize; letter = Box::new(move |_, w| (1.0, 0.0, w == at)); }
 
     let lh = t.size * t.line_height;
@@ -553,6 +565,27 @@ pub const ELEMENTS: &[Element] = &[
     el("sticker_subscribe", "Subscribe", "stickers", 620.0, 170.0, Some("#ff2136"), None, 0.0, r##"<rect width="{W}" height="{H}" rx="24" {F}/><text x="{CX}" y="{T}" text-anchor="middle" font-family="Helvetica Neue" font-weight="800" font-size="{FT}" fill="#fff">SUBSCRIBE</text>"##),
     el("sticker_rec", "REC", "stickers", 320.0, 110.0, Some("#ff2136"), None, 0.0, r##"<circle cx="{CY}" cy="{CY}" r="{Q1}" {F}/><text x="{H}" y="{T}" font-family="Menlo" font-weight="700" font-size="{FS}" fill="#fff">REC</text>"##),
     el("ticks", "Pop Lines", "stickers", 300.0, 220.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M8 30L20 18L48 50L42 56Z\" {F}/><path d=\"M46 6H60L56 40H49Z\" {F}/><path d=\"M88 18L98 30L64 56L59 50Z\" {F}/>"),
+    el("icon_calendar", "Calendar", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M14 18H28V8H38V18H62V8H72V18H86V92H14ZM22 40V84H78V40Z\" {F}/>"),
+    el("icon_gift", "Gift", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M8 28H34C22 26 20 8 34 8C44 8 48 18 50 24C52 18 56 8 66 8C80 8 78 26 66 28H92V48H54V28H46V48H8ZM14 54H46V92H14ZM54 54H86V92H54Z\" {F}/>"),
+    el("icon_download", "Download", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M42 8H58V46H76L50 74L24 46H42ZM12 80H88V92H12Z\" {F}/>"),
+    el("icon_share", "Share", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M74 6A15 15 0 1 1 62 30L38 44A15 15 0 0 1 38 56L62 70A15 15 0 1 1 58 78L34 64A15 15 0 1 1 34 36L58 22A15 15 0 0 1 74 6Z\" {F}/>"),
+    el("icon_chat", "Chat", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M10 10H90V68H46L26 90V68H10ZM28 34V44H38V34ZM45 34V44H55V34ZM62 34V44H72V34Z\" {F}/>"),
+    el("icon_cursor", "Pointer", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M20 6L82 56L54 60L70 90L56 96L42 66L20 84Z\" {F}/>"),
+    el("icon_bulb", "Idea", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M50 4A30 30 0 0 1 66 60V70H34V60A30 30 0 0 1 50 4ZM36 76H64V84H36ZM42 88H58V96H42Z\" {F}/>"),
+    el("icon_book", "Book", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M46 20C36 10 18 10 6 14V82C18 78 36 78 46 88ZM54 20C64 10 82 10 94 14V82C82 78 64 78 54 88Z\" {F}/>"),
+    el("icon_chart", "Chart", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M10 56H28V92H10ZM36 36H54V92H36ZM62 10H80V92H62Z\" {F}/>"),
+    el("icon_rocket", "Rocket", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M50 2C66 16 70 34 68 54L82 70V88L64 76H36L18 88V70L32 54C30 34 34 16 50 2ZM50 28A8 8 0 1 0 50.1 28ZM42 80H58L50 98Z\" {F}/>"),
+    el("icon_pin", "Pin", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M34 4H66V12L60 16V42L74 56V62H54V96H46V62H26V56L40 42V16L34 12Z\" {F}/>"),
+    el("icon_download_cloud", "Cloud upload", "icons", 300.0, 300.0, W, None, 0.0, "#<path fill-rule=\"evenodd\" d=\"M26 70A20 20 0 0 1 24 30A26 26 0 0 1 74 28A21 21 0 0 1 78 70H60V56H70L50 36L30 56H40V70ZM44 60H56V92H44Z\" {F}/>"),
+    el("sticker_like", "Thumb up", "stickers", 380.0, 380.0, Some("#2f7bff"), None, 0.0, "#<path d=\"M8 44H26V90H8ZM32 44L50 6C60 6 62 14 60 22L56 36H86C94 36 96 44 94 50L86 82C84 88 80 90 74 90H40L32 84Z\" {F}/>"),
+    el("sticker_splash", "Paint splash", "stickers", 380.0, 380.0, Some("#ff2f7f"), None, 0.0, "#<path d=\"M50 18C58 2 68 10 64 24C78 16 90 24 78 36C96 38 98 52 80 54C92 66 82 78 68 70C70 88 56 94 50 76C44 94 30 88 32 70C18 78 8 66 20 54C2 52 4 38 22 36C10 24 22 16 36 24C32 10 42 2 50 18Z\" {F}/>"),
+    el("sticker_banner", "Hanging banner", "stickers", 380.0, 380.0, Some("#ff2136"), None, 0.0, "#<path d=\"M18 4H82V96L50 74L18 96Z\" {F}/>"),
+    el("sticker_blob", "Soft blob", "basic", 380.0, 380.0, W, None, 0.0, "#<path d=\"M52 6C74 4 94 22 94 46C94 60 86 66 84 78C80 92 62 98 46 94C28 90 8 78 6 56C4 38 16 32 24 22C32 12 40 7 52 6Z\" {F}/>"),
+    el("sticker_puzzle", "Puzzle piece", "stickers", 380.0, 380.0, Some("#ffd60a"), None, 0.0, "#<path d=\"M10 26H34C28 10 54 10 48 26H74V48C90 42 90 68 74 62V88H48C54 72 28 72 34 88H10Z\" {F}/>"),
+    el("sticker_paw", "Paw", "stickers", 380.0, 380.0, W, None, 0.0, "#<path d=\"M50 46C64 46 80 66 76 80C72 92 58 84 50 84C42 84 28 92 24 80C20 66 36 46 50 46ZM20 34A9 12 0 1 1 20 58A9 12 0 1 1 20 34ZM38 10A9 13 0 1 1 38 36A9 13 0 1 1 38 10ZM62 10A9 13 0 1 1 62 36A9 13 0 1 1 62 10ZM80 34A9 12 0 1 1 80 58A9 12 0 1 1 80 34Z\" {F}/>"),
+    el("arrow_loop", "Looping arrow", "arrows", 420.0, 420.0, None, W, 14.0, "#<path d=\"M6 70C30 84 58 74 60 50C62 30 38 26 36 46C34 66 62 72 90 40M72 38L91 38L88 57\" {L}/>"),
+    el("scribble", "Scribble", "arrows", 460.0, 300.0, None, W, 12.0, "#<path d=\"M4 60C18 20 30 24 24 60C20 86 32 82 42 46C48 24 58 26 52 58C48 84 60 82 70 50C76 32 84 34 80 58C78 72 86 74 96 60\" {L}/>"),
+    el("frame_double", "Double line", "frames", 1700.0, 900.0, None, W, 5.0, "<rect width=\"{W}\" height=\"{H}\" {L}/><path d=\"M22 22H{Wi}V{Hi}H22Z\" {L}/>"),
 ];
 fn path_len(svg: &str) -> f64 {
     fn walk(g: &usvg::Group, m: &mut f64) { for n in g.children() { match n { usvg::Node::Group(g) => walk(g, m), usvg::Node::Path(p) => { let mut l = 0.0; let mut at = (0.0f32, 0.0f32); let mut st = at; use resvg::tiny_skia::PathSegment::*;
@@ -578,7 +611,7 @@ pub fn shape_svg(s: &ShapeProps, w: u32, h: u32, f: f64) -> Result<String> {
         // A dashed element that is being drawn on would otherwise declare the attribute twice.
         if dash.is_some() || broken.is_some() { for d in [r#" stroke-dasharray="2 22" stroke-linecap="round""#, r#" stroke-dasharray="1 4""#] { b = b.replace(d, ""); } }
         else { b = b.replace(r#"stroke-linecap="round" stroke-dasharray="2 22" stroke-linecap="round""#, r#"stroke-linecap="round" stroke-dasharray="2 22""#); }
-        for (n, v) in [("{W}", sw), ("{H}", sh), ("{R}", s.corner_radius), ("{CX}", sw / 2.0), ("{CY}", sh / 2.0), ("{AX}", sw - sh * 0.6), ("{BX}", sh * 0.6), ("{Q1}", sh * 0.28), ("{Q3}", sh * 0.72), ("{W90}", sw - 90.0), ("{H90}", sh - 90.0), ("{W110}", sw - 110.0), ("{H110}", sh - 110.0), ("{CXm}", sw / 2.0 - 36.0), ("{CXp}", sw / 2.0 + 36.0), ("{CYm}", sh / 2.0 - 36.0), ("{CYp}", sh / 2.0 + 36.0), ("{H170}", sh - 170.0), ("{W40}", sw - 40.0), ("{G1}", sw / 3.0), ("{G2}", sw * 2.0 / 3.0), ("{V1}", sh / 3.0), ("{V2}", sh * 2.0 / 3.0), ("{T}", sh * 0.69), ("{FS}", sh * 0.55), ("{FT}", sh * 0.5)] { b = b.replace(n, &format!("{v:.2}")); }
+        for (n, v) in [("{W}", sw), ("{H}", sh), ("{R}", s.corner_radius), ("{CX}", sw / 2.0), ("{CY}", sh / 2.0), ("{AX}", sw - sh * 0.6), ("{BX}", sh * 0.6), ("{Q1}", sh * 0.28), ("{Q3}", sh * 0.72), ("{Wi}", sw - 22.0), ("{Hi}", sh - 22.0), ("{W90}", sw - 90.0), ("{H90}", sh - 90.0), ("{W110}", sw - 110.0), ("{H110}", sh - 110.0), ("{CXm}", sw / 2.0 - 36.0), ("{CXp}", sw / 2.0 + 36.0), ("{CYm}", sh / 2.0 - 36.0), ("{CYp}", sh / 2.0 + 36.0), ("{H170}", sh - 170.0), ("{W40}", sw - 40.0), ("{G1}", sw / 3.0), ("{G2}", sw * 2.0 / 3.0), ("{V1}", sh / 3.0), ("{V2}", sh * 2.0 / 3.0), ("{T}", sh * 0.69), ("{FS}", sh * 0.55), ("{FT}", sh * 0.5)] { b = b.replace(n, &format!("{v:.2}")); }
         for i in 1..10 { b = b.replace(&format!("{{x{i}}}"), &format!("{:.1}", sw * i as f64 / 10.0)).replace(&format!("{{y{i}}}"), &format!("{:.1}", sh * i as f64 / 9.0)); }
         let (tw, th) = if boxed { (100.0 * k, 100.0 * k) } else { (sw, sh) };
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}">{turned}<g transform="translate({:.2} {:.2}) scale({k:.4})"{}>{b}</g></svg>"#, (vw - tw) / 2.0, (vh - th) / 2.0, if seen < 1.0 { format!(r#" opacity="{seen:.3}""#) } else { String::new() })

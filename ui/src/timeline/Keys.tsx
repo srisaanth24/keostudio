@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { addKey, dropKeys, easeKeys, keyMenuFor, openGraph } from "../actions";
+import { copyKeys, fitKeys, hasKeys, pasteKeys, repeatKeys, reverseKeys } from "../keytools";
 import { hint } from "../shortcuts";
 import { CURVES } from "../curves";
 import { app, edit, now, put, seek, useApp } from "../hooks";
@@ -32,7 +33,7 @@ export function dragKeys(e: React.PointerEvent, c: Clip, k: number, all: number[
 export const keyMenu = (e: React.MouseEvent, c: Clip, k: number, all: number[]) => {
   e.stopPropagation(); const was = app().keysel?.clip === c.id ? app().keysel!.frames : [], l = was.includes(k) ? was : [k];
   put({ sel: app().sel.includes(c.id) ? app().sel : [c.id], keysel: { clip: c.id, frames: l } });
-  menu(e, [{ label: "Go to this keyframe", run: () => { touch(); seek(c.start + k); } }, { label: "Curve to the next one", items: CURVES.map((q) => ({ label: q.name, run: () => easeKeys(c, l, q.ease) })) }, null, { label: "Select all keyframes of this clip", run: () => put({ keysel: { clip: c.id, frames: all } }) }, { label: "Show in Keyframes", run: () => put({ tab: "keyframes", leftOpen: true }) }, { label: "Graph editor", key: hint("graph"), run: () => app().dock || openGraph() }, null, { label: l.length > 1 ? `Delete ${l.length} keyframes` : "Delete keyframe", key: hint("delete"), run: removeKeys }]);
+  menu(e, [{ label: "Go to this keyframe", run: () => { touch(); seek(c.start + k); } }, { label: "Curve to the next one", items: CURVES.map((q) => ({ label: q.name, run: () => easeKeys(c, l, q.ease) })) }, null, { label: l.length > 1 ? `Copy ${l.length} keyframes` : "Copy the keyframes of this clip", key: hint("key_copy"), run: () => copyKeys() }, { label: "Paste keyframes at the playhead", key: hint("key_paste"), off: !hasKeys(), run: () => pasteKeys() }, { label: "Change", items: [{ label: "Reverse in time", run: () => reverseKeys() }, { label: "Fit to the whole clip", run: () => fitKeys() }, { label: "Repeat to the end", run: () => repeatKeys(false) }, { label: "There and back to the end", run: () => repeatKeys(true) }, { label: "More tools…", run: () => { put({ tab: "keyframes", leftOpen: true }); useGraph.setState({ tab: "tools" }); } }] }, null, { label: "Select all keyframes of this clip", run: () => put({ keysel: { clip: c.id, frames: all } }) }, { label: "Show in Keyframes", run: () => put({ tab: "keyframes", leftOpen: true }) }, { label: "Graph editor", key: hint("graph"), run: () => app().dock || openGraph() }, null, { label: l.length > 1 ? `Delete ${l.length} keyframes` : "Delete keyframe", key: hint("delete"), run: removeKeys }]);
 };
 export const Keys = memo(function Keys({ c, zoom, a, b, on, locked }: { c: Clip; zoom: number; a: number; b: number; on: boolean; locked: boolean }) {
   const pick = useApp((s) => (s.keysel?.clip === c.id ? s.keysel.frames : null)), [d, setD] = useState<number | null>(null), all = useMemo(() => keysOf(c).filter((k) => k >= 0 && k <= c.duration), [c]);

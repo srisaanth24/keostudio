@@ -1,16 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowDownToLine, ExternalLink } from "lucide-react";
+import { ArrowDownToLine, Bug, ChevronDown, ChevronRight, Copy, ExternalLink, History, Lightbulb } from "lucide-react";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { leave } from "./App";
 import { call, inApp, openLink, PC } from "./api";
 import { app, fail, put, setting, toast, useApp } from "./hooks";
 import { bytes } from "./types";
-import { Btn, Modal, Row, Toggle } from "./ui";
+import { Btn, cx, Modal, Row, Tabs, Toggle } from "./ui";
 
 export const RELEASES = "https://github.com/srisaanth24/keostudio/releases";
-type Found = { version: string; current: string; notes?: string | null; ready: boolean };
+export const ISSUES = "https://github.com/srisaanth24/keostudio/issues";
+type Found = { version: string; current: string; notes?: string | null; ready: boolean; older?: boolean };
+type Version = { version: string; date: string; notes?: string | null; now: boolean; older: boolean };
 /** One place for the state of an update, so closing the card does not stop or forget a download. */
 export const useUpdate = create<{ found: Found | null; busy: "" | "check" | "load" | "install"; got: number; total: number | null; ready: boolean; error: string }>(() => ({ found: null, busy: "", got: 0, total: null, ready: false, error: "" }));
 const set = useUpdate.setState;
@@ -45,28 +47,59 @@ const install = () => leave(async () => {
 /** Shown at the top only when there is a newer version. */
 export function UpdateButton() {
   const u = useUpdate();
-  if (!u.found) return null;
+  if (!u.found || u.found.older) return null;
   const part = u.busy === "load" && u.total ? ` ${Math.round((u.got / u.total) * 100)}%` : "";
   return <button className="add upd" title={`KEO Studio ${u.found.version} is available`} onClick={() => put({ modal: { kind: "update" } })}><ArrowDownToLine size={13} /><span>{u.busy === "load" ? `Updating${part}` : "Update"}</span></button>;
 }
-export function UpdateCard({ shut }: { shut: () => void }) {
-  const u = useUpdate(), f = u.found, [v, setV] = useState(""); useEffect(() => { call("about").then((a) => setV(a.version)).catch(() => {}); }, []);
-  const title = u.busy === "check" ? "Looking for updates" : f ? `KEO Studio ${f.version}` : u.error ? "Could not check for updates" : "KEO Studio is up to date";
-  const foot = <><Btn kind="quiet" onClick={() => openLink(RELEASES).catch(fail)}>All versions<ExternalLink size={11} /></Btn><span className="grow" />
-    {u.busy === "load" ? <><Btn onClick={stop}>Stop</Btn><Btn kind="main" onClick={shut}>Keep editing</Btn></> : u.busy ? null : !f ? <><Btn onClick={shut}>Close</Btn>{u.error && <Btn kind="main" onClick={() => checkUpdates()}>Try again</Btn>}</> : <><Btn onClick={shut}>Later</Btn>{u.ready ? <Btn kind="main" onClick={install}>Install and restart</Btn> : <Btn kind="main" onClick={load}>Download</Btn>}</>}</>;
-  return <Modal title={title} foot={foot}><div className="update" aria-live="polite">
-    {u.busy === "check" && <p>Asking GitHub for the newest version…</p>}
-    {!f && !u.busy && !u.error && <p>Version {v} is the newest one.</p>}
-    {f && <p className="mute">You have {f.current}. Your projects, settings and media stay as they are.</p>}
-    {f?.notes && <div className="notes">{f.notes.split("\n").map((l) => l.replace(/^#+\s*|\*\*/g, "").trim()).filter(Boolean).map((l, i) => <p key={i} className={/^[-*] /.test(l) ? "li" : ""}>{l.replace(/^[-*] /, "")}</p>)}</div>}
-    {u.busy === "load" && <><progress aria-label="Download" value={u.total ? u.got : undefined} max={u.total ?? undefined} /><p className="mute">{bytes(u.got)}{u.total ? ` of ${bytes(u.total)}` : ""}. You can keep editing while it downloads.</p></>}
-    {u.busy === "install" && <p>Installing. KEO Studio opens again by itself.</p>}
-    {u.ready && !u.busy && <p>Downloaded and checked. KEO Studio asks about unsaved work first, then closes and opens again.</p>}
-    {u.error && <p className="bad" role="alert">{u.error}</p>}
-  </div></Modal>;
+const Notes = ({ text }: { text: string }) => <div className="notes">{text.split("\n").map((l) => l.replace(/^#+\s*|\*\*|`/g, "").trim()).filter(Boolean).map((l, i) => <p key={i} className={/^[-*] /.test(l) ? "li" : ""}>{l.replace(/^[-*] /, "")}</p>)}</div>;
+/** Newer and older versions in one window. An older one is installed the same careful way as an update. */
+export function UpdateCard({ shut, start }: { shut: () => void; start?: string }) {
+  const u = useUpdate(), f = u.found, [v, setV] = useState(""), [tab, setTab] = useState<"new" | "all">(start === "all" ? "all" : "new"), [l, setL] = useState<Version[] | null>(null), [bad, setBad] = useState(""), [open, setOpen] = useState("");
+  useEffect(() => { call("about").then((a) => setV(a.version)).catch(() => {}); }, []);
+  const list = () => { setBad(""); if (!inApp) return setBad("Versions can be changed in the installed app."); wire(); invoke<{ versions: Version[] }>("update_versions").then((r) => setL(r.versions)).catch((e) => setBad(String(e))); };
+  useEffect(() => { if (tab === "all" && !l) list(); }, [tab]);
+  const pick = async (x: Version) => { set({ busy: "check", error: "" }); setTab("new"); try { const found = await invoke<Found>("update_pick", { version: x.version }); set({ found, ready: found.ready, busy: "" }); } catch (e) { set({ busy: "", error: String(e) }); } };
+  const title = u.busy === "check" ? "Looking on GitHub" : f ? (f.older ? `Go back to KEO Studio ${f.version}` : `KEO Studio ${f.version}`) : u.error ? "Could not check for updates" : "KEO Studio is up to date";
+  const foot = tab === "all" ? <><Btn kind="quiet" onClick={() => openLink(RELEASES).catch(fail)}>See them on GitHub<ExternalLink size={11} /></Btn><span className="grow" /><Btn onClick={shut}>Close</Btn></> : <><Btn kind="quiet" onClick={() => openLink(RELEASES).catch(fail)}>All versions<ExternalLink size={11} /></Btn><span className="grow" />
+    {u.busy === "load" ? <><Btn onClick={stop}>Stop</Btn><Btn kind="main" onClick={shut}>Keep editing</Btn></> : u.busy ? null : !f ? <><Btn onClick={shut}>Close</Btn><Btn kind={u.error ? "main" : undefined} onClick={() => checkUpdates()}>{u.error ? "Try again" : "Check again"}</Btn></> : <>{f.older && <Btn onClick={() => { set({ found: null, ready: false }); setTab("all"); }}>Choose another</Btn>}<Btn onClick={shut}>Later</Btn>{u.ready ? <Btn kind="main" onClick={install}>Install and restart</Btn> : <Btn kind="main" onClick={load}>Download</Btn>}</>}</>;
+  return <Modal title={tab === "all" ? "All versions" : title} foot={foot}><Tabs tabs={[["new", "New update"], ["all", "Go back to an older one"]]} value={tab} onChange={(t) => !u.busy && setTab(t)} />
+    {tab === "all" ? <div className="update"><p className="mute">Pick the version you want. Your projects, settings and media stay where they are. A project that uses something new may not open in an older version, so keep a copy of important ones.</p>
+      {bad ? <><p className="bad" role="alert">{bad}</p>{inApp && <div className="chips"><Btn onClick={list}>Try again</Btn></div>}</> : !l ? <p className="mute">Asking GitHub for the list…</p>
+        : <div className="versions">{l.map((x) => <article key={x.version} className={cx(x.now && "on")}><header><button aria-expanded={open === x.version} title="What changed" onClick={() => setOpen(open === x.version ? "" : x.version)}>{open === x.version ? <ChevronDown size={13} /> : <ChevronRight size={13} />}<b>{x.version}</b><span>{new Date(x.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></button>{x.now ? <em>You have this one</em> : <Btn onClick={() => pick(x)}>{x.older ? "Go back" : "Update"}</Btn>}</header>{open === x.version && <Notes text={x.notes || "There are no notes for this version."} />}</article>)}</div>}</div>
+    : <div className="update" aria-live="polite">
+      {u.busy === "check" && <p>Asking GitHub…</p>}
+      {!f && !u.busy && !u.error && <p>Version {v} is the newest one.</p>}
+      {f && <p className="mute">You have {f.current}. Your projects, settings and media stay as they are.{f.older && " You can come back to the newest version here at any time."}</p>}
+      {f?.notes && <Notes text={f.notes} />}
+      {u.busy === "load" && <><progress aria-label="Download" value={u.total ? u.got : undefined} max={u.total ?? undefined} /><p className="mute">{bytes(u.got)}{u.total ? ` of ${bytes(u.total)}` : ""}. You can keep editing while it downloads.</p></>}
+      {u.busy === "install" && <p>Installing. KEO Studio opens again by itself.</p>}
+      {u.ready && !u.busy && <p>Downloaded and checked. KEO Studio asks about unsaved work first, then closes and opens again.</p>}
+      {u.error && <p className="bad" role="alert">{u.error}</p>}
+    </div>}</Modal>;
+}
+/** A bug report or an idea. KEO sends nothing itself: it opens the filled-in page on GitHub, where the user reads it and posts it. */
+export function Feedback({ shut, about }: { shut: () => void; about: "bug" | "idea" }) {
+  const bug = about === "bug", [name, setName] = useState(""), [what, setWhat] = useState(""), [how, setHow] = useState(""), [tell, setTell] = useState(true), [info, setInfo] = useState("");
+  useEffect(() => { call("about").then((a) => setInfo(`KEO Studio ${a.version} on ${navigator.userAgent.includes("Windows") ? "Windows" : /Mac/.test(navigator.userAgent) ? "macOS" : "Linux"}`)).catch(() => {}); }, []);
+  const parts = [[bug ? "What happened" : "The idea", what], [bug ? "How to make it happen again" : "What it would help with", how], ...(bug && tell && info ? [["Version", info]] : [])].filter(([, t]) => t.trim()), text = parts.map(([h, t]) => `### ${h}\n${t.trim()}`).join("\n\n"), ok = name.trim().length > 2 && what.trim().length > 4;
+  const post = () => { const url = `${ISSUES}/new?title=${encodeURIComponent(name.trim())}&labels=${bug ? "bug" : "enhancement"}&body=`, body = encodeURIComponent(text); if (url.length + body.length > 6800) return toast("That is too long for the page. Press Copy and paste it on GitHub."); openLink(url + body.replace(/'/g, "%27")).then(shut).catch(fail); };
+  return <Modal title={bug ? "Report a bug" : "Request a feature"} foot={<><Btn kind="quiet" onClick={() => openLink(ISSUES).catch(fail)}>See what others wrote<ExternalLink size={11} /></Btn><span className="grow" /><Btn disabled={!ok} onClick={() => navigator.clipboard.writeText(`${name.trim()}\n\n${text}`).then(() => toast("Copied"), fail)}><Copy size={12} />Copy</Btn><Btn kind="main" disabled={!ok} onClick={post}>Open on GitHub</Btn></>}>
+    <div className="feedback"><label>{bug ? "In a few words, what is wrong?" : "In a few words, what would you like?"}<input autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={bug ? "The sound is late after an export" : "Save my own export sizes"} /></label>
+      <label>{bug ? "What happened, and what did you expect?" : "How should it work?"}<textarea rows={4} maxLength={2500} value={what} onChange={(e) => setWhat(e.target.value)} /></label>
+      <label>{bug ? "What did you do just before? (optional)" : "What would it help you with? (optional)"}<textarea rows={3} maxLength={1500} value={how} onChange={(e) => setHow(e.target.value)} /></label>
+      {bug && <Row label="Add the version" hint={info || "Which KEO Studio and which system"}><Toggle label="Add the version" on={tell} onChange={setTell} /></Row>}
+      <p className="mute">This opens a filled-in page on GitHub in your browser. Nothing is sent until you press the button there. You need a GitHub account, and everyone can read what you post, so leave out names and private details.</p></div></Modal>;
+}
+/** The row of buttons on the opening screen. */
+export function HomeLinks() {
+  const u = useUpdate(), part = u.busy === "load" && u.total ? ` ${Math.round((u.got / u.total) * 100)}%` : "", news = !!u.found && !u.found.older;
+  return <nav className="homelinks" aria-label="Updates and feedback"><button className={cx(news && "news")} title="Get a new version, or go back to an older one" onClick={() => (u.found || u.busy ? put({ modal: { kind: "update" } }) : checkUpdates())}><ArrowDownToLine size={15} /><b>Updates</b><span>{u.busy === "load" ? `Downloading${part}` : news ? `${u.found!.version} is here` : "Look for a new version"}</span></button>
+    <button onClick={() => put({ modal: { kind: "update", tab: "all" } })}><History size={15} /><b>Go back</b><span>Return to an older version</span></button>
+    <button onClick={() => put({ modal: { kind: "feedback", about: "idea" } })}><Lightbulb size={15} /><b>Request a feature</b><span>Tell us what is missing</span></button>
+    <button onClick={() => put({ modal: { kind: "feedback", about: "bug" } })}><Bug size={15} /><b>Report a bug</b><span>Tell us what went wrong</span></button></nav>;
 }
 export function UpdateRows() {
   const on = useApp((s) => s.settings.updates) !== false, f = useUpdate((s) => s.found);
-  return <><Row label="Updates" hint={f ? `Version ${f.version} is available` : "New versions come from KEO Studio's page on GitHub"}><Btn kind={f ? "main" : "quiet"} onClick={() => (f ? put({ modal: { kind: "update" } }) : checkUpdates())}>{f ? "Show update" : "Check now"}</Btn></Row>
+  return <><Row label="Updates" hint={f ? `Version ${f.version} is available` : "New versions come from KEO Studio's page on GitHub"}><Btn kind={f ? "main" : "quiet"} onClick={() => (f ? put({ modal: { kind: "update" } }) : checkUpdates())}>{f ? "Show update" : "Check now"}</Btn><Btn kind="quiet" onClick={() => put({ modal: { kind: "update", tab: "all" } })}>Older versions</Btn></Row>
     <Row label="Look for updates when KEO opens" hint={`Only asks for the newest version number. Nothing about you, this ${PC} or your projects is added, and nothing is downloaded until you say so`}><Toggle label="Look for updates when KEO opens" on={on} onChange={(v) => setting("updates", v)} /></Row></>;
 }

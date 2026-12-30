@@ -1,5 +1,38 @@
 # What is new
 
+## 0.14.0
+
+**Every tool has its own picture**
+
+- Shakes show themselves on a skateboarder, blurs on city lights in the rain, glitches on old televisions, filters on portraits, boats, taxis and food. Twenty photos instead of one, so a list is easier to read
+- The examples in the right bar have their own photos too
+- A new, quiet cover in black and white, with the KEO Library logo in its own red. The three ways to start are black and white as well, and get their colour under the pointer
+
+**On the opening screen**
+
+- **Updates** looks for a new version, and **Go back** puts an older one in place
+- **Request a feature** and **Report a bug** open a filled-in page on GitHub. Nothing is sent until you post it there yourself
+- Many recovered projects no longer push everything else down
+
+**Keyframes**
+
+- A new Tools page: copy and paste keyframes between clips, reverse, repeat, there and back, faster, slower, fit, stronger, softer, mirror, stop motion, and several clips one after the other
+- **Automatic keyframes**: move something while it is on, and the movement is kept
+- **Follow the sound**: size, height, turn or light move with the music or the voice
+- Thirteen more ready-made movements
+
+**More to use**
+
+- 44 new effects, among them 15 shakes and 14 blurs, 27 filters, 14 transitions and 15 clip animations
+- 22 text styles and 12 ways for text to move
+- 21 icons, stickers and arrows, 25 sounds, 12 plain backgrounds and 4 speed ramps
+- New texts and objects are together under New
+
+**Better**
+
+- Automatic colour lifts pictures that were taken too dark much further
+- Dialogs, settings and the guide load after the window is up, and tiles out of sight are not drawn
+
 ## 0.13.0
 
 **New pictures everywhere**

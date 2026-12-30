@@ -34,6 +34,7 @@ function Backgrounds() {
   const lib = useApp((s) => s.lib)!, [own, setOwn] = useState("#334155");
   const add = async (color: string, name: string) => { const v = await edit([{ operation: "add_solid", start: now(), duration: Math.round(rate() * 5), color }], `Add ${name}`); const id = v?.created?.at(-1); if (id) { put({ sel: [id], right: "props" }); toast("Added on top. Drag it below your video to use it as a background.", "info"); } };
   return <div className="scrolly"><Section title="Colours"><Picks cols={4} list={COLOURS.map(([k, name]) => ({ id: k, name, label: `Add ${name}`, art: <em className="dot4" style={{ background: k }} />, run: () => { add(k, name); } }))} /><Row label="Your colour"><Color label="Your colour" value={own} onChange={(v) => v && setOwn(v)} /><Btn onClick={() => add(own, "Your colour")}>Add</Btn></Row></Section>
+    <Section title="Plain backgrounds"><Picks cols={4} list={lib.backdrops.map((s) => ({ id: s, name: nice(s), label: `Add ${nice(s)}`, art: <Pic args={{ kind: "scene", id: s }} />, run: () => { place({ kind: "scene", id: s, label: nice(s) }); } }))} /></Section>
     <Section title="Moving scenes"><Picks cols={4} list={lib.scenes.map((s) => ({ id: s, name: nice(s), label: `Add ${nice(s)}`, art: <Pic args={{ kind: "scene", id: s }} />, run: () => { place({ kind: "scene", id: s, label: nice(s) }); } }))} /></Section></div>;
 }
 export function Elements() {

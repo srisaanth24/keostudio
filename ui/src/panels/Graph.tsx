@@ -21,7 +21,7 @@ export function props(c: Clip, lib: any): Animated[] {
   (["scale_x", "scale_y"] as const).forEach((k) => l.push({ path: "transform." + k, name: k === "scale_x" ? "Width" : "Height", p: t[k], scale: 100 })); return l;
 }
 /** Which property and keyframe the graph, the presets and the keyframe buttons work on. */
-export const useGraph = create<{ path: string; sel: number | null; add: boolean }>(() => ({ path: "transform.y", sel: null, add: false }));
+export const useGraph = create<{ path: string; sel: number | null; add: boolean; tab: "keys" | "values" | "graph" | "curves" | "moves" | "tools" }>(() => ({ path: "transform.y", sel: null, add: false, tab: "keys" }));
 export const pickProp = (path: string) => useGraph.setState({ path, sel: null });
 const saveKeys = (c: Clip, path: string, l: Key[], name: string) => edit([{ operation: "set_keyframes", clip_id: c.id, property: path, keyframes: l }], name);
 const BZ: Record<string, [number, number, number, number]> = { ease_in: [0.42, 0, 1, 1], ease_out: [0, 0, 0.58, 1], ease_in_out: [0.42, 0, 0.58, 1] };

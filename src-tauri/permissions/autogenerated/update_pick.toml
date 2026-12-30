@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-pick"
+description = "Enables the update_pick command without any pre-configured scope."
+commands.allow = ["update_pick"]
+
+[[permission]]
+identifier = "deny-update-pick"
+description = "Denies the update_pick command without any pre-configured scope."
+commands.deny = ["update_pick"]

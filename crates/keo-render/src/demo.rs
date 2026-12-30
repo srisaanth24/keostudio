@@ -6,6 +6,9 @@ use std::path::PathBuf;
 
 pub const SCENES: &[&str] = &["sunset", "moon", "sea", "city", "forest", "dunes", "lake", "street", "beach", "balloons", "food", "road", "concert", "space"];
 
+/// Quiet backgrounds without a story, for titles, products and cut-out people.
+pub const BACKDROPS: &[&str] = &["studio", "dark_studio", "window_light", "paper", "grid_paper", "dot_grid", "soft_blue", "warm_sand", "rose_mist", "graphite", "red_room", "horizon"];
+
 struct R(u32);
 impl R { fn f(&mut self) -> f64 { self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223); (self.0 >> 8) as f64 / 16777216.0 } fn r(&mut self, a: f64, b: f64) -> f64 { a + self.f() * (b - a) } }
 
@@ -26,7 +29,21 @@ fn sky(a: &str, b: &str, c: &str) -> String { format!(r#"<defs><linearGradient i
 
 pub fn svg(scene: &str) -> String {
     let mut r = R(keo_core::hash64(scene) as u32);
+    let glow = |a: &str, b: &str, x: f64, y: f64, q: f64| format!(r##"<defs><radialGradient id="b" cx="{x}" cy="{y}" r="{q}"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></radialGradient></defs><rect width="1920" height="1080" fill="url(#b)"/>"##);
+    let floor = |c: &str, o: f64| format!(r##"<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c}" stop-opacity="0"/><stop offset=".25" stop-color="{c}" stop-opacity="{o}"/><stop offset="1" stop-color="{c}" stop-opacity="0"/></linearGradient></defs><rect y="720" width="1920" height="360" fill="url(#f)"/>"##);
     let body = match scene {
+        "studio" => glow("#fbfaf8", "#c9c7c3", 0.5, 0.38, 0.75) + &floor("#8f8c86", 0.28),
+        "dark_studio" => glow("#4a4c50", "#0f1012", 0.5, 0.4, 0.68) + &floor("#000000", 0.5),
+        "window_light" => { let mut o = glow("#e9e2d6", "#b9ae9d", 0.4, 0.4, 0.9) + r##"<g transform="rotate(-9 960 540) skewX(-14)" fill="#fffaf0" opacity=".62">"##; for i in 0..3 { for j in 0..2 { write!(o, r##"<rect x="{}" y="{}" width="250" height="300"/>"##, 760 + i * 274, 210 + j * 324).unwrap(); } } o + "</g>" }
+        "paper" => { let mut o = String::from(r##"<rect width="1920" height="1080" fill="#efe8da"/>"##); for _ in 0..900 { write!(o, r##"<rect x="{:.0}" y="{:.0}" width="{:.0}" height="1.6" fill="{}" opacity="{:.2}" transform="rotate({:.0} 960 540)"/>"##, r.r(-300.0, 2200.0), r.r(-500.0, 1600.0), r.r(6.0, 34.0), ["#b9a98a", "#ffffff"][(r.f() * 1.99) as usize], r.r(0.1, 0.4), r.r(0.0, 180.0)).unwrap(); } o }
+        "grid_paper" => { let mut o = String::from(r##"<rect width="1920" height="1080" fill="#f6f6f3"/>"##); for i in 0..=48 { let w = if i % 4 == 0 { 2.4 } else { 1.0 }; write!(o, r##"<path d="M{0} 0V1080M0 {0}H1920" stroke="#9fb0c4" stroke-width="{w}" opacity=".6"/>"##, i * 40).unwrap(); } o }
+        "dot_grid" => { let mut o = String::from(r##"<rect width="1920" height="1080" fill="#15161a"/>"##); for y in 0..18 { for x in 0..32 { write!(o, r##"<circle cx="{}" cy="{}" r="3.4" fill="#fff" opacity=".22"/>"##, 30 + x * 60, 30 + y * 60).unwrap(); } } o }
+        "soft_blue" => glow("#e6f0fb", "#7fa6cf", 0.32, 0.25, 1.0),
+        "warm_sand" => glow("#fbeeda", "#d3a878", 0.3, 0.25, 1.0),
+        "rose_mist" => glow("#ffeef0", "#d58f9c", 0.7, 0.25, 1.0),
+        "graphite" => glow("#3a3d42", "#17181b", 0.25, 0.15, 1.05),
+        "red_room" => glow("#e3262b", "#4a0508", 0.5, 0.4, 0.8) + &floor("#200203", 0.55),
+        "horizon" => sky("#20242b", "#59616d", "#cfd3d6") + r##"<rect y="700" width="1920" height="380" fill="#16181c"/><rect y="698" width="1920" height="3" fill="#fff" opacity=".45"/>"##,
         "moon" => { let stars: String = (0..150).map(|_| format!(r##"<circle cx="{:.0}" cy="{:.0}" r="{:.1}" fill="#fff" opacity="{:.2}"/>"##, r.r(0.0, 1920.0), r.r(0.0, 620.0), r.r(0.7, 2.4), r.r(0.25, 0.95))).collect();
             sky("#0a1230", "#23386b", "#7d8fc0") + &stars + r##"<circle cx="1330" cy="300" r="260" fill="#cfd9ff" opacity="0.12"/><circle cx="1330" cy="300" r="140" fill="#f0f3ff"/><circle cx="1290" cy="270" r="24" fill="#d5dcf2"/><circle cx="1372" cy="340" r="34" fill="#d5dcf2"/>"## + &ridge(&mut r, 700.0, 300.0, 9, "#3d5188") + &mist(&mut r, 730.0, "#a9b8e6", 0.18) + &ridge(&mut r, 820.0, 230.0, 13, "#24345f") + &mist(&mut r, 850.0, "#8ea1d6", 0.16) + &ridge(&mut r, 960.0, 130.0, 21, "#101a38") + &walker(470.0, 930.0, 0.85, "#070c1c", 1.0) }
         "sea" => { let waves: String = (0..60).map(|_| { let y = r.r(640.0, 1070.0); let w = (y - 600.0) * r.r(0.25, 0.9); format!(r##"<rect x="{:.0}" y="{y:.0}" width="{w:.0}" height="{:.1}" rx="3" fill="#fff4dd" opacity="{:.2}"/>"##, 960.0 + r.r(-1.0, 1.0) * (y - 480.0) * 1.4 - w / 2.0, 1.5 + (y - 640.0) / 90.0, r.r(0.12, 0.5)) }).collect();

@@ -18,7 +18,7 @@ export const joined = () => app().settings.move_linked !== false;
 export const together = (ids: string[], p: Project | null = project()) => (joined() ? mates(ids, p) : ids);
 /** Picture and sound that belong together, without the rest of a group. */
 export const linked = (c: Clip, p = project()) => (c.link && joined() ? allClips(p).filter((x) => x.link === c.link && !findClip(p, x.id)?.track.locked) : [c]);
-const chosen = () => { const p = project(); return app().sel.map((i) => findClip(p, i)).filter((x) => !!x).map((x) => x!); };
+export const chosen = () => { const p = project(); return app().sel.map((i) => findClip(p, i)).filter((x) => !!x).map((x) => x!); };
 const need = (n = 1) => { const c = chosen(); if (c.length < n) toast(n > 1 ? "Select two or more clips first" : "Select a clip first"); return c.length >= n ? c : null; };
 
 /** Cut away everything before or after the playhead. */

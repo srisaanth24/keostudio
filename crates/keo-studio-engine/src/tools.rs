@@ -256,6 +256,9 @@ pub fn auto_color(p: &Project, ids: &[String]) -> Result<(Project, String)> {
         let s = stats(p, &d)?;
         let g = (s.mean[0] + s.mean[1] + s.mean[2]) / 3.0;
         let ev = ((0.43 / s.luma.max(0.02)).log2() * 0.45).clamp(-0.9, 0.9);
+        // Nothing in the picture comes near white: it was taken too dark, so it can be lifted further without losing light parts. A night stays a night.
+        let room = (0.9 / s.high.max(0.3)).log2() * if s.luma < 0.1 { 0.6 } else { 1.5 };
+        let ev = if room > 0.15 && s.luma < 0.45 { ev.max(room.min(1.5)) } else { ev };
         let r2 = |v: f64| (v * 100.0).round() / 100.0;
         run(&mut q, vec![EditCommand::SetGrade { clip_id: id.clone(), grade: GradePatch {
             exposure: Some(r2(ev)), contrast: Some(((0.86 - (s.high - s.low)) * 45.0).clamp(0.0, 26.0).round()),
