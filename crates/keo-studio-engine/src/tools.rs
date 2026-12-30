@@ -306,7 +306,7 @@ pub fn smooth_slow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> 
     let mut q = p.clone();
     run(&mut q, vec![EditCommand::AddMedia { asset: Box::new(MediaAsset { bin, ..asset }) }])?;
     for t in &mut q.sequences { for x in t.tracks.iter_mut().flat_map(|t| &mut t.clips) { if x.id == cl.id { x.source = ClipSource::Media { media_id: media_id.clone() }; x.source_in = cl.source_in - a; x.frame_blend = false; } } }
-    Ok((q, format!("{} new pictures for each one that was recorded", n - 1)))
+    Ok((q, if n == 2 { "One new picture between every two".into() } else { format!("{} new pictures between every two", n - 1) }))
 }
 struct Stats { mean: [f64; 3], low: f64, high: f64, luma: f64 }
 fn stats(p: &Project, c: &Clip) -> Result<Stats> {
