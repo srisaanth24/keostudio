@@ -14,8 +14,7 @@ import { FlagLines, Flags, MarkerCard } from "./timeline/Markers";
 import { ClipBar, ToolBar } from "./timeline/tools";
 import { at, fps, timecode, type Clip, type Media, type Project, type Track, sourceAt } from "./types";
 import { cx, Icon, menu, Slider } from "./ui";
-import { carryTimeline, TimelineHandle } from "./Place";
-import { ROWS, setWs, useWs, ws } from "./workspace";
+import { ROWS, setWs, useWs } from "./workspace";
 
 export { removeSel, splitAt };
 export const HEAD = 176; const TICKS = 26, FLAGS = 18;
@@ -240,8 +239,8 @@ export function Timeline() {
   const adds: MenuItem[] = [{ label: "Picture or video over this", run: () => put({ tab: "media", leftOpen: true }) }, { label: "Text", run: () => put({ tab: "text", leftOpen: true }) }, { label: "Sticker or shape", run: () => put({ tab: "elements", leftOpen: true }) }, { label: "Adjustment layer", run: () => addLayer("adjustment") }, { label: "3D camera", run: () => addCamera() }, { label: "Colour", run: () => addLayer("solid") }, null, { label: "Empty video track", run: () => edit([{ operation: "add_track", kind: "video" }], "Add video track") }, { label: "Empty audio track", run: () => edit([{ operation: "add_track", kind: "audio" }], "Add audio track") }];
   const width = Math.max((scroller.current?.clientWidth ?? 800) - HEAD, end * zoom + 400);
   return <section className={cx("tl", tool === "blade" && "blade")} aria-label="Timeline">
-    <header onPointerDown={(e) => { if (ws().timeline === "float" && !(e.target as HTMLElement).closest("button,.zoomer,input")) carryTimeline(e); }}>
-      <TimelineHandle /><button className="add main" data-help="add-layer" title="Add a layer over the video, or a new track" onClick={(e) => menu(e, adds)}><Plus size={13} />Layer<ChevronDown size={11} /></button><ToolBar />
+    <header>
+      <button className="add main" data-help="add-layer" title="Add a layer over the video, or a new track" onClick={(e) => menu(e, adds)}><Plus size={13} />Layer<ChevronDown size={11} /></button><ToolBar />
       <div className="seqs">{p.sequences.length > 1 && p.sequences.map((s) => <button key={s.id} className={cx(s.id === seq.id && "on")} onClick={() => s.id !== seq.id && edit([{ operation: "open_sequence", sequence_id: s.id }], "Open sequence")}>{s.name}</button>)}</div>
       <Icon label="Layout" onClick={(e) => menu(e, layoutMenu())}><LayoutPanelTop size={14} /></Icon><Icon label="Fit timeline (⇧Z)" onClick={fit}><Maximize size={13} /></Icon>
       <Icon label="Zoom out (-)" onClick={() => zoomTo(zoom / 1.4)}><Minus size={13} /></Icon><div className="zoomer"><Slider label="Timeline zoom" value={Math.log(zoom)} min={Math.log(0.01)} max={Math.log(24)} digits={2} num={false} home={Math.log(4)} onChange={(v) => zoomTo(Math.exp(v))} /></div><Icon label="Zoom in (+)" onClick={() => zoomTo(zoom * 1.4)}><Plus size={13} /></Icon>

@@ -4,7 +4,7 @@ import { CURVES, MOVES } from "./curves";
 import { props, useGraph } from "./panels/Graph";
 import { base, touch } from "./Preview";
 import { at, nice, type Clip, type Cmd, type Easing, type Key, type Project } from "./types";
-import { setWs, usual, useLayout, ws, type Saved } from "./workspace";
+import { plan, PLANS, useLayout, type Saved } from "./workspace";
 
 /** The clip that was clicked first, then every clip grouped or linked with the given ones. */
 export function mates(ids: string[], p: Project | null = project()): string[] {
@@ -178,14 +178,18 @@ export const ASPECTS: [string, number, number][] = [["16:9", 16, 9], ["9:16", 9,
 export const aspectOf = (w: number, h: number) => ASPECTS.find(([, a, b]) => Math.abs(w / h - a / b) < 0.015)?.[0] ?? `${w}×${h}`;
 export function setAspect(v: string) { const a = ASPECTS.find((x) => x[0] === v), p = project(); if (!a || !p) return; const s = Math.min(p.settings.width, p.settings.height), e = (x: number) => Math.round(x / 2) * 2, w = a[1] >= a[2] ? e((s * a[1]) / a[2]) : s, h = a[1] >= a[2] ? s : e((s * a[2]) / a[1]); return edit([{ operation: "set_project", width: w, height: h }], "Change frame shape"); }
 
-const tall = (n: number) => setting("timeline_height", n);
+/** Ready arrangements. They move the sections and leave your buttons as they are. */
 export const LAYOUTS: [string, string, () => void][] = [
-  ["default", "Standard", () => { put({ leftOpen: true, rightOpen: true, dock: false }); setWs({ ...usual(), rail: ws().rail, tools: ws().tools, bar: ws().bar }); tall(300); }],
-  ["upright", "Vertical video", () => { put({ leftOpen: true, rightOpen: true, dock: false }); setWs({ timeline: "left", pw: 0 }); tall(300); }],
-  ["preview", "Big preview", () => { put({ leftOpen: false, rightOpen: false, dock: false }); tall(200); }],
-  ["timeline", "Long timeline", () => { put({ leftOpen: true, rightOpen: true, dock: false }); tall(420); }],
-  ["motion", "Motion", () => { put({ leftOpen: true, tab: "keyframes", rightOpen: true, right: "props", clipTab: "keyframes", dock: true }); tall(230); }],
-  ["colour", "Colour", () => { put({ leftOpen: true, rightOpen: true, right: "props", tab: "colour", clipTab: "colour", dock: false }); tall(220); }],
+  ["default", "Standard", () => plan(PLANS.standard())],
+  ["upright", "Vertical video", () => { const p = project()?.settings; plan(PLANS.upright(Math.min(p?.width ?? 9, p?.height ?? 16), Math.max(p?.width ?? 9, p?.height ?? 16))); }],
+  ["preview", "Big preview", () => plan(PLANS.standard(210), { left: false, right: false })],
+  ["timeline", "Long timeline", () => plan(PLANS.standard(440))],
+  ["tall", "Tall side panels", () => plan(PLANS.tall())],
+  ["under", "Panels on the right", () => plan(PLANS.under())],
+  ["mirror", "Properties on the left", () => plan(PLANS.mirror())],
+  ["top", "Timeline on top", () => plan(PLANS.top())],
+  ["motion", "Motion", () => { plan(PLANS.standard(230), { graph: true }); put({ tab: "keyframes", right: "props", clipTab: "keyframes" }); }],
+  ["colour", "Colour", () => { plan(PLANS.standard(220)); put({ right: "props", tab: "colour", clipTab: "colour" }); }],
 ];
 export const layoutMenu = (): MenuItem[] => { const mine = (app().settings.layouts ?? []) as Saved[]; return [...LAYOUTS.map(([, l, f]) => ({ label: l, run: f })), ...(mine.length ? [null, ...mine.map((l) => ({ label: l.name, run: () => useLayout(l) }))] : []), null, { label: "Customise the workspace…", run: () => put({ custom: true }) }]; };
 /** A clip that has a size in the picture. */

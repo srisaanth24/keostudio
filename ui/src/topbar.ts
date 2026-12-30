@@ -1,0 +1,3 @@
+import { Cpu, Keyboard, LayoutPanelLeft, Monitor, PanelRight, Settings, Sparkles, Upload, type LucideIcon } from "lucide-react";
+/** The buttons at the top right, in their usual order. */
+export const TOPBAR: { id: string; name: string; icon: LucideIcon }[] = [{ id: "gpu", name: "Graphics chip", icon: Cpu }, { id: "res", name: "Resolution", icon: Monitor }, { id: "ask", name: "Ask KEO", icon: Sparkles }, { id: "keys", name: "Keyboard shortcuts", icon: Keyboard }, { id: "customise", name: "Customise", icon: LayoutPanelLeft }, { id: "settings", name: "Settings", icon: Settings }, { id: "right", name: "Right panel", icon: PanelRight }, { id: "export", name: "Export", icon: Upload }];

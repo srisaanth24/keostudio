@@ -12,6 +12,7 @@ import { ColourPanel } from "./Colour";
 import { Motion } from "./Motion";
 import { KeyPanel } from "./KeyPanel";
 import { Layers } from "./Layers";
+import type { Tab } from "../store";
 import { TextPanel } from "./Text";
 import { cutName } from "../Inspector";
 import { Elements } from "./Graphics";
@@ -79,8 +80,9 @@ function Where() {
   const a = cut.edge === "in" ? j.find((x) => x.c.id === cut.clip)?.a : undefined;
   return <div className="target"><b title={cutName(cut, f.clip, a)}>{cutName(cut, f.clip, a)}</b><button className="link" onClick={() => put({ cut: null })}>Done</button></div>;
 }
-export function Panel() {
-  const tab = useApp((s) => s.tab), lib = useApp((s) => s.lib)!, fx = (filter: boolean) => lib.effects.filter((e) => (e.group === "filter") === filter && (lib.person_tools || !e.needs_matte));
+/** The chosen tools panel, or always the same one when it has a section of its own. */
+export function Panel({ only }: { only?: Tab }) {
+  const chosen = useApp((s) => s.tab), tab = only ?? chosen, lib = useApp((s) => s.lib)!, fx = (filter: boolean) => lib.effects.filter((e) => (e.group === "filter") === filter && (lib.person_tools || !e.needs_matte));
   switch (tab) {
     case "media": return <MediaHome />; case "templates": return <Templates />;
     case "effects": return <Library kind="effect" title="Effects" items={fx(false)} top={<Target />} />;
