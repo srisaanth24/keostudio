@@ -2,6 +2,8 @@
 //! The desktop shell calls [`dispatch`] and [`blob`]; it holds no editing logic itself.
 #![recursion_limit = "256"]
 mod assistant;
+mod custom;
+mod photo3d;
 /// Whether a path is an existing media file, for the window to hand to another app.
 pub fn is_media(path: &str) -> bool { let p = std::path::Path::new(path); p.is_absolute() && p.is_file() && keo_media::probe::supported(path) }
 pub mod library;
@@ -466,10 +468,14 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "cameras_line_up" => { let v = ids(a, "clips"); tool("Line up cameras", Box::new(move |p, c| tools::line_up_cameras(p, &v, c))) }
         "camera_switch" => { let (id, f, not) = (s("clip")?.to_string(), a["frame"].as_i64().unwrap_or(0), ids(a, "not")); e.commit("Switch camera", "", |p| { let (q, _) = tools::switch_camera(p, &id, f, &not)?; Ok((q, ())) })?; e.state()? }
         "cameras_sound" => { let (id, not) = (s("clip")?.to_string(), ids(a, "not")); e.commit("Keep one sound", "", |p| { let q = tools::one_sound(p, &id, &not)?; Ok((q, ())) })?; e.state()? }
+        "photo_3d" => { let (id, m, k): (String, keo_timeline::command::Move3d, f64) = (s("clip")?.to_string(), arg(a, "movement")?, a["amount"].as_f64().unwrap_or(0.15)); photo3d::need(&*e.project()?, &id)?; tool("3D photo", Box::new(move |p, c| photo3d::make(p, &id, m, k, c))) }
         "smooth_slow" => { let id = s("clip")?.to_string(); tools::slow_need(&*e.project()?, &id)?; tool("Smooth slow motion", Box::new(move |p, c| tools::smooth_slow(p, &id, c))) }
         "levels" => json!(view().want.lock().play.as_ref().map(|p| p.tracks()).unwrap_or_default()),
         "sound_sync" => { let (v, m) = (ids(a, "clips"), a["mute"] != false); tool("Sync recording", Box::new(move |p, _| tools::sync_sound(p, &v, m))) }
         "beat_markers" => { let m = s("music")?.to_string(); tool("Mark beats", Box::new(move |p, _| { let (bpm, f) = tools::beat_frames(p, &m)?; let q = ops::apply(p, &f.iter().map(|f| EditCommand::AddMarker { frame: *f, name: "Beat".into(), color: "#8b6cf6".into() }).collect::<Vec<_>>())?.0; Ok((q, format!("Marked {} beats at {bpm:.0} BPM", f.len()))) })) }
+        "custom_study" => { let p = e.with(|o| Ok(o.shown()))?; custom::study(&p, &arg(a, "from")?)? }
+        "custom_color" => { let (r, how, k): (custom::Reference, custom::Amount, f64) = (arg(a, "from")?, arg(a, "how").unwrap_or_default(), a["strength"].as_f64().unwrap_or(0.85)); let v = if a["clips"].is_array() { Some(ids(a, "clips")) } else { None }; tool("Custom colour", Box::new(move |p, c| custom::apply(p, &r, v.as_deref(), how, k, c))) }
+        "lut_export" => { let p = e.with(|o| Ok(o.shown()))?; let l = tools::clip(&p, s("clip")?)?.grade.lut.clone().filter(|l| Path::new(l).is_file()).ok_or_else(|| KeoError::Invalid("This clip has no colour table of its own".into()))?; std::fs::copy(l, s("path")?)?; Value::Null }
         "auto_color" => { let v = ids(a, "clips"); tool("Auto colour", Box::new(move |p, _| tools::auto_color(p, &v))) }
         "reframe" => { let v = ids(a, "clips"); tool("Reframe around faces", Box::new(move |p, _| tools::reframe(p, &v))) }
         "track" => {

@@ -159,12 +159,14 @@ fn draw(v: &'static View) {
         if new { if playing { q.begin(&p, &p.active_sequence, frame, w, h); } else { q.jump(&p, &p.active_sequence, frame, w, h); } }
         let t = Instant::now();
         // A mistake while drawing one frame must not end the preview for good.
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| q.render(&p, &p.active_sequence, frame, w, h)));
+        // Photos, plain titles and gaps look the same from one frame to the next. Using the last picture again saves the graphics card and the battery.
+        let same = if playing && !new && q.problems.is_empty() && p.seq().steady(&p, frame) { v.out.lock().back().filter(|x| x.play && x.rev == rev && x.frame == frame - 1 && (x.w, x.h) == (w, h)).map(|x| x.data.clone()) } else { None };
+        let done = match same { Some(d) => Ok(Ok(d)), None => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| q.render(&p, &p.active_sequence, frame, w, h).map(Arc::new))) };
         let Ok(done) = done else { r = None; *v.error.lock() = "This frame could not be drawn. Your project is safe.".into(); continue; };
         match done {
             Ok(d) => {
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
-                push(Picture { rev, play: playing, serial, frame, w, h, data: Arc::new(d), ms: ms as f32 }, !playing);
+                push(Picture { rev, play: playing, serial, frame, w, h, data: d, ms: ms as f32 }, !playing);
                 v.error.lock().clear();
                 if playing {
                     // Lower the picture size, never the timing, when the computer cannot keep up over a while. One slow picture is covered by those drawn ahead.

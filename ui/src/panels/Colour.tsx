@@ -4,6 +4,7 @@ import { edit, length, live, project, put, settle, task, toast, useApp, useClip 
 import { onPixels, pixels } from "../Preview";
 import type { Clip, Grade } from "../types";
 import { Picks } from "../Picks";
+import { Custom } from "./Custom";
 import { Btn, cx, dragless, Pic, Prop, Row, Section, Slider, Tabs } from "../ui";
 
 const send = (c: Clip, g: Partial<Grade> | object, done: boolean, l = "Change colour") => live(c.id + "g" + Object.keys(g)[0], [{ operation: "set_grade", clip_id: c.id, grade: g }], l).then(() => { if (done) settle(); });
@@ -87,6 +88,6 @@ export function ColourPanel() {
   const f = useClip(), lib = useApp((s) => s.lib)!, sel = useApp((s) => s.sel), ok = f && f.track.kind === "video", cur = f?.clip.grade.lut;
   return <><header className="ph"><h2>Colour</h2><Btn disabled={!ok} onClick={() => task("auto_color", { clips: sel })}>Auto colour</Btn></header>
     <div className="scrolly"><BigWheel c={ok ? f.clip : undefined} />
-    {!ok && <div className="chips mid"><Btn onClick={gradeAll}>Colour the whole edit</Btn></div>}<h3 className="sub">Looks</h3>
+    {!ok && <div className="chips mid"><Btn onClick={gradeAll}>Colour the whole edit</Btn></div>}<Section title="Custom: copy the colours of a picture" open={false}><Custom /></Section><h3 className="sub">Looks</h3>
     <div className="grid">{lib.looks.map((l) => <div key={l.id} className={cx("tile", cur === "builtin:" + l.id && "on")}><button className="hit" disabled={!ok} aria-label={`Apply ${l.name}`} onPointerDown={dragless} onClick={() => edit(sel.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: cur === "builtin:" + l.id ? null : "builtin:" + l.id, lut_intensity: 1 } })), l.name)}><Pic strip="wipe" args={{ kind: "look", id: l.id }} /></button><span>{l.name}</span></div>)}</div><Section title="Scopes" open={false}><p className="mute">Measurements of the picture in the player, for checking brightness and colour.</p><Scopes /></Section></div></>;
 }

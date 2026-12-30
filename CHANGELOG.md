@@ -1,5 +1,41 @@
 # What is new
 
+## 0.16.0
+
+**Custom colour**
+
+- Choose a picture, a video or a clip whose colours you like. KEO Studio studies its light and colours and gives them to one clip or the whole timeline
+- Decide how much brightness and colour to take, and how much faces keep their own. Save the result as a .cube look
+- It works on your own computer, and nothing is uploaded
+
+**3D camera**
+
+- 21 new camera moves, among them arc reveal, crane reveal, drone, pull focus, suspense and whip turn
+- Join moves into one long shot: each new one starts at the playhead and carries on from the one before without a stop
+- **3D photo**: cuts a person out of a photo, fills in what was behind them and moves a camera past both
+
+**More to use, and easier to tell apart**
+
+- Filters and effects have a Power slider and stronger settings, so each one looks clearly different
+- 57 filters, 55 effects, 49 transitions and 51 clip animations
+- 51 text styles, 50 objects, 47 sounds and songs, 18 looks, 14 backgrounds and 6 scenes
+- Filters have their own preview picture
+
+**Opening screen**
+
+- A black and white mountain cover and the KEO Studio logo, built by KEO Library
+- One Updates button beside Settings holds new versions, older versions, ideas and bug reports
+
+**Fixed**
+
+- The playhead no longer slides over the track names when you zoom out or make the window smaller
+- The window no longer darkens around the video while it plays. You can switch that on in Settings. Full screen is black
+
+**Faster on Mac and Windows**
+
+- Photos, plain titles and gaps are no longer drawn again for every frame, in playback and in export. Exporting at a higher frame rate than the project repeats finished pictures instead of drawing them twice
+- Apps connected through KEO MCP get their answers with less work for the computer
+
 ## 0.15.0
 
 **Your workspace, any way you like**

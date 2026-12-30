@@ -1,7 +1,7 @@
 //! 3D LUTs: .cube files and KEO's built-in looks.
 use keo_core::{KeoError, Result};
 
-pub const BUILTIN: &[(&str, &str)] = &[("film", "Film Look"), ("teal_orange", "Teal & Orange"), ("moody", "Moody"), ("vintage", "Vintage"), ("noir", "Noir"), ("golden_hour", "Golden Hour"), ("cool_night", "Cool Night"), ("bleach", "Bleach Bypass"), ("cyberpunk", "Cyberpunk"), ("pastel", "Pastel"), ("vibrant", "Vibrant"), ("documentary", "Documentary")];
+pub const BUILTIN: &[(&str, &str)] = &[("film", "Film Look"), ("teal_orange", "Teal & Orange"), ("moody", "Moody"), ("vintage", "Vintage"), ("noir", "Noir"), ("golden_hour", "Golden Hour"), ("cool_night", "Cool Night"), ("bleach", "Bleach Bypass"), ("cyberpunk", "Cyberpunk"), ("pastel", "Pastel"), ("vibrant", "Vibrant"), ("documentary", "Documentary"), ("silver_screen", "Silver Screen"), ("sepia_print", "Sepia Print"), ("blue_print", "Blue Print"), ("infra_pink", "Pink Forest"), ("matrix_green", "Green Code"), ("desert_heat", "Desert Heat"), ("arctic", "Arctic"), ("cross_process", "Cross Process"), ("tokyo_neon", "Rainy Neon"), ("sun_faded", "Faded by the Sun"), ("emerald", "Emerald"), ("plum", "Plum"), ("copper", "Copper"), ("day_night", "Day into Night"), ("high_key", "High Key"), ("low_key", "Low Key"), ("candy", "Candy"), ("green_nineties", "Green Nineties")];
 
 fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 fn curve(x: f32, k: f32) -> f32 { let s = x * x * (3.0 - 2.0 * x); mix(x, s, k) }
@@ -24,6 +24,24 @@ fn look(name: &str, c: [f32; 3]) -> [f32; 3] {
         "pastel" => fade(sat(c.map(|x| x.powf(0.85)), 0.72), 0.12, 0.98),
         "vibrant" => sat(con(c, 0.3), 1.35),
         "documentary" => fade(split(sat(con(c, 0.3), 0.85), [0.0, 0.01, 0.02], [0.02, 0.01, -0.02], 1.0), 0.02, 0.98),
+        "silver_screen" => con([l * 1.04 + 0.01; 3], 0.55),
+        "sepia_print" => { let q = curve(l, 0.35); [q * 1.02 + 0.07, q * 0.88 + 0.03, q * 0.66] },
+        "blue_print" => { let q = curve(l, 0.4); [q * 0.72, q * 0.9 + 0.05, q * 0.72 + 0.27] },
+        "infra_pink" => sat(con([c[1].max(c[0]) * 0.95 + 0.06, mix(c[2], c[0], 0.4) * 0.72, mix(c[2], c[1], 0.45) * 0.95 + 0.05], 0.35), 1.2),
+        "matrix_green" => split(sat(con(c.map(|x| x.powf(1.12)), 0.5), 0.45), [-0.05, 0.05, -0.03], [-0.07, 0.12, -0.09], 1.0),
+        "desert_heat" => split(sat(con(c, 0.45), 0.85), [0.07, 0.01, -0.07], [0.15, 0.06, -0.2], 1.0),
+        "arctic" => split(sat(con(c.map(|x| x.powf(0.88)), 0.3), 0.6), [-0.06, 0.02, 0.1], [-0.04, 0.03, 0.08], 1.0),
+        "cross_process" => { let k = con(c, 0.65); [curve(k[0], 0.5), k[1] * 1.02, 0.2 + k[2] * 0.58] },
+        "tokyo_neon" => split(sat(con(c.map(|x| x.powf(1.15)), 0.55), 1.35), [0.02, -0.03, 0.14], [0.1, -0.06, 0.1], 1.0),
+        "sun_faded" => fade(split(sat(c.map(|x| x.powf(0.9)), 0.55), [0.09, 0.03, 0.05], [0.07, 0.04, -0.07], 1.0), 0.16, 0.95),
+        "emerald" => split(sat(con(c, 0.4), 0.9), [-0.06, 0.05, 0.03], [0.05, 0.06, -0.08], 1.0),
+        "plum" => split(sat(con(c, 0.4), 0.85), [0.07, -0.05, 0.12], [0.07, -0.01, 0.02], 1.0),
+        "copper" => { let q = con([l; 3], 0.5); split(sat([0, 1, 2].map(|i| mix(c[i], q[i], 0.6)), 1.0), [0.08, 0.0, -0.05], [0.16, 0.03, -0.14], 1.0) },
+        "day_night" => split(sat(con(c.map(|x| x.powf(1.5) * 0.72), 0.25), 0.5), [-0.03, 0.0, 0.09], [-0.09, 0.0, 0.14], 1.0),
+        "high_key" => sat(con(c.map(|x| x.powf(0.62)), 0.2), 0.92),
+        "low_key" => sat(con(c.map(|x| x.powf(1.55)), 0.55), 0.95),
+        "candy" => fade(split(sat(c.map(|x| x.powf(0.85)), 1.3), [0.08, -0.01, 0.1], [0.05, -0.02, 0.05], 1.0), 0.06, 1.0),
+        "green_nineties" => fade(split(sat(con(c, 0.25), 0.7), [-0.02, 0.05, 0.01], [0.03, 0.06, -0.06], 1.0), 0.06, 0.93),
         _ => c,
     }
 }

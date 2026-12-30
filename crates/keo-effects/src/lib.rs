@@ -16,6 +16,8 @@ mod lively;
 mod more;
 mod rich;
 mod vivid;
+mod wild;
+mod wild_fx;
 pub mod styles;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +35,9 @@ pub struct ParamDef {
     pub unit: String,
     #[serde(default = "slider")]
     pub kind: ParamKind,
+    /// What it was before the control existed: used for clips saved without it, so an old project never changes its look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<f64>,
 }
 fn slider() -> ParamKind { ParamKind::Slider }
 
@@ -74,7 +79,7 @@ fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
     // Families in the order people look for them; within one the order stays as written.
     const ORDER: &[&str] = &["Body", "Folk Art", "Materials", "Illustration", "Darkroom", "VFX", "Shake", "Motion Shake", "Zoom", "Motion", "Light", "Glitch", "Blur", "Distortion", "Split", "Weather", "Retro", "Film", "Overlay", "Stylize", "Color", "Keying"];
     R.get_or_init(|| {
-        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(bold::effects()).chain(lively::effects()).chain(vivid::effects()).chain(rich::effects()).chain(styles::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).chain(bold::filters()).chain(lively::filters()).chain(vivid::filters()).chain(rich::filters()).collect();
+        let mut l: Vec<EffectDef> = library::all().into_iter().chain(more::effects()).chain(extra::effects()).chain(fresh::effects()).chain(bold::effects()).chain(lively::effects()).chain(vivid::effects()).chain(rich::effects()).chain(wild_fx::effects()).chain(styles::effects()).chain(more::filters()).chain(extra::filters()).chain(fresh::filters()).chain(bold::filters()).chain(lively::filters()).chain(vivid::filters()).chain(rich::filters()).chain(wild::filters()).collect();
         l.sort_by_key(|e| if e.group == "filter" { ORDER.len() + 1 } else { ORDER.iter().position(|c| *c == e.category).unwrap_or(ORDER.len()) });
         // Filters keep their own families together too.
         let first: Vec<String> = l.iter().filter(|e| e.group == "filter").map(|e| e.category.clone()).collect();
@@ -85,7 +90,7 @@ fn registry() -> &'static RwLock<Vec<Arc<EffectDef>>> {
 /// The ones the newest version brought, shown together under "New".
 pub fn is_new(id: &str) -> bool {
     static N: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
-    N.get_or_init(|| rich::effects().into_iter().chain(rich::filters()).map(|e| e.id).collect()).contains(id)
+    N.get_or_init(|| wild_fx::effects().into_iter().chain(wild::filters()).map(|e| e.id).collect()).contains(id)
 }
 pub fn all() -> Vec<Arc<EffectDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<EffectDef>> { registry().read().iter().find(|e| e.id == id).cloned() }
@@ -120,7 +125,7 @@ impl EffectInstance {
     }
     /// Values in definition order, ready for the shader.
     pub fn values(&self, def: &EffectDef, frame: f64) -> Vec<f32> {
-        def.params.iter().map(|p| self.params.get(&p.id).map(|v| v.at(frame)).unwrap_or(p.default).clamp(p.min, p.max) as f32).collect()
+        def.params.iter().map(|p| self.params.get(&p.id).map(|v| v.at(frame)).unwrap_or(p.before.unwrap_or(p.default)).clamp(p.min, p.max) as f32).collect()
     }
 }
 

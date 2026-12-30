@@ -3,12 +3,13 @@ import { openRecord } from "../Record";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { call, pickFiles } from "../api";
 import { act, app, dragStart, edit, fail, findClip, joins, now, place, put, rate, refreshLibrary, setting, task, toast, useApp, useClip, useProject, type DragItem } from "../hooks";
-import { clock, nice } from "../types";
+import { clock, nice, type EffectDef } from "../types";
 import { Btn, cx, Empty, Icon, Pic, Row, Search, Section, Select, Slider, Tabs } from "../ui";
 import { MediaPanel } from "../modules/media";
 import { importFiles } from "../modules/media/services";
 import { Mcp } from "./Mcp";
 import { ColourPanel } from "./Colour";
+import { Custom } from "./Custom";
 import { Layers } from "./Layers";
 import { Cameras } from "./Cameras";
 import { Mixer } from "./Mixer";
@@ -80,6 +81,12 @@ function Where() {
   const a = cut.edge === "in" ? j.find((x) => x.c.id === cut.clip)?.a : undefined;
   return <div className="target"><b title={cutName(cut, f.clip, a)}>{cutName(cut, f.clip, a)}</b><button className="link" onClick={() => put({ cut: null })}>Done</button></div>;
 }
+/** Ready-made filters, and Custom: the colours of a picture or clip of your own. */
+let filters0: "ready" | "custom" = "ready";
+function Filters({ items }: { items: EffectDef[] }) {
+  const [t, set] = useState(filters0);
+  return <><header className="ph"><h2>Filters</h2></header><Tabs tabs={[["ready", "Filters"], ["custom", "Custom"]]} value={t} onChange={(v) => { filters0 = v; set(v); }} />{t === "custom" ? <Custom /> : <Library key="filters" bare kind="effect" title="Filters" items={items} top={<Target />} />}</>;
+}
 /** The chosen tools panel, or always the same one when it has a section of its own. */
 export const Panel = (o: { only?: Tab }) => <Suspense fallback={null}><Chosen {...o} /></Suspense>;
 function Chosen({ only }: { only?: Tab }) {
@@ -87,7 +94,7 @@ function Chosen({ only }: { only?: Tab }) {
   switch (tab) {
     case "media": return <MediaHome />; case "templates": return <Templates />;
     case "effects": return <Library kind="effect" title="Effects" items={fx(false)} top={<Target />} />;
-    case "filters": return <Library key="filters" kind="effect" title="Filters" items={fx(true)} top={<Target />} />;
+    case "filters": return <Filters items={fx(true)} />;
     case "transitions": return <Library kind="transition" title="Transitions" items={lib.transitions} top={<Where />} />;
     case "text": return <TextPanel />; case "layers": return <Layers />; case "keyframes": return <KeyPanel />;
     case "elements": return <Elements />;

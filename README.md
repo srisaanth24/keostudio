@@ -10,8 +10,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.15.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.15.0/KEO-Studio-0.15.0-Mac.dmg) (about 658 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.15.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.15.0/KEO-Studio-0.15.0-Windows-Setup.exe) (about 658 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.16.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.16.0/KEO-Studio-0.16.0-Mac.dmg) (about 658 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.16.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.16.0/KEO-Studio-0.16.0-Windows-Setup.exe) (about 658 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -36,10 +36,10 @@ The warnings appear once, because the apps are not signed with a paid developer 
 |---|---|
 | **Edit** | Layers, split, trim, duplicate, markers, speed ramps, split screens, blend modes, ten ready-made masks, safe zones for 9:16, 4:5, 1:1 and 16:9 |
 | **Import** | Each new video asks how you want it: only a part, trimmed, or as it is |
-| **Workspace** | Every section goes anywhere: drag the timeline, player and panels to any side, let them float, or give a panel its own section. Tools are picture tiles, four in a row, and the video can play on a dark, blurred background |
+| **Workspace** | Every section goes anywhere: drag the timeline, player and panels to any side, let them float, or give a panel its own section. Tools are picture tiles, four in a row, and full screen shows only the video on black |
 | **Text** | Plain text, headings and lists, two outlines, shadow, glow, highlight, curve, coloured words, and ready styles |
 | **Objects** | Shapes, arrows, frames, icons, stickers and large emoji, plus colour, moving and blurred backgrounds |
-| **Library** | 489 effects, 223 filters, 199 transitions, 159 clip animations, 122 text styles and 71 text animations with moving previews, and twenty templates |
+| **Library** | 544 effects, 280 filters, 248 transitions, 210 clip animations, 173 text styles and 71 text animations with moving previews, and twenty templates |
 | **Captions** | Automatic captions in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and more, in their own or English letters |
 | **Translation** | Captions into 102 languages, offline and free, with the same timing |
 | **Transcript** | Read what is said and cut the video by its words |
@@ -50,9 +50,9 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | **Steady** | Takes the shake out of handheld video |
 | **Slow motion** | Missing pictures are drawn in between, so slow video stays smooth |
 | **Movement** | Keyframes by hand or automatic, tools that copy, repeat, reverse and mirror them, movement that follows the sound, 33 ready moves, twenty curves and your own, a drawing pen, motion tracking |
-| **3D** | A camera with real depth and focus, and 3D turns for any layer |
+| **3D** | A camera with real depth and focus, 36 ready shots that join into longer ones, and 3D turns for any layer. **3D photo** cuts a person out of a picture and moves a camera past them |
 | **Motion graphics** | Nineteen, such as name tags, charts, counters, countdowns, tickers and credits |
-| **Colour** | Wheels for shadows, midtones and highlights, scopes, auto colour |
+| **Colour** | Wheels for shadows, midtones and highlights, scopes, auto colour, 30 looks. **Custom** copies the light and colours of any picture or clip to your timeline |
 | **Record** | Your voice or your screen, straight into the project |
 | **Export** | H.264, H.265, AV1 and ProRes, where the computer supports them. Also GIF, or only the sound |
 | **Pictures that explain** | Tools, blend modes, masks, looks, speed ramps and equaliser settings are shown as pictures instead of described in words |
@@ -62,7 +62,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 |---|---|
 | ![Motion graphics](docs/pictures/graphics.jpg) | ![3D camera](docs/pictures/space.jpg) |
 | ![Cameras](docs/pictures/cameras.jpg) | ![Mixer](docs/pictures/mixer.jpg) |
-| ![Ask KEO](docs/pictures/ask.jpg) | ![Keyboard shortcuts](docs/pictures/keys.jpg) |
+| ![Custom: copy the colours of a picture](docs/pictures/custom.jpg) | ![Ask KEO](docs/pictures/ask.jpg) |
 
 ## Good to know
 
@@ -84,7 +84,7 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 89 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 91 tools cover editing, media, settings, panels, versions, captions, templates and exports.
 They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops

@@ -173,16 +173,19 @@ pub fn effects() -> Vec<EffectDef> {
     ]
 }
 
-const TONE: &str = r#"
-fn sat(c: vec3f, s: f32) -> vec3f { return mix(vec3f(luma(c)), c, s); }
-fn con(c: vec3f, k: f32) -> vec3f { let x = clamp(c, vec3f(0.0), vec3f(1.0)); return mix(x, x * x * (3.0 - 2.0 * x), k); }
-fn lift(c: vec3f, lo: f32, hi: f32) -> vec3f { return lo + c * (hi - lo); }
-fn tone(c: vec3f, sh: vec3f, hi: vec3f) -> vec3f { let l = clamp(luma(c), 0.0, 1.0); let t = l * l * (3.0 - 2.0 * l); return c + sh * (1.0 - t) + hi * t; }
-fn gam(c: vec3f, g: f32) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(g)); }
+/// The parts every filter is made of. P(1), the power, pushes each part further in its own direction, so a filter keeps its character and shows it.
+pub(super) const TONE: &str = r#"
+fn sat(c: vec3f, s: f32) -> vec3f { return mix(vec3f(luma(c)), c, max(s + (s - 1.0) * 0.45 * P(1), 0.0)); }
+fn con(c: vec3f, k: f32) -> vec3f { let x = clamp(c, vec3f(0.0), vec3f(1.0)); return mix(x, x * x * (3.0 - 2.0 * x), min(k * (1.0 + 0.5 * P(1)), max(k, 1.15))); }
+fn lift(c: vec3f, lo: f32, hi: f32) -> vec3f { let w = 1.0 + 0.5 * P(1); let a = lo * w; return a + c * (1.0 - (1.0 - hi) * w - a); }
+fn tone(c: vec3f, sh: vec3f, hi: vec3f) -> vec3f { let l = clamp(luma(c), 0.0, 1.0); let t = l * l * (3.0 - 2.0 * l); let w = 1.0 + 1.3 * P(1); let g = (sh * (1.0 - t) + hi * t) * w; return c + g - luma(g) * 0.4 * P(1); }
+fn gam(c: vec3f, g: f32) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(pow(g, 1.0 + 0.5 * P(1)))); }
 "#;
+/// Clips coloured before this control existed keep the look they had.
+pub(super) fn power() -> super::ParamDef { super::ParamDef { before: Some(0.0), ..s("power", "Power", 0.0, 2.0, 1.0, "") } }
 /// A filter is one colour formula for `c`, 0..1, with a single strength control.
 pub(super) fn f(id: &str, name: &str, category: &str, formula: &str) -> EffectDef {
-    let mut d = e(&format!("filter_{id}"), name, category, "One-click colour filter", vec![s("strength", "Strength", 0.0, 1.0, 0.85, "")],
+    let mut d = e(&format!("filter_{id}"), name, category, "One-click colour filter", vec![s("strength", "Strength", 0.0, 1.0, 1.0, ""), power()],
         &[&format!("{TONE}fn fx(uv: vec2f) -> vec4f {{ let o = tex(uv); let c = clamp(o.rgb / max(o.a, 0.001), vec3f(0.0), vec3f(1.0)); let r = clamp({formula}, vec3f(0.0), vec3f(1.0)); return vec4f(mix(c, r, P(0)) * o.a, o.a); }}")]);
     d.group = "filter".into();
     d

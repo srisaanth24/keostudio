@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowDownToLine, Bug, ChevronDown, ChevronRight, Copy, ExternalLink, History, Lightbulb } from "lucide-react";
+import { ArrowDownToLine, ChevronDown, ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { leave } from "./App";
 import { call, inApp, openLink, PC } from "./api";
-import { app, fail, put, setting, toast, useApp } from "./hooks";
+import { app, fail, put, setting, toast, useApp, type MenuItem } from "./hooks";
 import { bytes } from "./types";
-import { Btn, cx, Modal, Row, Tabs, Toggle } from "./ui";
+import { Btn, cx, menu, Modal, Row, Tabs, Toggle } from "./ui";
 
 export const RELEASES = "https://github.com/srisaanth24/keostudio/releases";
 export const ISSUES = "https://github.com/srisaanth24/keostudio/issues";
@@ -94,13 +94,15 @@ export function Feedback({ shut, about }: { shut: () => void; about: "bug" | "id
       {bug && <Row label="Add the version" hint={info || "Which KEO Studio and which system"}><Toggle label="Add the version" on={tell} onChange={setTell} /></Row>}
       <p className="mute">This opens a filled-in page on GitHub in your browser. Nothing is sent until you press the button there. You need a GitHub account, and everyone can read what you post, so leave out names and private details.</p></div></Modal>;
 }
-/** The row of buttons on the opening screen. */
-export function HomeLinks() {
-  const u = useUpdate(), part = u.busy === "load" && u.total ? ` ${Math.round((u.got / u.total) * 100)}%` : "", news = !!u.found && !u.found.older;
-  return <nav className="homelinks" aria-label="Updates and feedback"><button className={cx(news && "news")} title="Get a new version, or go back to an older one" onClick={() => (u.found || u.busy ? put({ modal: { kind: "update" } }) : checkUpdates())}><ArrowDownToLine size={15} /><b>Updates</b><span>{u.busy === "load" ? `Downloading${part}` : news ? `${u.found!.version} is here` : "Look for a new version"}</span></button>
-    <button onClick={() => put({ modal: { kind: "update", tab: "all" } })}><History size={15} /><b>Go back</b><span>Return to an older version</span></button>
-    <button onClick={() => put({ modal: { kind: "feedback", about: "idea" } })}><Lightbulb size={15} /><b>Request a feature</b><span>Tell us what is missing</span></button>
-    <button onClick={() => put({ modal: { kind: "feedback", about: "bug" } })}><Bug size={15} /><b>Report a bug</b><span>Tell us what went wrong</span></button></nav>;
+/** The opening screen has one button for everything about versions and feedback. It lights up when a new version is out. */
+export function UpdateMenu() {
+  const u = useUpdate(), news = !!u.found && !u.found.older, part = u.busy === "load" && u.total ? ` ${Math.round((u.got / u.total) * 100)}%` : "";
+  const items = (): MenuItem[] => [
+    { label: u.busy === "load" ? `Downloading${part}` : news ? `Get KEO Studio ${u.found!.version}` : "Look for updates", run: () => (u.found || u.busy ? put({ modal: { kind: "update" } }) : checkUpdates()) },
+    { label: "Go back to an older version", run: () => put({ modal: { kind: "update", tab: "all" } }) }, { label: "What is new", run: () => put({ modal: { kind: "news" } }) },
+    { label: "Look for updates when KEO opens", on: app().settings.updates !== false, run: () => setting("updates", app().settings.updates === false) }, null,
+    { label: "Request a feature", run: () => put({ modal: { kind: "feedback", about: "idea" } }) }, { label: "Report a bug", run: () => put({ modal: { kind: "feedback", about: "bug" } }) }];
+  return <Btn kind={news ? "main" : undefined} title="New versions, older versions, ideas and bug reports" onClick={(e: any) => { const b = e.currentTarget.getBoundingClientRect(); menu({ clientX: b.left, clientY: b.bottom + 4, preventDefault() {}, currentTarget: e.currentTarget }, items()); }}><ArrowDownToLine size={14} />{u.busy === "load" ? `Updating${part}` : news ? `Update to ${u.found!.version}` : "Updates"}<ChevronDown size={12} /></Btn>;
 }
 export function UpdateRows() {
   const on = useApp((s) => s.settings.updates) !== false, f = useUpdate((s) => s.found);

@@ -155,6 +155,29 @@ fn seat_all(s: &mut Sequence, items: Vec<(Id, Clip)>, mode: PlaceMode) {
     groups.sort_by_key(|g| at(s, &g.0));
     for (t, l) in groups { let i = at(s, &t); seat(s, i, l, mode); }
 }
+/// Adds a movement that was built from frame 0 onto an earlier animation, from frame `at` on. Where both overlap they are summed, so the speed never jumps.
+fn join<T: Clone, const N: usize>(new: &mut T, old: &T, at: i64, n: i64, duration: i64, parts: impl Fn(&mut T) -> [&mut Param; N]) {
+    let mut before = old.clone();
+    for (q, o) in parts(new).into_iter().zip(parts(&mut before)) {
+        if !q.animated() { *q = o.clone(); continue; }
+        let first = q.at(0.0);
+        let end = (at + n - 1).min(duration - 1);
+        let mut keys: Vec<Keyframe> = o.keyframes.iter().filter(|k| k.frame < at).copied().collect();
+        if o.keyframes.iter().all(|k| k.frame <= at) {
+            // Nothing else moves here, so the movement keeps its own few keyframes.
+            let v = o.at(at as f64);
+            keys.extend(q.keyframes.iter().map(|k| Keyframe { frame: k.frame + at, value: v + k.value - first, easing: k.easing }));
+        } else {
+            let sum = |f: i64| o.at(f as f64) + q.at((f - at) as f64) - first;
+            // The key before the join must still reach the old value there.
+            if let (Some(l), true) = (keys.last().copied(), at > 0) { let gap = at - l.frame; if gap > 1 { keys.extend((l.frame + 1..at).step_by(2).map(|f| Keyframe { frame: f, value: o.at(f as f64), easing: Easing::Linear })); } }
+            let mut f = at;
+            while f < end { keys.push(Keyframe { frame: f, value: sum(f), easing: Easing::Linear }); f += 2; }
+            keys.push(Keyframe { frame: end, value: sum(end), easing: Easing::Linear });
+        }
+        q.set_keys(keys);
+    }
+}
 fn ripple(t: &mut Track, from: i64, by: i64) { for c in t.clips.iter_mut().filter(|c| c.start >= from) { c.start += by; } }
 
 /// Choose a track for a new clip: the requested one, else a free one of the right kind, else a new one on top.
@@ -298,7 +321,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
                 }
             }
         }
-        Animate3d { clip_id, movement, amount, easing } => {
+        Animate3d { clip_id, movement, amount, easing, from, length } => {
             let a = finite(amount, "amount")?.clamp(0.0, 1.0);
             let far = camera_distance(p.settings.width as f64, p.settings.height as f64);
             let (w, h) = (p.settings.width as f64, p.settings.height as f64);
@@ -307,10 +330,14 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let cam = c.camera.is_some();
             if !cam && matches!(c.source, ClipSource::Adjustment) { return invalid("Only pictures, titles, elements and the 3D camera can move in 3D"); }
             if !cam && c.media_id().is_some() && c.duration < 1 { return invalid("The clip is too short"); }
-            let end = (c.duration - 1).max(1);
+            let whole = (c.transform.clone(), c.camera.clone());
+            // A shot that joins the one before begins a little earlier, so the first is still slowing down while the next speeds up.
+            let joined = from.map(|f| { let f = f.clamp(0, (c.duration - 2).max(0)); let n = length.unwrap_or(c.duration - f).clamp(2, (c.duration - f).max(2)); let lead = if f > 0 { (n / 4).min(f).min((rate * 0.6) as i64) } else { 0 }; (f - lead, n + lead) });
+            let span = joined.map_or(c.duration, |j| j.1);
+            let end = (span - 1).max(1);
             let key = |x: f64, y: f64| { let mut q = Param::from(x); q.set_keys(vec![Keyframe { frame: 0, value: x, easing }, Keyframe { frame: end, value: y, easing: Easing::Linear }]); q };
-            let many = |f: &dyn Fn(f64) -> f64, step: f64| { let n = ((c.duration as f64 / (rate * step)).ceil() as i64).clamp(2, 400); let mut q = Param::from(f(0.0)); q.set_keys((0..=n).map(|i| { let t = i as f64 / n as f64; Keyframe { frame: (end as f64 * t).round() as i64, value: f(t), easing: Easing::EaseInOut } }).collect()); q };
-            let secs = c.duration as f64 / rate;
+            let many = |f: &dyn Fn(f64) -> f64, step: f64| { let n = ((span as f64 / (rate * step)).ceil() as i64).clamp(2, 1600); let mut q = Param::from(f(0.0)); q.set_keys((0..=n).map(|i| { let t = i as f64 / n as f64; Keyframe { frame: (end as f64 * t).round() as i64, value: f(t), easing: Easing::EaseInOut } }).collect()); q };
+            let secs = span as f64 / rate;
             // Moving in is further along for a camera and nearer for a layer.
             let near = if cam { 1.0 } else { -1.0 };
             let side = if cam { 1.0 } else { -1.0 };
@@ -337,16 +364,61 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
                     let q = 1.0 - a * 0.6; k.lens = key(50.0, 50.0 * q); t.z = key(0.0, far * (1.0 - q));
                 }
                 Handheld => {
-                    let wave = |p: f64, r: f64| move |x: f64| { let s = x * secs; ((s * 1.9 * r + p).sin() + (s * 3.1 * r + p * 2.3).sin() * 0.6 + (s * 5.3 * r + p * 0.7).sin() * 0.3) / 1.9 };
-                    let (f, g, u, v, z) = (wave(0.4, 1.0), wave(2.1, 1.15), wave(3.3, 0.8), wave(5.2, 0.9), wave(1.2, 0.6));
-                    t.rotation_y = many(&|x| f(x) * a * 6.0, 0.2); t.rotation_x = many(&|x| g(x) * a * 5.0, 0.2); t.rotation = many(&|x| u(x) * a * 2.5, 0.25);
-                    t.x = many(&|x| base.0 + v(x) * w * a * 0.02, 0.2); t.y = many(&|x| base.1 + z(x) * h * a * 0.02, 0.2);
+                    // A slow sway, the hand itself and a fine tremble; the turning follows the hand a moment later.
+                    let wave = |p: f64, r: f64| move |x: f64| { let s = x * secs * r; 0.6 * (s * 3.4 + p).sin() * (0.7 + 0.3 * (s * 1.3 + p * 1.7).sin()) + 0.3 * (s * 12.1 + p * 2.3).sin() * (0.6 + 0.4 * (s * 2.9 + p).sin()) + 0.1 * (s * 29.0 + p * 0.7).sin() };
+                    let late = 0.09 / secs.max(0.1);
+                    let (f, g, u) = (wave(0.4, 1.0), wave(2.1, 1.1), wave(3.3, 0.8));
+                    t.x = many(&|x| base.0 + f(x) * w * a * 0.022, 0.05); t.y = many(&|x| base.1 + g(x) * h * a * 0.022, 0.05);
+                    t.rotation_y = many(&|x| f(x - late) * a * 5.0, 0.05); t.rotation_x = many(&|x| g(x - late) * a * 4.0, 0.05); t.rotation = many(&|x| u(x - late) * a * 2.2, 0.05);
                 }
                 Swing => t.rotation_y = many(&|x| (x * secs * 5.0).cos() * a * 70.0 * (-x * secs * 0.9).exp(), 0.12),
                 Turn => t.rotation_y = key(0.0, 360.0 * (a * 2.5).round().max(1.0)),
                 Tumble => { let n = 360.0 * (a * 2.5).round().max(1.0); t.rotation_x = key(0.0, n); t.rotation = key(0.0, n * 0.5); }
                 Float => { t.rotation_y = many(&|x| (x * secs * 1.1).sin() * a * 28.0, 0.25); t.rotation_x = many(&|x| (x * secs * 0.8 + 1.0).sin() * a * 18.0, 0.25); t.y = many(&|x| base.1 + (x * secs * 1.4).sin() * h * a * 0.03, 0.25); }
+                ArcReveal => { t.rotation_y = key(-turn, turn); t.x = key(base.0 - side * w * a * 0.12, base.0 + side * w * a * 0.12); }
+                LiftUp => t.y = key(base.1 + side * h * a * 0.5, base.1 - side * h * a * 0.5),
+                LowerDown => t.y = key(base.1 - side * h * a * 0.5, base.1 + side * h * a * 0.5),
+                GlideLeft => { t.x = key(base.0 + side * w * a * 0.45, base.0 - side * w * a * 0.45); t.rotation_y = key(turn * 0.3, -turn * 0.3); }
+                GlideRight => { t.x = key(base.0 - side * w * a * 0.45, base.0 + side * w * a * 0.45); t.rotation_y = key(-turn * 0.3, turn * 0.3); }
+                CraneReveal => { t.y = key(base.1 + side * h * a * 0.6, base.1 - side * h * a * 0.15); t.z = key(base.2 + near * far * a * 0.45, base.2); t.rotation_x = key(-tilt * 0.8, tilt * 0.5); }
+                SpiralIn => { t.z = key(base.2 - near * far * a * 0.5, base.2 + near * far * a * 0.35); t.rotation_y = key(-turn * 1.1, 0.0); t.rotation = key(-a * 28.0, 0.0); }
+                SpiralOut => { t.z = key(base.2 + near * far * a * 0.35, base.2 - near * far * a * 0.5); t.rotation_y = key(0.0, turn * 1.1); t.rotation = key(0.0, a * 28.0); }
+                Overhead => { t.rotation_x = key(0.0, (a * 150.0).min(80.0)); t.rotation_y = key(0.0, turn * 0.5); t.z = key(base.2, base.2 - near * far * a * 0.2); }
+                GroundRise => { t.rotation_x = key(-(a * 110.0).min(70.0), tilt * 0.25); t.y = key(base.1 + side * h * a * 0.35, base.1); t.z = key(base.2 + near * far * a * 0.3, base.2); }
+                FocusPull | FocusAway => {
+                    let Some(k) = &mut c.camera else { return invalid("Pulling focus needs a 3D camera") };
+                    let (deep, soft) = (far * 0.75, 25.0 + a * 75.0);
+                    k.focus = if matches!(movement, FocusPull) { key(deep, 0.0) } else { key(0.0, deep) }; k.blur = match joined { Some((f, _)) => key(k.blur.at(f as f64), soft), None => soft.into() }; t.z = key(base.2, base.2 + far * a * 0.12);
+                }
+                Suspense => {
+                    t.z = key(base.2 - near * far * a * 0.18, base.2 + near * far * a * 0.28); t.x = key(base.0, base.0 + side * w * a * 0.08); t.rotation = key(0.0, -a * 7.0);
+                    if let Some(k) = &mut c.camera { k.lens = key(50.0, 50.0 + a * 30.0); }
+                }
+                VertigoOut => {
+                    let Some(k) = &mut c.camera else { return invalid("Vertigo needs a 3D camera") };
+                    let q = 1.0 - a * 0.6; k.lens = key(50.0 * q, 50.0); t.z = key(far * (1.0 - q), 0.0);
+                }
+                // Swings in fast, goes a little too far and settles.
+                WhipTurn => { let f = move |x: f64| { let s = x * secs; -(1.0 + s * 3.0) * (-s * 6.5).exp() * (s * 5.0).cos() }; t.rotation_y = many(&|x| f(x) * a * 150.0, 0.04); t.x = many(&|x| base.0 + side * f(x) * w * a * 0.35, 0.04); }
+                Pendulum => { t.rotation_y = many(&|x| (x * secs * 1.6).sin() * a * 55.0, 0.15); t.rotation = many(&|x| (x * secs * 1.6 - 0.5).sin() * a * 6.0, 0.15); }
+                Drone => {
+                    t.rotation_y = many(&|x| ((x - 0.5) * 1.6 + 0.12 * (x * secs * 0.9).sin()) * a * 50.0, 0.2); t.rotation_x = many(&|x| a * (34.0 - 12.0 * x + 4.0 * (x * secs * 0.7).sin()), 0.2);
+                    t.z = many(&|x| base.2 + near * far * a * (0.35 * x - 0.15), 0.2); t.y = many(&|x| base.1 + (x * secs * 1.3).sin() * h * a * 0.03, 0.2); t.rotation = many(&|x| (x * secs * 0.8 + 0.6).sin() * a * 5.0, 0.2);
+                }
+                Walk => {
+                    // Two steps a second: the head drops on each step and leans to the side of the foot.
+                    let step = move |x: f64| x * secs * std::f64::consts::PI * 1.9;
+                    t.y = many(&|x| base.1 + (step(x).sin().abs() - 0.5) * h * a * 0.05, 0.05); t.x = many(&|x| base.0 + step(x).cos() * w * a * 0.018, 0.05);
+                    t.rotation = many(&|x| step(x - 0.03 / secs.max(0.1)).cos() * a * 2.4, 0.05); t.z = many(&|x| base.2 + near * far * a * 0.45 * x, 0.2);
+                }
+                Quake => {
+                    let n = move |x: f64, p: f64| { let s = x * secs; let e = 0.35 + 0.65 * (0.5 + 0.5 * (s * 2.1).sin()).powi(2); e * (0.6 * (s * 41.0 + p).sin() + 0.4 * (s * 67.0 + p * 3.1).sin()) };
+                    t.x = many(&|x| base.0 + n(x, 0.3) * w * a * 0.05, 0.03); t.y = many(&|x| base.1 + n(x, 1.9) * h * a * 0.06, 0.03); t.rotation = many(&|x| n(x, 4.0) * a * 5.0, 0.03); t.rotation_x = many(&|x| n(x, 2.7) * a * 6.0, 0.03);
+                }
+                FlyThrough => { t.z = key(base.2 - near * far * a * 0.4, base.2 + near * far * (0.4 + a * 0.5)); if let Some(k) = &mut c.camera { k.lens = key(50.0, 50.0 - a * 22.0); } t.rotation_y = key(-turn * 0.25, turn * 0.15); }
+                DutchPush => { t.rotation = key(0.0, a * 34.0); t.z = key(base.2, base.2 + near * far * a * 0.45); t.rotation_y = key(0.0, -turn * 0.3); }
             }
+            if let Some((at, n)) = joined.filter(|_| from.is_some_and(|f| f > 0)) { join(&mut t, &whole.0, at, n, c.duration, |t| [&mut t.x, &mut t.y, &mut t.z, &mut t.rotation_x, &mut t.rotation_y, &mut t.rotation]); if let (Some(k), Some(o)) = (&mut c.camera, &whole.1) { join(k, o, at, n, c.duration, |k| [&mut k.lens, &mut k.focus, &mut k.blur]); for f in &mut k.lens.keyframes { f.value = f.value.clamp(12.0, 200.0); } } }
             c.transform = t;
         }
         RemoveClips { clip_ids, ripple: r } => {

@@ -49,11 +49,11 @@ export function AnimationSection({ c }: { c: Clip }) {
 }
 export function Animations({ c }: { c: Clip }) {
   const lib = useApp((s) => s.lib)!, n = useApp((s) => s.sel.length), [slot, setSlot] = useState<Slot>("in"), [q, setQ] = useState(""), [cat, setCat] = useState("all"), on = animationOf(c, slot);
-  const every = lib.animations.filter((a) => a.combo === (slot === "combo")), cats = [...new Set(every.map((a) => a.category))], group = cats.includes(cat) ? cat : "all", list = every.filter((a) => (group === "all" || a.category === group) && (a.name + a.category).toLowerCase().includes(q.trim().toLowerCase()));
+  const every = lib.animations.filter((a) => a.combo === (slot === "combo")), cats = [...new Set(every.map((a) => a.category))], group = cats.includes(cat) || cat === "new" ? cat : "all", list = every.filter((a) => (group === "all" || (group === "new" ? a.new : a.category === group)) && (a.name + a.category).toLowerCase().includes(q.trim().toLowerCase()));
   if (!canAnimate(c)) return <Empty title="Nothing to animate">An adjustment layer has no picture of its own. Select a video, photo, text or element.</Empty>;
   return <><Tabs tabs={SLOTS.map(([s, l]) => [s, animationOf(c, s) ? `${l} ●` : l] as [Slot, string])} value={slot} onChange={setSlot} /><p className="mute pad">{VERB[slot]}{n > 1 ? ` Applies to all ${n} selected clips.` : ""}</p>
     {on && <div className="pad"><AnimationCard c={c} slot={slot} /></div>}
-    <Search value={q} onChange={setQ} placeholder="Search animations" /><Tabs pills tabs={[["all", "All"], ...cats.map((x) => [x, x] as [string, string])]} value={group} onChange={setCat} />
+    <Search value={q} onChange={setQ} placeholder="Search animations" /><Tabs pills tabs={[["all", "All"], ["new", "New"], ...cats.map((x) => [x, x] as [string, string])]} value={group} onChange={setCat} />
     <div className="grid anims">{!q && group === "all" && <div className={cx("tile", !on && "on")}><button className="hit nil" aria-label="No animation" aria-pressed={!on} disabled={!on} onClick={() => apply(null, slot)}>None</button><span>None</span></div>}
       {list.map((a) => <div key={a.id} className={cx("tile", on?.kind === a.id && "on")} title={a.name}><button className="hit" aria-label={a.name} aria-pressed={on?.kind === a.id} onClick={() => apply(a, slot)}><Pic strip={slot} args={{ kind: "animation", id: `${slot}:${a.id}` }} /></button><span>{a.name}</span></div>)}</div>
     {!list.length && <Empty title="Nothing found">Try another word or group. <Btn onClick={() => { setQ(""); setCat("all"); }}>Show all</Btn></Empty>}</>;

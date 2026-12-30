@@ -200,6 +200,10 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
         "hide_face" => task("hide_face", json!({"clip": need("clip_id")?, "effect": if a["style"] == "blur" { "gaussian_blur" } else { "pixelate" }})),
         "steady_video" => task("steady", json!({"clip": need("clip_id")?, "strength": a["strength"].as_f64().unwrap_or(0.5)})),
         "reframe" => task("reframe", json!({"clips": many("clip_ids")?})),
+        "custom_color" => {
+            let from = if let Some(c) = a["from_clip_id"].as_str() { json!({"clip": c}) } else if let Some(m) = a["from_media_id"].as_str() { json!({"media": m}) } else { return invalid("Say where the colours come from: from_media_id or from_clip_id") };
+            task("custom_color", json!({"from": from, "clips": a["clip_ids"], "strength": a["strength"], "how": {"light": a["light"].as_f64().unwrap_or(0.7), "color": a["color"].as_f64().unwrap_or(1.0), "skin": a["keep_skin"].as_f64().unwrap_or(0.7)}}))
+        }
         "auto_color" => task("auto_color", json!({"clips": many("clip_ids")?})),
         "remove_silence" => task("silence", json!({"clips": many("clip_ids")?, "threshold": a["threshold_db"], "pause": a["min_seconds"]})),
         "split_scenes" => task("scenes", json!({"clip": need("clip_id")?})),
@@ -208,6 +212,7 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
         "sync_sound" => task("sound_sync", json!({"clips": [need("camera_clip_id")?, need("sound_clip_id")?], "mute": a["mute_camera"]})),
         "line_up_cameras" => task("cameras_line_up", json!({"clips": many("clip_ids")?})),
         "switch_camera" => { let id = need("clip_id")?; let f = a["frame"].as_i64().ok_or_else(|| KeoError::Invalid("frame is missing".into()))?; run(e, "camera_switch", &json!({"clip": id, "frame": f, "not": a["overlay_track_ids"]}))?; text(json!("Done. Clips were split there, so read their ids again with get_project")) }
+        "photo_3d" => task("photo_3d", json!({"clip": need("clip_id")?, "movement": a["movement"].as_str().unwrap_or("arc_reveal"), "amount": a["amount"]})),
         "smooth_slow_motion" => task("smooth_slow", json!({"clip": need("clip_id")?})),
         "clean_voice" => {
             let c: Vec<EditCommand> = many("clip_ids")?.into_iter().map(|clip_id| EditCommand::SetAudio { clip_id, audio: AudioPatch { noise_reduction: Some(0.7), is_voice: Some(true), ..Default::default() } }).collect();
@@ -249,7 +254,9 @@ fn language(a: &Value) -> Result<Option<String>> { match a["language"].as_str().
 struct Tool { name: &'static str, about: &'static str, input: Value, /// Only looks.
     reads: bool }
 fn title(n: &str) -> String { let s = n.replace('_', " "); s[..1].to_uppercase() + &s[1..] }
-fn list() -> Vec<Tool> {
+/// The tools never change while the app runs, so the list is put together once.
+fn list() -> &'static [Tool] { static L: OnceLock<Vec<Tool>> = OnceLock::new(); L.get_or_init(tools) }
+fn tools() -> Vec<Tool> {
     let t = |name, about, reads, p: Value, r: &[&str]| Tool { name, about, reads, input: json!({"type": "object", "properties": p, "required": r}) };
     let (s, i, n, b) = (json!({"type": "string"}), json!({"type": "integer"}), json!({"type": "number"}), json!({"type": "boolean"}));
     let l = json!({"type": "array", "items": {"type": "string"}, "minItems": 1});
@@ -273,6 +280,7 @@ fn list() -> Vec<Tool> {
         t("steady_video", "Take the camera shake out of a video clip. strength 0 to 1 says how calm the camera becomes; 0.5 is a good default.", false, json!({"clip_id": s, "strength": n}), &["clip_id"]),
         t("reframe", "Place clips so faces stay in the frame, for example after changing to vertical video.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("auto_color", "Balance exposure, contrast and white balance.", false, json!({"clip_ids": l}), &["clip_ids"]),
+        t("custom_color", "Study the light and colours of a picture, video or clip and give them to other clips. Without clip_ids every video and photo on the timeline is coloured. strength, light, color and keep_skin go from 0 to 1.", false, json!({"from_media_id": s, "from_clip_id": s, "clip_ids": l, "strength": n, "light": n, "color": n, "keep_skin": n}), &[]),
         t("translate_captions", "Put captions in another language, with the same timing and look. Call it without lines to read them, translate them yourself, then call it again with language and lines. Or set offline to true with a language, and KEO translates them on this computer. The first captions are hidden, not removed.", false, json!({"language": {"type": "string", "description": "Such as Tamil, Hindi, Telugu, Malayalam, Kannada, Tanglish or English"}, "track_id": s, "offline": b, "lines": {"type": "array", "items": {"type": "object", "properties": {"id": s, "text": s}, "required": ["id", "text"]}}, "keep_both": {"type": "boolean", "description": "Show both languages, the new one above"}}), &[]),
         t("remove_silence", "Cut quiet pauses out of speech and close the gaps.", false, json!({"clip_ids": l, "threshold_db": n, "min_seconds": n}), &["clip_ids"]),
         t("find_silence", "List the silent parts of a clip as timeline frames, without changing anything.", true, json!({"clip_id": s}), &["clip_id"]),
@@ -283,6 +291,7 @@ fn list() -> Vec<Tool> {
         t("sync_sound", "Line up a separately recorded sound clip with the camera clip that heard the same thing, and mute the camera's own sound unless told not to.", false, json!({"camera_clip_id": s, "sound_clip_id": s, "mute_camera": {"type": "boolean"}}), &["camera_clip_id", "sound_clip_id"]),
         t("line_up_cameras", "Put the recordings of several cameras of one event in step by what they heard, and keep one sound for all of them. Each camera must be on its own video track.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("switch_camera", "From this frame until the next cut, show this camera and hide the clips of the other cameras above and below it. Nothing is deleted. Name tracks that are overlays, not cameras, in overlay_track_ids.", false, json!({"clip_id": s, "frame": i, "overlay_track_ids": l}), &["clip_id", "frame"]),
+        t("photo_3d", "Turn a photo of a person into a 3D photo: the person is cut out, the background behind them is filled in, and a 3D camera moves past both. The original clip stays, switched off. movement is any movement of animate_3d, for example arc_reveal, push_in, truck_left, float, drone or suspense; amount goes from 0.02 to 1 and 0.15 is natural.", false, json!({"clip_id": s, "movement": s, "amount": n}), &["clip_id"]),
         t("smooth_slow_motion", "Work out new pictures between the recorded ones for a slowed-down video clip. Makes a new file and leaves the original as it is. Up to one minute of recording.", false, json!({"clip_id": s}), &["clip_id"]),
         t("clean_voice", "Reduce background noise and mark clips as speech.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("add_sound", "Place a built-in music bed, sound effect or ambience on an audio track.", false, json!({"sound": s, "start": i, "duration": i}), &["sound", "start"]),
@@ -297,7 +306,7 @@ fn list() -> Vec<Tool> {
         t("export_video", "Render the timeline to a new file in KEO Studio's Exports folder, all of it or from one frame to another. Existing files are never replaced.", false, json!({"name": s, "height": {"type": "integer", "description": "Shorter side in pixels: 480, 720, 1080, 1440 or 2160"}, "codec": {"enum": ["h264", "h265", "av1", "prores", "gif", "sound"], "description": "gif has no sound; sound writes only the sound"}, "container": {"enum": ["mp4", "mov", "m4a", "wav"]}, "fps": n, "bitrate_kbps": i, "sound": b, "from": i, "to": i}), &[]),
         t("check_task", "Check on an export or a tool that was still running.", true, json!({"task": s}), &["task"]),
     ];
-    v.extend(control::list());
+    v.extend(control::tools());
     // The commands refer to shared definitions, so they need the schema they came from.
     let mut e = keo_ai::commands();
     e["properties"]["summary"] = json!({"type": "string", "description": "A few words for the undo list"});
@@ -337,7 +346,7 @@ pub fn reply(v: &Value, client: &mut String) -> Option<Value> {
             Ok(json!({"protocolVersion": VERSIONS.iter().find(|x| **x == want).unwrap_or(&VERSIONS[0]), "capabilities": {"tools": {}}, "serverInfo": {"name": "keo-studio", "title": "KEO Studio", "version": env!("CARGO_PKG_VERSION")}, "instructions": GUIDE}))
         }
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({"tools": list().into_iter().map(|t| json!({"name": t.name, "title": title(t.name), "description": t.about, "inputSchema": t.input, "annotations": {"title": title(t.name), "readOnlyHint": t.reads, "destructiveHint": false, "openWorldHint": false}})).collect::<Vec<_>>()})),
+        "tools/list" => Ok(json!({"tools": list().iter().map(|t| json!({"name": t.name, "title": title(t.name), "description": t.about, "inputSchema": t.input, "annotations": {"title": title(t.name), "readOnlyHint": t.reads, "destructiveHint": false, "openWorldHint": false}})).collect::<Vec<_>>()})),
         "tools/call" => {
             let name = p["name"].as_str().unwrap_or("");
             if !list().iter().any(|t| t.name == name) { Err((-32602, format!("Unknown tool {name}"))) } else {

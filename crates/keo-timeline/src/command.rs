@@ -22,7 +22,9 @@ pub enum CameraMove { ZoomIn, ZoomOut, PanLeft, PanRight, TiltUp, TiltDown, Push
 /// Vertigo works on a camera only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum Move3d { OrbitLeft, OrbitRight, PushIn, PullOut, TruckLeft, TruckRight, CraneUp, CraneDown, Roll, FlyIn, FlyOut, Vertigo, Handheld, Swing, Turn, Tumble, Float }
+pub enum Move3d { OrbitLeft, OrbitRight, PushIn, PullOut, TruckLeft, TruckRight, CraneUp, CraneDown, Roll, FlyIn, FlyOut, Vertigo, Handheld, Swing, Turn, Tumble, Float,
+    // Shots with a name of their own; most of them join several movements.
+    ArcReveal, LiftUp, LowerDown, GlideLeft, GlideRight, CraneReveal, SpiralIn, SpiralOut, Overhead, GroundRise, FocusPull, FocusAway, Suspense, VertigoOut, WhipTurn, Pendulum, Drone, Walk, Quake, FlyThrough, DutchPush }
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SpeedPoint { /// Position in the clip, 0..1.
     pub position: f64, /// Playback rate, 0.05..20.
@@ -56,10 +58,14 @@ pub enum EditCommand {
     /// Put layers at different distances from the 3D camera, the ones behind furthest away, so they slide past each other when it moves. They look the same size as before while the camera is still. 0 puts them back on one plane.
     SpreadLayers { clip_ids: Vec<Id>, /// Distance between two layers in project pixels, 0..2000. 250 is a good default.
         distance: f64 },
-    /// Animate a clip, or the 3D camera, in three dimensions across its whole length.
+    /// Animate a clip, or the 3D camera, in three dimensions across its whole length. With `from`, the movement is added at that frame instead and carries on from wherever the one before it has got to, so several shots join without a jump.
     #[serde(rename = "animate_3d")]
     Animate3d { clip_id: Id, movement: Move3d, /// 0.1 subtle .. 1 strong; 0.4 is a good default.
-        amount: f64, #[serde(default)] easing: Easing },
+        amount: f64, #[serde(default)] easing: Easing,
+        /// Frame in the clip where this movement begins. Empty replaces the whole animation.
+        #[serde(default, skip_serializing_if = "Option::is_none")] from: Option<i64>,
+        /// How many frames it takes; empty lasts to the end of the clip.
+        #[serde(default, skip_serializing_if = "Option::is_none")] length: Option<i64> },
     /// Remove clips. With ripple, later clips close the gap.
     RemoveClips { clip_ids: Vec<Id>, #[serde(default)] ripple: bool },
     /// Move a clip to a new start and optionally another track of the same kind.

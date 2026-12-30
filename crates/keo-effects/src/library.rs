@@ -3,13 +3,13 @@
 use super::{EffectDef, ParamDef, ParamKind};
 
 pub(super) fn s(id: &str, name: &str, min: f64, max: f64, default: f64, unit: &str) -> ParamDef {
-    ParamDef { id: id.into(), name: name.into(), min, max, default, unit: unit.into(), kind: ParamKind::Slider }
+    ParamDef { id: id.into(), name: name.into(), min, max, default, unit: unit.into(), kind: ParamKind::Slider, before: None }
 }
 pub(super) fn t(id: &str, name: &str, on: bool) -> ParamDef {
-    ParamDef { id: id.into(), name: name.into(), min: 0.0, max: 1.0, default: on as i32 as f64, unit: String::new(), kind: ParamKind::Toggle }
+    ParamDef { id: id.into(), name: name.into(), min: 0.0, max: 1.0, default: on as i32 as f64, unit: String::new(), kind: ParamKind::Toggle, before: None }
 }
 pub(super) fn c(id: &str, name: &str, rgb: u32) -> ParamDef {
-    ParamDef { id: id.into(), name: name.into(), min: 0.0, max: 16777215.0, default: rgb as f64, unit: String::new(), kind: ParamKind::Color }
+    ParamDef { id: id.into(), name: name.into(), min: 0.0, max: 16777215.0, default: rgb as f64, unit: String::new(), kind: ParamKind::Color, before: None }
 }
 pub(super) fn e(id: &str, name: &str, category: &str, description: &str, params: Vec<ParamDef>, passes: &[&str]) -> EffectDef {
     EffectDef { id: id.into(), name: name.into(), category: category.into(), description: description.into(), params, passes: passes.iter().map(|p| p.to_string()).collect(), needs_matte: false, wants_matte: false, plugin: None, group: "effect".into() }

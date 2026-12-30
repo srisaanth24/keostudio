@@ -172,15 +172,21 @@ pub fn export(p: &Arc<Project>, seq: &str, o: &Options, progress: &mut dyn FnMut
     let log = std::thread::spawn(move || { let mut s = String::new(); let _ = err.read_to_string(&mut s); s });
     let mut pipe = child.stdin.take().unwrap();
     // Encoding runs beside rendering; the short queue keeps memory use low for 8K.
-    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(if w * h > 9_000_000 { 1 } else { keo_core::machine::pick(2, 3, 4) });
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Arc<Vec<u8>>>(if w * h > 9_000_000 { 1 } else { keo_core::machine::pick(2, 3, 4) });
     let writer = std::thread::spawn(move || { for b in rx { if pipe.write_all(&b).is_err() { return false; } } true });
     // A mistake while drawing ends this export with a message, never the queue or the app.
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut r = Renderer::new(keo_core::machine::pick(96, 256, 384).min(if w * h > 9_000_000 { 160 } else { 384 }))?;
         r.strict = true; r.best_matte = true;
+        let s = p.sequence(seq).ok_or_else(|| KeoError::NotFound(format!("sequence {seq}")))?;
+        let mut last: Option<(i64, Arc<Vec<u8>>)> = None;
         for n in 0..total {
             let t = from + ((n as f64 * p.settings.fps.fps() / fps.fps()) + 1e-6).floor() as i64;
-            let px = r.render(p, seq, t.min(to - 1), w, h)?;
+            let t = t.min(to - 1);
+            // The same moment twice, at a higher frame rate, or a moment where nothing moves: the last picture serves again.
+            let again = last.as_ref().filter(|(at, _)| *at == t || (*at == t - 1 && s.steady(p, t))).map(|(_, d)| d.clone());
+            let px = match again { Some(d) => d, None => Arc::new(r.render(p, seq, t, w, h)?) };
+            last = Some((t, px.clone()));
             if tx.send(px).is_err() { break; }
             if n % 8 == 0 { r.look_ahead(p, seq, t, w, h); }
             if !progress(n + 1, total) { return Err(KeoError::Cancelled); }

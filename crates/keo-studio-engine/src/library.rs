@@ -12,8 +12,8 @@ use serde_json::{json, Value};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextPreset { pub id: String, pub name: String, pub category: String, #[serde(default)] pub y: f64, pub text: TextProps }
 /// Texts and objects that came with this version.
-const NEW_TEXTS: &[&str] = &["summit", "green_nineties", "road_trip", "split_flap", "double_line", "love_note", "neon_blink", "neon_jelly", "kinetic_jelly", "kinetic_turn", "kinetic_magnet", "kinetic_stretch", "kinetic_cascade", "fear", "caption_flip", "caption_paper", "caption_green", "minimal_zoom", "minimal_drift", "lower_slide", "social_follow"];
-const NEW_OBJECTS: &[&str] = &["icon_mountain", "icon_sun", "icon_moon", "icon_plane", "icon_car", "icon_film", "icon_headphones", "sticker_flower", "sticker_cassette", "sticker_photo", "arrow_zigzag", "frame_corners"];
+const NEW_TEXTS: &[&str] = &["everest", "groovy", "arcade", "bubblegum", "blackletter", "magma", "ice_cut", "big_outline_fill", "sunset_bands", "stencil_crate", "velvet", "typed_dossier", "comic_boom", "sale_tag", "water_blue", "forest_ink", "trailer_gold", "space_far", "noir_shadow", "western", "horror_drip", "place_time", "vhs_label", "diner", "eighties_grid", "polaroid_note", "news_reel", "disco", "neon_green", "neon_outline", "neon_two", "neon_box", "lower_boxed_line", "lower_two_lines", "lower_glass", "lower_quote", "caption_yellow_big", "caption_neon", "caption_blocks", "caption_hot", "caption_mint", "caption_thin", "kinetic_drop", "kinetic_spin_letters", "kinetic_rumble", "kinetic_bounce_letters", "kinetic_number", "social_link", "social_part", "social_wait", "social_question"];
+const NEW_OBJECTS: &[&str] = &["hexagon_flat", "quarter", "arch", "wave_block", "ring_half", "peaks", "steps", "arrow_swoosh", "arrow_around", "arrow_both_ways", "arrow_drawn_down", "arrow_triple", "box_drawn", "stars_drawn", "frame_film", "frame_scallop", "frame_arch", "frame_brackets", "frame_ticket_big", "frame_phone", "overlay_thirds", "overlay_radar", "overlay_speed", "overlay_bars_sound", "overlay_scale", "icon_wifi", "icon_battery", "icon_globe", "icon_compass", "icon_tent", "icon_tree", "icon_wave", "icon_snowflake", "icon_umbrella", "icon_bike", "icon_game", "icon_scissors", "icon_layers", "icon_wand", "icon_target", "icon_hourglass", "icon_shield", "sticker_vinyl", "sticker_boombox", "sticker_tv", "sticker_van", "sticker_smile", "sticker_rainbow", "sticker_postcard", "sticker_washi"];
 pub fn text_presets() -> Vec<TextPreset> { serde_json::from_str(include_str!("../presets/text.json")).expect("text presets") }
 
 pub fn all() -> Value {
@@ -22,7 +22,7 @@ pub fn all() -> Value {
     json!({
         "effects": keo_effects::all().iter().map(|e| new(strip(json!(**e), "passes"), keo_effects::is_new(&e.id))).collect::<Vec<_>>(),
         "transitions": keo_transitions::all().iter().map(|e| new(strip(json!(**e), "code"), keo_transitions::is_new(&e.id))).collect::<Vec<_>>(),
-        "animations": keo_transitions::animation::all(),
+        "animations": keo_transitions::animation::all().iter().map(|a| new(json!(a), keo_transitions::animation::is_new(a.id))).collect::<Vec<_>>(),
         "elements": vector::ELEMENTS.iter().map(|e| new(json!(e), NEW_OBJECTS.contains(&e.id))).collect::<Vec<_>>(), "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
         "fonts": if vector::fonts_ready() { json!(vector::font_families()) } else { Value::Null }, "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),
         "texts": text_presets().iter().map(|t| new(json!(t), NEW_TEXTS.contains(&t.id.as_str()))).collect::<Vec<_>>(), "graphics": graphics::GRAPHICS, "scenes": demo::SCENES, "backdrops": demo::BACKDROPS, "template_categories": keo_templates::CATEGORIES,
@@ -57,7 +57,7 @@ pub fn scene_asset(scene: &str) -> Result<MediaAsset> { let mut a = keo_project:
 
 macro_rules! photos { ($($n:literal),*) => { &[$(($n, include_bytes!(concat!("../assets/", $n, ".jpg")))),*] } }
 /// Pictures only used in previews, never named like a built-in scene: made-up people and places, one for each kind of tool. "dim" ones stand behind text.
-const PHOTOS: &[(&str, &[u8])] = photos!("sample", "sample_green", "leap", "rain", "ridge_dim", "static", "scarf", "portrait", "portrait_dim", "curls", "cycle", "meadow", "boat", "taxi", "station", "stairs", "camera", "van", "dusk", "road_peak", "dark");
+const PHOTOS: &[(&str, &[u8])] = photos!("sample", "sample_green", "leap", "rain", "ridge_dim", "static", "scarf", "portrait", "portrait_dim", "curls", "cycle", "meadow", "boat", "taxi", "station", "stairs", "camera", "van", "dusk", "road_peak", "dark", "autumn", "neon", "freckles", "flags");
 fn cover_asset(name: &str) -> Result<MediaAsset> {
     let Some((n, bytes)) = PHOTOS.iter().find(|p| p.0 == name) else { return scene_asset(name) };
     let f = cache_dir("scenes").join(format!("{n}_5.jpg"));
@@ -76,7 +76,7 @@ fn cover(kind: &str, id: &str) -> &'static str {
             _ => {
             let e = keo_effects::get(id);
             let (group, category) = e.as_ref().map(|e| (e.group.as_str(), e.category.as_str())).unwrap_or_default();
-            if group == "filter" { return match category { "Portrait" => "portrait", "Movie" => "station", "Night" => "taxi", "Scenery" => "boat", "Food" => "meadow", "Retro" => "van", "Black and White" => "stairs", _ => "scarf" }; }
+            if group == "filter" { return match category { "Portrait" | "Black and White" | "Two Colours" => "freckles", "Night" => "neon", "Scenery" | "Food" | "Fantasy" | "Cinema" => "flags", _ => "autumn" }; }
             // Some effects are only visible with a person in the picture.
             if e.as_ref().is_some_and(|e| e.needs_matte) { return "sample"; }
             match category {

@@ -592,6 +592,28 @@ impl Track {
     }
 }
 impl Sequence {
+    /// Whether this moment looks exactly like the one before it, so its picture can be used again. Says no whenever that is not certain.
+    pub fn steady(&self, p: &Project, frame: i64) -> bool {
+        let calm = |c: &Clip| {
+            let still = match &c.source {
+                ClipSource::Media { media_id } => p.media(media_id).is_some_and(|m| m.is_still() && !m.offline),
+                ClipSource::Text { text } => [(text.animation_in, frame - c.start), (text.animation_out, c.end() - frame)].iter().all(|(a, k)| match a { TextAnimation::None => true, TextAnimation::Fade => *k > text.animation_frames + 1, _ => false }),
+                ClipSource::Solid { .. } | ClipSource::Shape { .. } => true,
+                _ => false,
+            };
+            let lasts = |a: &Option<Animation>| a.as_ref().map_or(0, |a| a.duration + 1);
+            still && c.camera.is_none() && c.effects.is_empty() && c.tracking.is_empty() && c.animation_combo.is_none()
+                && (c.animation_in.is_none() || frame - c.start > lasts(&c.animation_in)) && (c.animation_out.is_none() || c.end() - frame > lasts(&c.animation_out))
+                && serde_json::to_string(&(&c.transform, &c.grade, &c.masks, &c.source)).is_ok_and(|j| !j.contains("\"keyframes\""))
+        };
+        self.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden).flat_map(|t| &t.clips).filter(|c| c.enabled).all(|c| {
+            // A transition can reach past the end of its clip.
+            let [a, b] = [&c.transition_in, &c.transition_out].map(|t| t.as_ref().map_or(0, |t| t.duration + 1));
+            if (a > 0 && (frame - c.start).abs() <= a) || (b > 0 && (frame - c.end()).abs() <= b) { return false; }
+            let (now, before) = (c.contains(frame), c.contains(frame - 1));
+            now == before && (!now || calm(c))
+        })
+    }
     pub fn new(name: &str) -> Self {
         Self { id: new_id("seq"), name: name.into(), tracks: vec![Track::new(TrackKind::Video, "V1"), Track::new(TrackKind::Video, "V2"), Track::new(TrackKind::Audio, "A1"), Track::new(TrackKind::Audio, "A2")], markers: vec![] }
     }

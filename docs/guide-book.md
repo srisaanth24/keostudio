@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.15.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.16.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -694,6 +694,18 @@ Makes a picture brighter, warmer, stronger or calmer.
 2. Auto colour is a good start.
 3. Drag the big wheel towards a colour, or use Adjust for light and contrast.
 
+### Copy the colours of a picture
+
+Studies the light and colours of a picture, a video or a clip and gives them to your timeline.
+
+*On the left, under Colour.*
+
+1. Open Colour and unfold Custom, or open Custom under Filters.
+2. Choose a picture or video, or press Use the selected clip.
+3. Pick the selected clip or the whole timeline, then press Apply these colours.
+4. Match, Brightness, Colours and Keep skin decide how much is taken. Apply again after a change, or press Remove.
+5. Everything happens on this computer. Save as .cube keeps the look for other projects.
+
 ### Black and white
 
 Takes the colour out.
@@ -913,7 +925,19 @@ A camera that moves through your layers in real depth.
 1. Move the playhead to the place, open Motion, then 3D, and press Add 3D camera.
 2. Press Spread layers to put your layers at different distances.
 3. Click a move such as Orbit left or Push in. Strength decides how far it goes.
-4. On the right you set the lens, the sharp distance and every angle, each with keyframes.
+4. To build one long shot out of several, switch on From the playhead. Each move then starts at the playhead and joins the one before without a stop.
+5. On the right you set the lens, the sharp distance and every angle, each with keyframes.
+
+### 3D photo
+
+Turns a photo of a person into a small 3D scene. The person is cut out, what is behind them is filled in, and a camera moves past both.
+
+*On the left, under Motion.*
+
+1. Select a photo on the timeline.
+2. Open Motion, then 3D, and choose a movement under 3D photo.
+3. The original clip stays on the timeline, switched off, and the photo file is never changed.
+4. It works on your own computer and needs a person who stands out from the background.
 
 ### Turn a clip in 3D
 
@@ -1129,11 +1153,11 @@ Gives an upright video the whole height of the window.
 
 ### Watch without distractions
 
-Shows the video large, with everything behind it dark and blurred.
+Shows the video large, with everything around it black.
 
 1. Press the arrows at the right below the player (F). Press it again, or Esc, to go back.
 2. The buttons fade away while the video plays and come back when you move the mouse.
-3. View, Dark around the video while playing darkens the rest of the window at the usual size, too.
+3. To darken the rest of the window at the usual size too, switch on Dark around the video while playing in Settings. It is off at first.
 
 ### Customise the workspace
 
@@ -1151,14 +1175,14 @@ Every section and button can be moved, resized, hidden or given its own place.
 Gets the newest KEO Studio from GitHub. You choose when to download and install it.
 
 1. When there is a newer version, an Update button appears at the top. Download it while you keep editing, then choose Install and restart.
-2. Help, Check for updates looks straight away.
+2. On the opening screen, Updates beside Settings looks straight away. In the editor it is under Help.
 3. Every update is checked against KEO Studio's own signature before it is used.
 
 ### Go back to an older KEO Studio
 
 Puts an earlier KEO Studio in place, for when something in the new one does not suit you.
 
-1. On the opening screen press Go back, or open Help, Go back to an older version.
+1. On the opening screen press Updates and choose Go back to an older version. In the editor it is under Help.
 2. Pick a version. The arrow beside it shows what was new in it.
 3. Press Download, then Install and restart. Your projects, settings and media stay. A project that uses something new may not open in an older version, so keep a copy.
 4. Come back to the newest one with Updates.
@@ -1167,7 +1191,7 @@ Puts an earlier KEO Studio in place, for when something in the new one does not 
 
 Tells the makers of KEO Studio what is wrong or missing.
 
-1. On the opening screen press Report a bug or Request a feature. Both are under Help too.
+1. On the opening screen press Updates and choose Report a bug or Request a feature. Both are under Help too.
 2. Write what happened, or your idea, and press Open on GitHub.
 3. Read the page in your browser and post it there. KEO sends nothing by itself. You need a GitHub account, and everyone can read the post.
 

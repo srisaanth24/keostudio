@@ -5,6 +5,7 @@ mod lively;
 mod more;
 mod rich;
 mod vivid;
+mod wild;
 
 use keo_core::{invalid, Result};
 use keo_keyframes::Easing;
@@ -68,12 +69,12 @@ impl Transition {
 
 fn registry() -> &'static RwLock<Vec<Arc<TransitionDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<TransitionDef>>>> = OnceLock::new();
-    R.get_or_init(|| RwLock::new(library().into_iter().chain(more::all()).chain(bold::all()).chain(lively::all()).chain(vivid::all()).chain(rich::all()).map(Arc::new).collect()))
+    R.get_or_init(|| RwLock::new(library().into_iter().chain(more::all()).chain(bold::all()).chain(lively::all()).chain(vivid::all()).chain(rich::all()).chain(wild::all()).map(Arc::new).collect()))
 }
 /// The ones the newest version brought, shown together under "New".
 pub fn is_new(id: &str) -> bool {
     static N: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
-    N.get_or_init(|| rich::all().into_iter().map(|t| t.id).collect()).contains(id)
+    N.get_or_init(|| wild::all().into_iter().map(|t| t.id).collect()).contains(id)
 }
 pub fn all() -> Vec<Arc<TransitionDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<TransitionDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

@@ -119,7 +119,9 @@ export function Timeline() {
   const snap = (v: number[], pts: number[]) => { if (!snapOn) return null; let best: [number, number] | null = null; for (const a of v) for (const q of pts) { const d = q - a; if (Math.abs(d) * zoom < 8 && (!best || Math.abs(d) < Math.abs(best[0]))) best = [d, q]; } return best; };
   // Whatever changes the zoom, one moment stays where it is on the screen: the one under the pointer, or else the playhead.
   const pin = useRef<{ f: number; x: number } | null>(null), was = useRef(zoom);
-  const zoomTo = (z: number, cx?: number) => { const s = scroller.current!, nz = Math.min(40, Math.max(0.005, z)); if (nz === app().zoom) return; if (cx !== undefined) { const x = Math.max(0, cx - s.getBoundingClientRect().left - HEAD); if (!pin.current || Math.abs(pin.current.x - x) > 1) pin.current = { f: (x + s.scrollLeft) / was.current, x }; } put({ zoom: nz }); };
+  // Zooming out stops when the whole film takes a fifth of the room, so it never shrinks to a line.
+  const room = Math.max(120, (scroller.current?.clientWidth ?? 900) - HEAD), least = Math.min(2, Math.max(0.005, (room * 0.2) / Math.max(1, end)));
+  const zoomTo = (z: number, cx?: number) => { const s = scroller.current!, nz = Math.min(40, Math.max(Math.min(least, app().zoom), z)); if (nz === app().zoom) return; if (cx !== undefined) { const x = Math.max(0, cx - s.getBoundingClientRect().left - HEAD); if (!pin.current || Math.abs(pin.current.x - x) > 1) pin.current = { f: (x + s.scrollLeft) / was.current, x }; } put({ zoom: nz }); };
   useLayoutEffect(() => {
     const s = scroller.current!, z = was.current; if (z === zoom) return; was.current = zoom; const q = pin.current; pin.current = null;
     if (q) s.scrollLeft = q.f * zoom - q.x; else { const w = s.clientWidth - HEAD, x = now() * z - s.scrollLeft; s.scrollLeft = now() * zoom - (x >= 0 && x <= w ? x : w / 2); } see();
@@ -243,7 +245,7 @@ export function Timeline() {
       <button className="add main" data-help="add-layer" title="Add a layer over the video, or a new track" onClick={(e) => menu(e, adds)}><Plus size={13} />Layer<ChevronDown size={11} /></button><ToolBar />
       <div className="seqs">{p.sequences.length > 1 && p.sequences.map((s) => <button key={s.id} className={cx(s.id === seq.id && "on")} onClick={() => s.id !== seq.id && edit([{ operation: "open_sequence", sequence_id: s.id }], "Open sequence")}>{s.name}</button>)}</div>
       <Icon label="Layout" onClick={(e) => menu(e, layoutMenu())}><LayoutPanelTop size={14} /></Icon><Icon label="Fit timeline (⇧Z)" onClick={fit}><Maximize size={13} /></Icon>
-      <Icon label="Zoom out (-)" onClick={() => zoomTo(zoom / 1.4)}><Minus size={13} /></Icon><div className="zoomer"><Slider label="Timeline zoom" value={Math.log(zoom)} min={Math.log(0.01)} max={Math.log(24)} digits={2} num={false} home={Math.log(4)} onChange={(v) => zoomTo(Math.exp(v))} /></div><Icon label="Zoom in (+)" onClick={() => zoomTo(zoom * 1.4)}><Plus size={13} /></Icon>
+      <Icon label="Zoom out (-)" onClick={() => zoomTo(zoom / 1.4)}><Minus size={13} /></Icon><div className="zoomer"><Slider label="Timeline zoom" value={Math.log(zoom)} min={Math.log(least)} max={Math.log(24)} digits={2} num={false} home={Math.log(4)} onChange={(v) => zoomTo(Math.exp(v))} /></div><Icon label="Zoom in (+)" onClick={() => zoomTo(zoom * 1.4)}><Plus size={13} /></Icon>
     </header><ClipBar />
     <div className="scroll" ref={scroller} onScroll={see} onPointerDownCapture={pan} onAuxClick={(e) => e.preventDefault()}>
       <div className="inner" style={{ width: HEAD + width, height: Math.max(total, floor) }} onPointerDown={blank}>
@@ -261,6 +263,7 @@ export function Timeline() {
         {dg?.line != null && <div className="snap" style={{ top: RULER, left: HEAD + dg.line * zoom }} />}{dg?.fresh && <div className="fresh" style={{ top: list[0] && findClip(p, dg.ids[0])?.track.kind === "video" ? RULER : total - 30 }}>New track</div>}{dg?.over && !dg.fresh && <div className="fresh over" style={{ top: RULER }}>Goes above, so nothing is covered</div>}
         {lift && <div className="lift" style={{ top: lift.y }} />}{box && <div className="marquee" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}{hover && <div className="dropzone" style={{ left: hover.x, top: hover.y, width: hover.w, height: hover.h }} />}
         <Playhead zoom={zoom} h={Math.max(total, floor)} scroller={scroller} />
+        <div className="gutter" aria-hidden="true"><i style={{ width: HEAD }} /></div>
       </div></div><MarkerCard spot={spot} /></section>;
 }
 const NONE: [number, number] = [0, 0];

@@ -11,7 +11,7 @@ fn defaults() -> Value {
     // Ask GitHub for a newer version when the app opens
     "updates": true,
     // The user's look, and what new things start with
-    "shade": "charcoal", "corners": "soft", "app_font": "", "clip_colors": {}, "examples": true, "start_with": "home", "follow_play": true, "dim_play": true,
+    "shade": "charcoal", "corners": "soft", "app_font": "", "clip_colors": {}, "examples": true, "start_with": "home", "follow_play": true, "dark_play": false,
     "still_seconds": 5.0, "title_seconds": 4.0, "transition_seconds": 0.6,
     // Speech and translation on this computer
     "listen_with": "best", "add_translator": true, "translate_with": "", "translate_to": "ta",

@@ -14,7 +14,7 @@ export type Effect = { id: string; kind: string; enabled: boolean; params: Recor
 export type Transition = { kind: string; duration: number; easing: Easing; direction: "left" | "right" | "up" | "down"; intensity: number; motion_blur?: boolean };
 export type Slot = "in" | "out" | "combo";
 export type ClipAnimation = { kind: string; duration: number; intensity: number; offset?: number };
-export type AnimationDef = { id: string; name: string; category: string; combo: boolean; seconds: number; adjustable: boolean };
+export type AnimationDef = { new?: boolean; id: string; name: string; category: string; combo: boolean; seconds: number; adjustable: boolean };
 export type Mask = { id: string; shape: "rectangle" | "ellipse" | "polygon"; mode: string; inverted: boolean; x: Param; y: Param; width: Param; height: Param; rotation: Param; feather: Param; opacity: Param; corner_radius: number; points: [number, number][] };
 export type TextProps = { content: string; font: string; size: number; weight: number; italic: boolean; underline: boolean; uppercase: boolean; align: "left" | "center" | "right"; color: string; color2: string | null; tracking: number; line_height: number; stroke_width: number; stroke_color: string; shadow: number; shadow_color: string; shadow_distance: number; shadow_blur: number; glow: number; background: string | null; background_opacity: number; background_padding: number; background_radius: number; wrap_width: number; animation_in: string; animation_out: string; animation_frames: number; highlight_color: string;
   // Left out by the engine while they are at their usual value.

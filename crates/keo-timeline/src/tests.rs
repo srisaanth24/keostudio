@@ -298,3 +298,23 @@ fn nothing_is_covered_when_a_clip_goes_above() {
     let (q, o) = apply(&p, &[EditCommand::AddSolid { start: 10, duration: 30, track_id: Some(v1.clone()), color: "#ff0000".into() }]).unwrap();
     assert_eq!(len(&q, &a), Some((0, 60))); assert!(at(&q, &o.created[0]) > at(&q, &a));
 }
+#[test]
+fn camera_shots_join_without_a_jump() {
+    let p = project();
+    let mut q = p.clone();
+    let run = |q: &mut Project, v: serde_json::Value| { let c: EditCommand = serde_json::from_value(v).unwrap(); let (n, o) = apply(q, &[c]).unwrap(); *q = n; o.created };
+    let id = run(&mut q, serde_json::json!({"operation":"add_camera","start":0,"duration":240})).last().unwrap().clone();
+    for (m, f) in [("arc_reveal", 0), ("push_in", 70), ("crane_up", 130), ("handheld", 190)] { run(&mut q, serde_json::json!({"operation":"animate_3d","clip_id":id,"movement":m,"amount":0.5,"from":f,"length":70})); }
+    let c = q.sequences[0].tracks.iter().flat_map(|t| &t.clips).find(|c| c.id == id).unwrap();
+    let t = &c.transform;
+    let (w, far) = (q.settings.width as f64, camera_distance(q.settings.width as f64, q.settings.height as f64));
+    for (name, k, most) in [("x", &t.x, w * 0.05), ("y", &t.y, w * 0.05), ("z", &t.z, far * 0.03), ("turn", &t.rotation_y, 3.0), ("height", &t.rotation_x, 3.0)] {
+        for f in 1..240 { let d = (k.at(f as f64) - k.at(f as f64 - 1.0)).abs(); assert!(d < most, "{name} jumps by {d} at {f}"); }
+    }
+    // The second shot carries on from where the first one ended.
+    assert!((t.rotation_y.at(69.0) - 30.0).abs() < 8.0 && t.z.at(140.0) > far * 0.25, "{} {}", t.rotation_y.at(69.0), t.z.at(140.0));
+    // Without a place it replaces everything.
+    run(&mut q, serde_json::json!({"operation":"animate_3d","clip_id":id,"movement":"push_in","amount":0.5}));
+    let c = q.sequences[0].tracks.iter().flat_map(|t| &t.clips).find(|c| c.id == id).unwrap();
+    assert!(!c.transform.rotation_y.animated() && c.transform.z.keyframes.len() == 2);
+}

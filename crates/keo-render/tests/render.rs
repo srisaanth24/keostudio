@@ -156,18 +156,21 @@ fn every_animation_arrives_leaves_and_repeats() {
     let rest = shot(&mut r, &p, 45);
     let none = shot(&mut r, &p, 200);
     let mut cells = vec![];
+    let mut bad: Vec<String> = vec![];
+    // Every fault is listed at once.
+    macro_rules! must { ($c:expr, $($t:tt)*) => { if !$c { bad.push(format!($($t)*)); } }; }
     let set = |k: &str, slot: &str, d: i64, i: f64| go(&p, json!({"operation":"set_animation","clip_id":id,"slot":slot,"animation":{"kind":k,"duration":d,"intensity":i}})).0;
     for a in all().iter().filter(|a| a.fits(Slot::In)) {
         let (q, z) = (set(a.id, "in", 30, 1.0), set(a.id, "out", 30, 1.0));
         let f: Vec<Vec<u8>> = [0, 6, 12, 20].iter().map(|f| shot(&mut r, &q, *f)).collect();
-        assert!(diff(&f[0], &none) < diff(&f[0], &rest), "{} does not start hidden", a.id);
-        assert!(f.iter().any(|x| diff(x, &rest) > 1.0 && diff(x, &none) > 1.0), "{} has no middle", a.id);
-        assert!(diff(&shot(&mut r, &q, 30), &rest) < 0.5, "{} does not settle", a.id);
-        assert!(diff(&shot(&mut r, &q, 29), &rest) < 8.0, "{} jumps at the end: {}", a.id, diff(&shot(&mut r, &q, 29), &rest));
+        must!(diff(&f[0], &none) < diff(&f[0], &rest), "{} does not start hidden", a.id);
+        must!(f.iter().any(|x| diff(x, &rest) > 1.0 && diff(x, &none) > 1.0), "{} has no middle", a.id);
+        must!(diff(&shot(&mut r, &q, 30), &rest) < 0.5, "{} does not settle", a.id);
+        must!(diff(&shot(&mut r, &q, 29), &rest) < 8.0, "{} jumps at the end: {}", a.id, diff(&shot(&mut r, &q, 29), &rest));
         let o = [shot(&mut r, &z, 59), shot(&mut r, &z, 74), shot(&mut r, &z, 89)];
-        assert!(diff(&o[0], &rest) < 0.5, "{} starts leaving too early", a.id);
-        assert!(diff(&o[2], &none) < diff(&o[2], &rest), "{} does not leave", a.id);
-        if a.adjustable { let (l, h) = (set(a.id, "in", 30, 0.4), set(a.id, "in", 30, 1.6)); assert!([1, 4, 8, 14].iter().any(|f| diff(&shot(&mut r, &l, *f), &shot(&mut r, &h, *f)) > 0.5), "intensity does nothing for {}", a.id); }
+        must!(diff(&o[0], &rest) < 0.5, "{} starts leaving too early", a.id);
+        must!(diff(&o[2], &none) < diff(&o[2], &rest), "{} does not leave", a.id);
+        if a.adjustable { let (l, h) = (set(a.id, "in", 30, 0.4), set(a.id, "in", 30, 1.6)); must!([1, 4, 8, 14].iter().any(|f| diff(&shot(&mut r, &l, *f), &shot(&mut r, &h, *f)) > 0.5), "intensity does nothing for {}", a.id); }
         cells.extend([f[1].clone(), f[2].clone(), o[1].clone()]);
     }
     sheet("animations", &cells, 9);
@@ -175,13 +178,14 @@ fn every_animation_arrives_leaves_and_repeats() {
     for a in all().iter().filter(|a| a.combo) {
         let q = set(a.id, "combo", 24, 1.0);
         let f: Vec<Vec<u8>> = (0..8).map(|i| shot(&mut r, &q, i * 3)).collect();
-        assert!(f.iter().any(|x| diff(x, &rest) > 0.8), "{} does not move", a.id);
-        assert!(diff(&f[2], &shot(&mut r, &q, 30)) < 0.6, "{} does not repeat", a.id);
+        must!(f.iter().any(|x| diff(x, &rest) > 0.8), "{} does not move", a.id);
+        must!(diff(&f[2], &shot(&mut r, &q, 30)) < 0.6, "{} does not repeat", a.id);
         let (l, h) = (set(a.id, "combo", 24, 0.3), set(a.id, "combo", 24, 1.7));
-        assert!((0..8).any(|i| diff(&shot(&mut r, &l, i * 3), &shot(&mut r, &h, i * 3)) > 0.5), "intensity does nothing for {}", a.id);
+        must!((0..8).any(|i| diff(&shot(&mut r, &l, i * 3), &shot(&mut r, &h, i * 3)) > 0.5), "intensity does nothing for {}", a.id);
         cells.extend([0, 2, 4, 6].map(|i| f[i].clone()));
     }
     sheet("combos", &cells, 8);
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 #[test]
 fn animations_follow_small_clips_and_mix() {
@@ -282,9 +286,9 @@ fn the_camera_sees_layers_in_space() {
     let (o, _) = go(&truck(&q), json!({"operation":"set_clip","clip_id":card,"options":{"three_d":false}}));
     let go_ = green(&shot(&mut r, &o, 30)); assert!(go_.1.abs_diff(g0.1) <= 1, "{go_:?}");
     let mut cells = vec![flat.clone(), side];
-    for m in ["orbit_left","orbit_right","push_in","pull_out","truck_left","truck_right","crane_up","crane_down","roll","fly_in","fly_out","vertigo","handheld","swing","turn","tumble","float"] {
+    for m in ["orbit_left","orbit_right","push_in","pull_out","truck_left","truck_right","crane_up","crane_down","roll","fly_in","fly_out","vertigo","handheld","swing","turn","tumble","float","arc_reveal","lift_up","lower_down","glide_left","glide_right","crane_reveal","spiral_in","spiral_out","overhead","ground_rise","focus_pull","focus_away","suspense","vertigo_out","whip_turn","pendulum","drone","walk","quake","fly_through","dutch_push"] {
         for id in [&cam, &card] {
-            if m == "vertigo" && id == &card { continue; }
+            if matches!(m, "vertigo" | "vertigo_out" | "focus_pull" | "focus_away") && id == &card { continue; }
             let (x, _) = go(&s, json!({"operation":"animate_3d","clip_id":id,"movement":m,"amount":0.5}));
             let (u, v, w) = (shot(&mut r, &x, 2), shot(&mut r, &x, 26), shot(&mut r, &x, 57));
             assert!(diff(&u, &v).max(diff(&v, &w)) > 0.15, "{m} does not move");
@@ -334,4 +338,26 @@ fn ready_made_graphics_move_and_stay_in_the_picture() {
     for i in 0..3 { let (a, id) = go(&q, json!({"operation":"add_text","start":i * 30,"duration":30,"text":{"content":"A"}})); q = a; ids.push(id); }
     let (q, _) = go(&q, json!({"operation":"stagger_clips","clip_ids":ids,"frames":10}));
     assert_eq!(ids.iter().map(|i| q.seq().clip(i).unwrap().start).collect::<Vec<_>>(), [0, 10, 20]);
+}
+
+#[test]
+fn moments_called_steady_look_the_same() {
+    let mut r = Renderer::new(64).unwrap();
+    let still = |p: &Project, f: i64| p.seq().steady(p, f);
+    let (p, a) = go(&project(), json!({"operation":"add_clip","media_id":demo::SCENES[0],"start":0,"duration":40}));
+    let (p, b) = go(&p, json!({"operation":"add_clip","media_id":demo::SCENES[1],"track_id":p.seq().tracks[0].id,"start":40,"duration":40}));
+    let (p, _) = go(&p, json!({"operation":"add_text","start":10,"duration":50,"text":{"content":"Steady","animation_in":"fade","animation_out":"fade","animation_frames":8}}));
+    let (p, _) = go(&p, json!({"operation":"set_transition","clip_id":b,"edge":"in","transition":{"kind":"cross_dissolve","duration":12}}));
+    let (p, _) = go(&p, json!({"operation":"set_animation","clip_id":a,"slot":"in","animation":{"kind":"pop","duration":10}}));
+    // Every change there is must be found, and the calm parts between them too.
+    let looks: Vec<Vec<u8>> = (0..90).map(|f| shot(&mut r, &p, f)).collect();
+    let mut calm = 0;
+    for f in 1..90 { if still(&p, f as i64) { calm += 1; let most = looks[f].iter().zip(&looks[f - 1]).map(|(a, b)| a.abs_diff(*b)).max().unwrap(); assert!(most <= 2, "frame {f} differs by {most}"); } }
+    assert!(calm > 25, "only {calm} of 90 moments are steady");
+    // Anything that moves by itself or by keyframes is never called steady.
+    let effect = go(&p, json!({"operation":"add_effect","clip_id":a,"effect":"earthquake"})).0;
+    let keys = go(&p, json!({"operation":"set_keyframes","clip_id":a,"property":"transform.x","keyframes":[{"frame":0,"value":0},{"frame":39,"value":300}]})).0;
+    let combo = go(&p, json!({"operation":"set_animation","clip_id":a,"slot":"combo","animation":{"kind":"sway_loop","duration":30}})).0;
+    let typed = go(&p, json!({"operation":"add_text","start":0,"duration":80,"text":{"content":"One two three","animation_in":"karaoke"}})).0;
+    for (n, q) in [effect, keys, combo, typed].iter().enumerate() { for f in 1..34 { assert!(!still(q, f), "case {n}, frame {f}"); } }
 }

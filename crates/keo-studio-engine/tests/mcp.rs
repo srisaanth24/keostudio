@@ -150,6 +150,7 @@ fn every_tool_works() {
     a.go("follow_person", json!({"clip_id": clip}));
     a.go("reframe", json!({"clip_ids": [still]}));
     a.go("auto_color", json!({"clip_ids": [clip]}));
+    a.go("custom_color", json!({"from_clip_id": still, "clip_ids": [clip], "strength": 0.9}));
     a.go("remove_background", json!({"clip_ids": [still]}));
     a.go("blur_background", json!({"clip_ids": [still]}));
     a.go("clean_voice", json!({"clip_ids": [clip]}));
@@ -272,6 +273,14 @@ fn every_tool_works() {
     a.no("smooth_slow_motion", json!({"clip_id": slow}));
     dispatch("edit", json!({"commands": [{"operation": "set_speed", "clip_id": slow, "speed": 0.5}]})).unwrap();
     a.go("smooth_slow_motion", json!({"clip_id": slow}));
+    // A photo becomes a person, what is behind them and a camera. A video has no single picture to cut up.
+    let flat = put(40000, &json!(photo));
+    a.no("photo_3d", json!({"clip_id": slow}));
+    a.go("photo_3d", json!({"clip_id": flat, "movement": "push_in"}));
+    let p = dispatch("state", json!({})).unwrap()["project"].clone();
+    let q = p["sequences"].as_array().unwrap().iter().find(|s| s["id"] == p["active_sequence"]).unwrap()["tracks"].as_array().unwrap().clone();
+    let at = q.iter().position(|t| t["clips"].as_array().unwrap().iter().any(|c| c["id"] == flat)).unwrap();
+    assert!([1, 2, 3].map(|k| q[at + k]["clips"][0]["start"] == 40000) == [true; 3] && q[at + 3]["clips"][0]["camera"].is_object() && q[at]["clips"][0]["enabled"] == false, "{}", q[at]);
 
     // Leaving.
     a.go("save_project_as", json!({"name": "A copy"}));

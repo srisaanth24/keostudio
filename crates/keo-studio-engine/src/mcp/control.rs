@@ -36,7 +36,7 @@ fn options() -> Value {
         "previews": pick(json!(["auto", "hover", "off"]), "Moving previews in the effect panels"),
         "listen_with": pick(json!(["best", "fast"]), "Speech model: best is far better outside English, fast is quicker on an old computer"),
         "shade": pick(json!(["charcoal", "black", "grey", "slate", "warm"]), "Grey of the workspace"), "corners": pick(json!(["square", "soft", "round"]), "Corners of buttons and cards"),
-        "examples": on("Explaining pictures on the tools"), "follow_play": on("The timeline scrolls along while playing"), "dim_play": on("Everything around the video goes dark and blurred while it plays"), "start_with": pick(json!(["home", "last"]), "Open the opening screen or the last project"),
+        "examples": on("Explaining pictures on the tools"), "follow_play": on("The timeline scrolls along while playing"), "dark_play": on("Everything around the video goes dark while it plays"), "start_with": pick(json!(["home", "last"]), "Open the opening screen or the last project"),
         "still_seconds": num(0.2, 60.0, "Length of a new picture"), "title_seconds": num(0.2, 60.0, "Length of a new title"), "transition_seconds": num(0.1, 4.0, "Length of a new transition"),
         "power": pick(json!(["auto", "light", "normal", "strong"]), "How fast this computer is"),
         "autosave": num(5.0, 600.0, "Seconds between recovery copies"),
@@ -287,7 +287,9 @@ pub fn player(e: &'static Engine, a: &Value) -> Result<Value> {
     Ok(json!({"frame": s["frame"], "playing": s["playing"]}))
 }
 
-pub(super) fn list() -> Vec<Tool> {
+/// Put together once: the tools never change while the app runs.
+fn list() -> &'static [Tool] { static L: std::sync::OnceLock<Vec<Tool>> = std::sync::OnceLock::new(); L.get_or_init(tools) }
+pub(super) fn tools() -> Vec<Tool> {
     let t = |name, about, reads, p: Value, r: &[&str]| Tool { name, about, reads, input: json!({"type": "object", "properties": p, "required": r}) };
     let (s, i, n, b) = (json!({"type": "string"}), json!({"type": "integer"}), json!({"type": "number"}), json!({"type": "boolean"}));
     let l = json!({"type": "array", "items": {"type": "string"}, "minItems": 1});
