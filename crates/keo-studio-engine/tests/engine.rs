@@ -174,7 +174,8 @@ fn every_library_entry_has_a_moving_preview() {
     let mut seen = std::collections::HashSet::new();
     for (kind, id) in todo {
         let b = blob("picture", json!({"kind": kind, "id": id, "moving": true})).unwrap_or_else(|e| panic!("{kind} {id}: {e}"));
-        assert!(b.len() > 4000 && b[..2] == [0xff, 0xd8], "{kind} {id} is empty");
+        // A JPEG drawn now, or a smaller WebP that came with the app.
+        assert!((b.len() > 4000 && b[..2] == [0xff, 0xd8]) || (b.len() > 1500 && b.starts_with(b"RIFF")), "{kind} {id} is empty");
         assert!(seen.insert(b) || kind == "text" || id.ends_with("person_tools"), "{kind} {id} looks the same as another one");
     }
 }
