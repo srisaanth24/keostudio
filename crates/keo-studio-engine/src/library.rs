@@ -15,9 +15,10 @@ pub fn text_presets() -> Vec<TextPreset> { serde_json::from_str(include_str!("..
 
 pub fn all() -> Value {
     let strip = |v: Value, k: &str| { let mut v = v; if let Some(o) = v.as_object_mut() { o.remove(k); } v };
+    let new = |mut v: Value, on: bool| { if on { v["new"] = json!(true); } v };
     json!({
-        "effects": keo_effects::all().iter().map(|e| strip(json!(**e), "passes")).collect::<Vec<_>>(),
-        "transitions": keo_transitions::all().iter().map(|e| strip(json!(**e), "code")).collect::<Vec<_>>(),
+        "effects": keo_effects::all().iter().map(|e| new(strip(json!(**e), "passes"), keo_effects::is_new(&e.id))).collect::<Vec<_>>(),
+        "transitions": keo_transitions::all().iter().map(|e| new(strip(json!(**e), "code"), keo_transitions::is_new(&e.id))).collect::<Vec<_>>(),
         "animations": keo_transitions::animation::all(),
         "elements": vector::ELEMENTS, "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
         "fonts": vector::font_families(), "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),

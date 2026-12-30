@@ -8,8 +8,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.11.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.11.0/KEO-Studio-0.11.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.11.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.11.0/KEO-Studio-0.11.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.12.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.12.0/KEO-Studio-0.12.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.12.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.12.0/KEO-Studio-0.12.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -34,9 +34,10 @@ The warnings appear once, because the apps are not signed with a paid developer 
 |---|---|
 | **Edit** | Layers, split, trim, duplicate, markers, speed ramps, split screens, blend modes, ten ready-made masks, safe zones for 9:16, 4:5, 1:1 and 16:9 |
 | **Import** | Each new video asks how you want it: only a part, trimmed, or as it is |
+| **Workspace** | The timeline goes anywhere: bottom, top, beside a tall player for upright video, or floating. Tools are picture tiles, four in a row, and the video can play on a dark, blurred background |
 | **Text** | Plain text, headings and lists, two outlines, shadow, glow, highlight, curve, coloured words, and ready styles |
 | **Objects** | Shapes, arrows, frames, icons, stickers and large emoji, plus colour, moving and blurred backgrounds |
-| **Library** | 348 effects, 139 filters, 133 transitions, 129 clip animations and 45 text animations with moving previews, and twenty templates |
+| **Library** | 401 effects, 171 filters, 169 transitions, 129 clip animations and 45 text animations with moving previews, and twenty templates |
 | **Captions** | Automatic captions in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and more, in their own or English letters |
 | **Translation** | Captions into 102 languages, offline and free, with the same timing |
 | **Transcript** | Read what is said and cut the video by its words |

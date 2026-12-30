@@ -1,6 +1,7 @@
 //! Transition library. Each transition is a WGSL function `tr(uv, p)` mixing `A(uv)` (outgoing) and `B(uv)` (incoming).
 pub mod animation;
 mod bold;
+mod lively;
 mod more;
 
 use keo_core::{invalid, Result};
@@ -65,7 +66,12 @@ impl Transition {
 
 fn registry() -> &'static RwLock<Vec<Arc<TransitionDef>>> {
     static R: OnceLock<RwLock<Vec<Arc<TransitionDef>>>> = OnceLock::new();
-    R.get_or_init(|| RwLock::new(library().into_iter().chain(more::all()).chain(bold::all()).map(Arc::new).collect()))
+    R.get_or_init(|| RwLock::new(library().into_iter().chain(more::all()).chain(bold::all()).chain(lively::all()).map(Arc::new).collect()))
+}
+/// The ones the newest version brought, shown together under "New".
+pub fn is_new(id: &str) -> bool {
+    static N: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+    N.get_or_init(|| lively::all().into_iter().map(|t| t.id).collect()).contains(id)
 }
 pub fn all() -> Vec<Arc<TransitionDef>> { registry().read().clone() }
 pub fn get(id: &str) -> Option<Arc<TransitionDef>> { registry().read().iter().find(|e| e.id == id).cloned() }

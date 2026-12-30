@@ -1,14 +1,23 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { mediaOf, rate, useApp, useProject, wave } from "./hooks";
 import { at, sourceAt, type Clip } from "./types";
-import { cx, Pic, type Strip } from "./ui";
+import { cx, helpPic, Pic, type Strip } from "./ui";
 
 /** Choices shown as pictures. */
 export type Pick = { id: string; name: string; art: ReactNode; on?: boolean; off?: boolean; label?: string; run: (e: React.MouseEvent) => void };
 export function Picks({ list, cols = 4, wide }: { list: Pick[]; cols?: number; wide?: boolean }) {
   return <div className={cx("picks", wide && "wide")} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{list.map((x) => <button key={x.id} type="button" className={cx("hit", x.on && "on")} aria-label={x.label ?? x.name} aria-pressed={x.on} disabled={x.off} title={x.label ?? x.name} onClick={x.run}><i>{x.art}</i><span>{x.name}</span></button>)}</div>;
 }
+/** An action as a picture-sized button: its symbol in the middle. */
+export const Sign = ({ icon: I }: { icon: any }) => <em className="sign"><I size={22} strokeWidth={1.6} /></em>;
 export const photo = "./help/photo.webp";
+/** A photo that really makes the camera move or the 3D move it stands for. Played by style.css, by the same rules as every moving preview. */
+export const Moving = ({ id }: { id: string }) => <b className="mv" data-mv={id}><img src={photo} alt="" draggable={false} /></b>;
+/** Tools as tiles, four in a row. The chosen one opens above them. Every child is a tool with a name, a picture or a symbol. */
+export function Shelf({ children, first }: { children: ReactNode; first?: boolean }) {
+  const list = Children.toArray(children).filter(isValidElement) as ReactElement<{ name: string; pic?: string; icon?: any }>[], [at, setAt] = useState(first ? list[0]?.props.name : ""), on = list.find((x) => x.props.name === at), plain = useApp((s) => s.settings.examples === false);
+  return <>{on && <div className="shelfon" key={at}>{on}</div>}<Picks list={list.map(({ props: { name, pic, icon } }) => ({ id: name, name, on: name === at, art: pic && !plain ? <img src={helpPic(pic)} alt="" draggable={false} /> : icon ? <Sign icon={icon} /> : <i />, run: () => setAt(name === at ? "" : name) }))} /></>;
+}
 /** The same two pictures in every blend mode, mixed by the window itself. */
 export const Blend = ({ mode }: { mode: string }) => <b className="blend"><img src={photo} alt="" draggable={false} /><em style={{ mixBlendMode: (mode === "add" ? "plus-lighter" : mode.replace("_", "-")) as any }} /></b>;
 /** A photo cut out in a shape drawn on an 18 by 18 square. */
@@ -34,5 +43,5 @@ export const Face = ({ kind, id, strip }: { kind: string; id: string; strip?: St
 /** Some entries to start with, for a clip that has none yet. */
 export function Try({ kind, ids, strip, run }: { kind: "effect" | "transition" | "animation"; ids: string[]; strip: Strip; run: (id: string, name: string) => void }) {
   const lib = useApp((s) => s.lib)!, l = (kind === "effect" ? lib.effects : kind === "transition" ? lib.transitions : lib.animations.filter((a) => !a.combo)) as { id: string; name: string }[];
-  return <Picks cols={3} wide list={ids.map((id) => l.find((x) => x.id === id)).filter((x) => !!x).map((x) => ({ id: x!.id, name: x!.name, label: `Add ${x!.name}`, art: <Pic strip={strip} args={{ kind, id: kind === "animation" ? "in:" + x!.id : x!.id }} />, run: () => run(x!.id, x!.name) }))} />;
+  return <Picks list={ids.map((id) => l.find((x) => x.id === id)).filter((x) => !!x).map((x) => ({ id: x!.id, name: x!.name, label: `Add ${x!.name}`, art: <Pic strip={strip} args={{ kind, id: kind === "animation" ? "in:" + x!.id : x!.id }} />, run: () => run(x!.id, x!.name) }))} />;
 }

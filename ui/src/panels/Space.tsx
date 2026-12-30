@@ -3,6 +3,7 @@ import { useState } from "react";
 import { act, allClips, app, edit, now, put, rate, toast, useApp, useClip, usePlay, useProject } from "../hooks";
 import { cameraAt, cameraDistance } from "../space";
 import type { Clip } from "../types";
+import { Moving, Picks } from "../Picks";
 import { Btn, cx, Example, Prop, Row, Section, Slider, Toggle } from "../ui";
 
 const CAMERA: [string, string][] = [["push_in", "Push in"], ["pull_out", "Pull out"], ["orbit_left", "Orbit left"], ["orbit_right", "Orbit right"], ["truck_left", "Slide left"], ["truck_right", "Slide right"], ["crane_up", "Crane up"], ["crane_down", "Crane down"], ["fly_in", "Fly in"], ["fly_out", "Fly out"], ["vertigo", "Vertigo"], ["handheld", "Handheld"], ["roll", "Roll"], ["swing", "Swing"], ["float", "Float"]];
@@ -12,7 +13,7 @@ export const addCamera = () => {
   const sel = allClips(p).filter((c) => app().sel.includes(c.id)), a = sel.length ? Math.min(...sel.map((c) => c.start)) : now(), b = sel.length ? Math.max(...sel.map((c) => c.start + c.duration)) : a + Math.round(rate() * 5);
   return edit([{ operation: "add_camera", start: a, duration: Math.max(1, b - a) }], "Add 3D camera").then((v) => v?.created && put({ sel: v.created.slice(-1), right: "props", rightOpen: true, clipTab: "video", tab: "motion", motionTab: "space", leftOpen: true }));
 };
-const Moves = ({ list, ids, amount }: { list: [string, string][]; ids: string[]; amount: number }) => <div className="moves">{list.map(([k, l]) => <Btn key={k} onClick={() => edit(ids.map((id) => ({ operation: "animate_3d", clip_id: id, movement: k, amount: amount / 100, easing: "ease_in_out" })), l)}>{l}</Btn>)}</div>;
+const Moves = ({ list, ids, amount }: { list: [string, string][]; ids: string[]; amount: number }) => <Picks list={list.map(([k, l]) => ({ id: k, name: l, art: <Moving id={"d-" + k} />, run: () => { edit(ids.map((id) => ({ operation: "animate_3d", clip_id: id, movement: k, amount: amount / 100, easing: "ease_in_out" })), l); } }))} />;
 /** The numbers of a camera or of a layer in space. */
 export function SpaceProps({ c }: { c: Clip }) {
   const p = useProject()!, t = c.transform, far = Math.round(cameraDistance(p)), W = p.settings.width, H = p.settings.height, k = c.camera;

@@ -14,7 +14,8 @@ import { FlagLines, Flags, MarkerCard } from "./timeline/Markers";
 import { ClipBar, ToolBar } from "./timeline/tools";
 import { at, fps, timecode, type Clip, type Media, type Project, type Track, sourceAt } from "./types";
 import { cx, Icon, menu, Slider } from "./ui";
-import { ROWS, setWs, useWs } from "./workspace";
+import { carryTimeline, TimelineHandle } from "./Place";
+import { ROWS, setWs, useWs, ws } from "./workspace";
 
 export { removeSel, splitAt };
 export const HEAD = 176; const TICKS = 26, FLAGS = 18;
@@ -71,7 +72,8 @@ const Joint = memo(function Joint({ x, h, clip, edge, has, on, name }: { x: numb
 /** True while a hand holds the playhead, and when the timeline was last scrolled by hand. */
 let holding = false, away = 0;
 function Playhead({ zoom, h, scroller }: { zoom: number; h: number; scroller: React.RefObject<HTMLDivElement | null> }) {
-  const f = usePlay((s) => s.frame), playing = usePlay((s) => s.playing);
+  // Behind the full preview nothing moves, so the blurred picture of the window is made once.
+  const full = useApp((s) => s.full), held = useRef(0), f = usePlay((s) => (full && s.playing ? held.current : (held.current = s.frame))), playing = usePlay((s) => s.playing);
   useEffect(() => {
     const s = scroller.current; if (!s || holding) return; const x = f * zoom, w = s.clientWidth - HEAD, out = x > s.scrollLeft + w - (playing ? 30 : 4) || x < s.scrollLeft; if (!out) return;
     // While it plays, someone who scrolled away to look at something else is left alone for a moment.
@@ -102,15 +104,15 @@ export function clipMenu(c: Clip): MenuItem[] {
   ];
 }
 
-export function Timeline({ height }: { height: number }) {
+export function Timeline() {
   const p = useProject()!, sel = useApp((s) => s.sel), zoom = useApp((s) => s.zoom), tool = useApp((s) => s.tool), settings = useApp((s) => s.settings), range = useApp((s) => s.range), drag = useApp((s) => s.drag), cut = useApp((s) => s.cut), size = useWs().rows, bar = useWs().showBar;
   const [VH, AH] = ROWS[size] ?? ROWS.normal, rowH = (t: Track) => (t.kind === "video" ? VH : AH);
   const seq = p.sequences.find((s) => s.id === p.active_sequence)!, RULER = TICKS + (seq.markers.length ? FLAGS : 0), list = useMemo(() => rows(seq.tracks), [seq]), end = length(p), r = fps(p.settings.fps);
   const scroller = useRef<HTMLDivElement>(null), [view, setView] = useState([0, 1200]), [dg, setDg] = useState<Drag | null>(null), [box, setBox] = useState<null | { x: number; y: number; w: number; h: number }>(null), [hover, setHover] = useState<null | { x: number; y: number; w: number; h: number }>(null), [lift, setLift] = useState<null | { id: string; y: number }>(null);
-  const snapOn = settings.snapping !== false, floor = height - 38 - (bar ? 30 : 0);
+  const snapOn = settings.snapping !== false, [floor, setFloor] = useState(200);
   const tops = useMemo(() => { let y = RULER + 22; return list.map((t) => { const v = y; y += rowH(t); return v; }); }, [list, RULER, VH]), total = (tops.at(-1) ?? RULER) + (list.length ? rowH(list.at(-1)!) : 0) + 34;
   const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media]);
-  const see = () => { const s = scroller.current; if (s) setView((v) => { const a = Math.floor(s.scrollLeft / 200) * 200, b = a + Math.ceil(s.clientWidth / 200) * 200 + 200; return v[0] === a && v[1] === b ? v : [a, b]; }); };
+  const see = () => { const s = scroller.current; if (s) setFloor(s.clientHeight); if (s) setView((v) => { const a = Math.floor(s.scrollLeft / 200) * 200, b = a + Math.ceil(s.clientWidth / 200) * 200 + 200; return v[0] === a && v[1] === b ? v : [a, b]; }); };
   useEffect(() => { see(); const o = new ResizeObserver(see); o.observe(scroller.current!); const f = () => fit(); addEventListener("keo-fit", f); return () => { o.disconnect(); removeEventListener("keo-fit", f); }; }, []);
   useEffect(() => { fit(); }, [p.id, p.active_sequence]);
   const frameAt = (x: number) => { const s = scroller.current!, b = s.getBoundingClientRect(); return (x - b.left - HEAD + s.scrollLeft) / zoom; };
@@ -237,9 +239,9 @@ export function Timeline({ height }: { height: number }) {
     { label: "Select all clips", run: () => put({ sel: t.clips.map((c) => c.id) }) }, { label: "Close gaps", run: () => edit([{ operation: "close_gaps", track_id: t.id }], "Close gaps") }, { label: "Track volume…", run: () => put({ modal: { kind: "track", id: t.id } }) }, { label: "Save as subtitles (SRT)…", off: !t.clips.some((c) => c.source.type === "text"), run: () => put({ modal: { kind: "srt", id: t.id } }) }, null, { label: "Delete track", run: () => edit([{ operation: "remove_track", track_id: t.id }], "Delete track") }]; };
   const adds: MenuItem[] = [{ label: "Picture or video over this", run: () => put({ tab: "media", leftOpen: true }) }, { label: "Text", run: () => put({ tab: "text", leftOpen: true }) }, { label: "Sticker or shape", run: () => put({ tab: "elements", leftOpen: true }) }, { label: "Adjustment layer", run: () => addLayer("adjustment") }, { label: "3D camera", run: () => addCamera() }, { label: "Colour", run: () => addLayer("solid") }, null, { label: "Empty video track", run: () => edit([{ operation: "add_track", kind: "video" }], "Add video track") }, { label: "Empty audio track", run: () => edit([{ operation: "add_track", kind: "audio" }], "Add audio track") }];
   const width = Math.max((scroller.current?.clientWidth ?? 800) - HEAD, end * zoom + 400);
-  return <section className={cx("tl", tool === "blade" && "blade")} style={{ height }} aria-label="Timeline">
-    <header>
-      <button className="add main" data-help="add-layer" title="Add a layer over the video, or a new track" onClick={(e) => menu(e, adds)}><Plus size={13} />Layer<ChevronDown size={11} /></button><ToolBar />
+  return <section className={cx("tl", tool === "blade" && "blade")} aria-label="Timeline">
+    <header onPointerDown={(e) => { if (ws().timeline === "float" && !(e.target as HTMLElement).closest("button,.zoomer,input")) carryTimeline(e); }}>
+      <TimelineHandle /><button className="add main" data-help="add-layer" title="Add a layer over the video, or a new track" onClick={(e) => menu(e, adds)}><Plus size={13} />Layer<ChevronDown size={11} /></button><ToolBar />
       <div className="seqs">{p.sequences.length > 1 && p.sequences.map((s) => <button key={s.id} className={cx(s.id === seq.id && "on")} onClick={() => s.id !== seq.id && edit([{ operation: "open_sequence", sequence_id: s.id }], "Open sequence")}>{s.name}</button>)}</div>
       <Icon label="Layout" onClick={(e) => menu(e, layoutMenu())}><LayoutPanelTop size={14} /></Icon><Icon label="Fit timeline (⇧Z)" onClick={fit}><Maximize size={13} /></Icon>
       <Icon label="Zoom out (-)" onClick={() => zoomTo(zoom / 1.4)}><Minus size={13} /></Icon><div className="zoomer"><Slider label="Timeline zoom" value={Math.log(zoom)} min={Math.log(0.01)} max={Math.log(24)} digits={2} num={false} home={Math.log(4)} onChange={(v) => zoomTo(Math.exp(v))} /></div><Icon label="Zoom in (+)" onClick={() => zoomTo(zoom * 1.4)}><Plus size={13} /></Icon>

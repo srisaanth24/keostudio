@@ -45,7 +45,7 @@ export function AnimationCard({ c, slot }: { c: Clip; slot: Slot }) {
 /** Shown with a clip's other effects. */
 export function AnimationSection({ c }: { c: Clip }) {
   const lib = useApp((s) => s.lib)!, none = SLOTS.every(([s]) => !animationOf(c, s));
-  return canAnimate(c) ? <Section title="Animations" right={<button className="link" onClick={() => put({ tab: "motion", motionTab: "animations" })}>Browse</button>}>{none && <Try kind="animation" strip="in" ids={["pop", "rise", "zoom_in"].filter((id) => lib.animations.some((a) => a.id === id && !a.combo)).slice(0, 3)} run={(id) => { const d = lib.animations.find((a) => a.id === id && !a.combo); if (d) apply(d, "in"); }} />}{SLOTS.map(([s]) => <AnimationCard key={s} c={c} slot={s} />)}</Section> : null;
+  return canAnimate(c) ? <Section title="Animations" right={<button className="link" onClick={() => put({ tab: "motion", motionTab: "animations" })}>Browse</button>}>{none && <Try kind="animation" strip="in" ids={["pop", "rise", "zoom_in", "slide_left"]} run={(id) => { const d = lib.animations.find((a) => a.id === id && !a.combo); if (d) apply(d, "in"); }} />}{SLOTS.map(([s]) => <AnimationCard key={s} c={c} slot={s} />)}</Section> : null;
 }
 export function Animations({ c }: { c: Clip }) {
   const lib = useApp((s) => s.lib)!, n = useApp((s) => s.sel.length), [slot, setSlot] = useState<Slot>("in"), [q, setQ] = useState(""), [cat, setCat] = useState("all"), on = animationOf(c, slot);

@@ -1,5 +1,28 @@
 # What is new
 
+## 0.12.0
+
+**The timeline goes anywhere**
+
+- Take the grip at the left end of the timeline's buttons and drop it at the bottom, at the top, at the left or right of the player, or let it float anywhere
+- For upright videos (9:16) the player can use the whole height of the window. KEO Studio offers it once, and there is a ready layout called Vertical video
+
+**Watching**
+
+- The large preview goes dark and blurs everything behind the video. Its buttons fade away while it plays
+- While a video plays at the usual size, the rest of the window goes dark too. Point at a panel to see it, or switch it off under View
+
+**Tools as pictures, four in a row**
+
+- AI features, sounds, fonts, camera moves, 3D moves, tracking, layers, screen splits, masks, speed ramps and sound settings are picture tiles now
+- Camera and 3D moves show what they do on a moving picture
+
+**More to use**
+
+- 53 new effects, 32 new filters and 36 new transitions, together under New. Among them festival looks with diya lamps, rangoli, marigolds and sky lanterns
+- More split screens, layer places, speed ramps and equaliser settings
+- A new cover on the opening screen
+
 ## 0.11.0
 
 **Easier to use**

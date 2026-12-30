@@ -3,17 +3,20 @@ import { app, put, setting, useApp } from "./store";
 /** How the window is arranged. Everything here is changed on the Customise page and kept in Settings. */
 export type Shown = { order: string[]; hidden: string[] };
 export type Col = "left" | "player" | "right";
+export type Place = "bottom" | "top" | "left" | "right" | "float";
 export type Workspace = {
-  cols: Col[]; railRight: boolean; railNames: boolean; timelineTop: boolean; rows: "small" | "normal" | "large"; monitor: "right" | "left" | "float" | "off";
+  cols: Col[]; railRight: boolean; railNames: boolean; /** Where the timeline is, the width of the tall preview beside it (0 fits the picture) and the place of a floating one. */ timeline: Place; pw: number; box: null | { x: number; y: number; w: number; h: number }; offered: boolean; rows: "small" | "normal" | "large"; monitor: "right" | "left" | "float" | "off";
   left: number; media: number; right: number; watch: number; rail: Shown; tools: Shown; bar: Shown; showBar: boolean;
 };
 const small = () => typeof innerWidth !== "undefined" && innerWidth < 1450;
-export const usual = (): Workspace => ({ cols: ["left", "player", "right"], railRight: false, railNames: true, timelineTop: false, rows: "normal", monitor: "right", left: small() ? 372 : 412, media: small() ? 400 : 440, right: small() ? 326 : 348, watch: small() ? 150 : 176, rail: { order: [], hidden: [] }, tools: { order: [], hidden: [] }, bar: { order: [], hidden: [] }, showBar: true });
+export const usual = (): Workspace => ({ cols: ["left", "player", "right"], railRight: false, railNames: true, timeline: "bottom", pw: 0, box: null, offered: false, rows: "normal", monitor: "right", left: small() ? 372 : 412, media: small() ? 400 : 440, right: small() ? 326 : 348, watch: small() ? 150 : 176, rail: { order: [], hidden: [] }, tools: { order: [], hidden: [] }, bar: { order: [], hidden: [] }, showBar: true });
 let last: any = NaN, made: Workspace = usual();
 /** The saved arrangement on top of the usual one. The same object is given back until it changes. */
 export function read(v: any): Workspace {
   if (v === last) return made;
   last = v; const u = usual(); made = { ...u, ...(v ?? {}) };
+  if (v?.timelineTop && !v.timeline) made.timeline = "top";
+  if (!["bottom", "top", "left", "right", "float"].includes(made.timeline)) made.timeline = "bottom";
   // The width it came with before tiles stood four in a row.
   if (made.left === 290 || made.left === 312) made.left = u.left;
   if (made.cols?.length !== 3 || u.cols.some((c) => !made.cols.includes(c))) made.cols = u.cols;

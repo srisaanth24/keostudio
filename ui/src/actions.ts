@@ -181,6 +181,7 @@ export function setAspect(v: string) { const a = ASPECTS.find((x) => x[0] === v)
 const tall = (n: number) => setting("timeline_height", n);
 export const LAYOUTS: [string, string, () => void][] = [
   ["default", "Standard", () => { put({ leftOpen: true, rightOpen: true, dock: false }); setWs({ ...usual(), rail: ws().rail, tools: ws().tools, bar: ws().bar }); tall(300); }],
+  ["upright", "Vertical video", () => { put({ leftOpen: true, rightOpen: true, dock: false }); setWs({ timeline: "left", pw: 0 }); tall(300); }],
   ["preview", "Big preview", () => { put({ leftOpen: false, rightOpen: false, dock: false }); tall(200); }],
   ["timeline", "Long timeline", () => { put({ leftOpen: true, rightOpen: true, dock: false }); tall(420); }],
   ["motion", "Motion", () => { put({ leftOpen: true, tab: "keyframes", rightOpen: true, right: "props", clipTab: "keyframes", dock: true }); tall(230); }],

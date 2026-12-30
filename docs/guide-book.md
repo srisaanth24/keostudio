@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.11.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.12.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -20,7 +20,7 @@ For version 0.11.0. This is the same guide as under Help in the app, and what As
 
 From an empty project to your first video.
 
-![After an import: use only a part, trim it, or add it as it is.](pictures/book/start.jpg)
+![The opening screen: start a project, use a template or open a recent one.](pictures/book/start.jpg)
 
 ### Make your first video
 
@@ -262,7 +262,7 @@ Lets several clips start with a small gap between them.
 
 How big a clip is, and where it sits in the frame.
 
-![Drag the corners to resize a clip. Pink lines show the middle and the edges.](pictures/book/place.jpg)
+![Under Layers: ready places for a layer, and ready split screens.](pictures/book/place.jpg)
 
 ### Make a clip smaller or bigger
 
@@ -514,7 +514,7 @@ Everything that is said, as text. Cutting words cuts the video.
 
 Music, voices and how loud they are.
 
-![Music on the left, volume and voice effects on the right.](pictures/book/sound.jpg)
+![Music, sound effects and ambience, four in a row. The round button plays one.](pictures/book/sound.jpg)
 
 ### Add music
 
@@ -750,7 +750,7 @@ Everything at the playhead, front first, with masks and split screen.
 
 Animations, keyframes, tracking and 3D.
 
-![Keyframes and the Graph Editor.](pictures/book/move.jpg)
+![Camera moves show what they do before you use them.](pictures/book/move.jpg)
 
 ### Clip animations
 
@@ -985,7 +985,7 @@ Makes the finished video file.
 
 Your workspace, keys and projects.
 
-![Ask KEO answers, points at the button, and does simple jobs.](pictures/book/app.jpg)
+![The timeline beside the player, for a vertical video.](pictures/book/app.jpg)
 
 ### Save and open projects
 
@@ -1022,6 +1022,30 @@ Two ways to have an AI plan bigger edits. Both are optional.
 2. Settings, Online AI connects your own API key from a provider. You see what is sent before anything leaves, and the provider bills you.
 3. An AI app cannot delete or change your original files, use your keys, start a recording or change its own permissions.
 4. Every AI change is a draft or an ordinary step you can undo.
+
+### Move the timeline
+
+The timeline can be at the bottom, at the top, at the left or right of the player, or float anywhere on the screen.
+
+1. Take the grip at the left end of the timeline's buttons and drag it.
+2. Let go near an edge to dock it there, or in the middle to let it float. A floating timeline can be moved by its header and resized at its edges.
+3. A click on the grip, or View, Timeline, lists the places. Usual place and size brings it back.
+
+### Edit a vertical video
+
+Gives an upright video the whole height of the window.
+
+1. Choose 9:16 below the player. KEO Studio offers to make the player tall: press Make it tall.
+2. Or open View, Layouts and choose Vertical video. The timeline then sits beside the player.
+3. Safe zones above the player show what the phone app covers.
+
+### Watch without distractions
+
+Shows the video large, with everything behind it dark and blurred.
+
+1. Press the arrows at the right below the player (F). Press it again, or Esc, to go back.
+2. The buttons fade away while the video plays and come back when you move the mouse.
+3. View, Dark around the video while playing darkens the rest of the window at the usual size, too.
 
 ### Customise the workspace
 

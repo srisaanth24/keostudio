@@ -3,7 +3,7 @@ use super::more::H;
 use super::TransitionDef;
 
 /// `card` is a picture standing in space: turned, moved and pushed back, seen through a camera. Alpha is 0 beside it.
-const CARD: &str = r#"
+pub(super) const CARD: &str = r#"
 fn card(uv: vec2f, at: vec3f, ax: f32, ay: f32, which: f32) -> vec4f {
   let f = 1.7; let d = vec3f((uv - 0.5) * asp(), f);
   let n = vec3f(sin(ay) * cos(ax), -sin(ax), cos(ay) * cos(ax));

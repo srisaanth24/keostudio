@@ -109,8 +109,9 @@ export const menu = (e: { clientX: number; clientY: number; preventDefault(): vo
   if (r || e.clientX || e.clientY) spot = r ? { x: r.left, y: r.bottom + 4 } : { x: e.clientX, y: e.clientY }; put({ menu: { ...spot, items } });
 };
 const DRAWN = new Set(["select", "separate", "voice", "transcript", "connect", "search", "keyframes", "cuts", "assistant", "voiceover", "picture", "drop", "loud", "sync"]);
+export const helpPic = (id: string) => `./help/${id}.${DRAWN.has(id) ? "svg" : "webp"}`;
 /** A picture that shows what a tool does. Can be turned off in Settings. */
-export function Example({ id, alt }: { id: string; alt: string }) { return useApp((s) => s.settings.examples === false) ? null : <img className="example" src={`./help/${id}.${DRAWN.has(id) ? "svg" : "webp"}`} alt={alt} draggable={false} />; }
+export function Example({ id, alt }: { id: string; alt: string }) { return useApp((s) => s.settings.examples === false) ? null : <img className="example" src={helpPic(id)} alt={alt} draggable={false} />; }
 export function Empty({ title, children, pic }: { title: string; children?: ReactNode; pic?: string }) { return <div className="empty">{pic && <Example id={pic} alt="" />}<strong>{title}</strong><p>{children}</p></div>; }
 export function Drag() { const d = useApp((s) => s.drag); return d ? <div className="ghost" style={{ left: d.x + 12, top: d.y + 10 }}>{d.label}</div> : null; }
 export const dragless = () => {};
