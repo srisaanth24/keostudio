@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.12.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.13.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)

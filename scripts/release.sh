@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Build an installer to share: scripts/release.sh mac | windows
+# Build an installer to share: scripts/release.sh previews | mac | windows
+# "previews" draws the library's moving previews that go into both installers. Run it again after changing an effect, a transition or the sample photo.
 # Then scripts/release.sh publish puts them on GitHub, where installed copies find the update.
 # Before publish, scripts/guide-book/build.py makes the guide book PDFs that go with it.
 # Updates are signed with ~/.keo-studio-signing/update.key. It is never in this project. Without it installed copies refuse the update, so keep a copy somewhere safe.
@@ -14,7 +15,10 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-5} CI=true LC_ALL=en_US.UTF-8 # make
 V=$(sed -n 's/.*"version": "\([0-9.]*\)", "identifier".*/\1/p' src-tauri/tauri.conf.json); mkdir -p releases
 signing() { local k="${KEO_UPDATE_KEY:-$HOME/.keo-studio-signing/update.key}"; [[ -f "$k" ]] || { echo "The update key is missing: $k"; exit 1 }; export TAURI_SIGNING_PRIVATE_KEY="$(<"$k")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${KEO_UPDATE_PASSWORD:-}"; }
 case "$1" in
+  previews)
+    D=$(mktemp -d); KEO_FFMPEG_DIR="$PWD/vendor/ffmpeg" cargo run --release --example previews -p keo-studio-engine -- "$D"; python3 tools/pack_previews.py "$D" vendor/models/previews.pack; rm -rf "$D" ;;
   mac)
+    KEO_MODELS_DIR="$PWD/vendor/models" cargo run --release --example previews -p keo-studio-engine -- check
     enc; signing; npx --prefix ui tauri build --bundles app
     U="releases/KEO-Studio-$V-Mac-update.tar.gz"; cp "target/release/bundle/macos/KEO Studio.app.tar.gz" "$U"; cp "target/release/bundle/macos/KEO Studio.app.tar.gz.sig" "$U.sig"
     python3 packaging/mac/make_dmg.py "target/release/bundle/macos/KEO Studio.app" "releases/KEO-Studio-$V-Mac.dmg"
@@ -35,5 +39,5 @@ case "$1" in
     # A draft first, so nobody is offered an update whose files are still uploading.
     gh release create "v$V" --draft --target "$(git rev-parse HEAD)" --title "KEO Studio $V" --notes-file notes.tmp "KEO-Studio-$V-Mac.dmg" "KEO-Studio-$V-Mac-update.tar.gz" "KEO-Studio-$V-Windows-Setup.exe" latest.json KEO-Studio-Guide-Book-Mac.pdf KEO-Studio-Guide-Book-Windows.pdf
     gh release edit "v$V" --draft=false --latest; rm -f notes.tmp ;;
-  *) echo "usage: scripts/release.sh mac | windows | publish"; exit 1 ;;
+  *) echo "usage: scripts/release.sh previews | mac | windows | publish"; exit 1 ;;
 esac

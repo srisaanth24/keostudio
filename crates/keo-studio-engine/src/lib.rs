@@ -263,7 +263,9 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "news" => json!({"text": include_str!("../../../CHANGELOG.md")}),
         "licences" => json!([{"name": "Speech, translation and vision", "text": include_str!("../../../src-tauri/licenses/AI-models.txt")}, {"name": "FFmpeg", "text": if cfg!(windows) { concat!(include_str!("../../../src-tauri/licenses-windows/FFmpeg.txt"), "\n\n", include_str!("../../../src-tauri/licenses-windows/LGPL-3.0.txt")) } else { include_str!("../../../src-tauri/licenses/FFmpeg.txt") }}, {"name": "Libraries", "text": include_str!("../../../src-tauri/licenses/Libraries.txt")}]),
         "about" => json!({"version": env!("CARGO_PKG_VERSION"), "gpu": keo_render::gpu::gpu().map(|g| g.name.clone()).unwrap_or_else(|e| e.to_string()), "projects": projects_dir(), "data": keo_core::data_dir(), "level": keo_core::machine::name(), "memory_gb": keo_core::machine::memory_gb().round(), "cores": keo_core::machine::cores()}),
-        "library" => library::all(),
+        "library" => { library::wake(); library::all() }
+        "fonts" => json!(keo_render::vector::font_families()),
+        "prepare" => { library::prepare(text(a, "kind")?, text(a, "id")?); Value::Null }
 
         // Project files
         "home" => json!({"recents": store().recents()?, "recover": store().recoverable()?}),

@@ -5,9 +5,11 @@ use resvg::{tiny_skia::{Pixmap, Transform as Tf}, usvg::{self, fontdb}};
 use parking_lot::Mutex;
 use std::{collections::HashMap, sync::{Arc, OnceLock}};
 
+static FONTS: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
+/// Whether the computer's fonts have been read. The first time takes a while, most of all on Windows.
+pub fn fonts_ready() -> bool { FONTS.get().is_some() }
 pub fn fonts() -> &'static Arc<fontdb::Database> {
-    static F: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
-    F.get_or_init(|| { let mut d = fontdb::Database::new(); d.load_system_fonts(); let u = keo_core::data_dir().join("fonts"); let _ = std::fs::create_dir_all(&u); d.load_fonts_dir(u); Arc::new(d) })
+    FONTS.get_or_init(|| { let mut d = fontdb::Database::new(); d.load_system_fonts(); let u = keo_core::data_dir().join("fonts"); let _ = std::fs::create_dir_all(&u); d.load_fonts_dir(u); Arc::new(d) })
 }
 pub fn font_families() -> Vec<String> {
     let mut v: Vec<String> = fonts().faces().filter_map(|f| f.families.first().map(|x| x.0.clone())).filter(|n| !n.starts_with('.')).collect();

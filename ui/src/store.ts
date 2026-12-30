@@ -191,7 +191,8 @@ function aiDone(t: Status["tasks"][number]) {
 }
 export async function refreshSettings() { put({ settings: await call("settings"), providers: await call("ai_providers") }); }
 export async function setting(key: string, value: unknown) { put({ settings: { ...app().settings, [key]: value } }); try { put({ settings: await call("set", { key, value }) }); } catch (e) { fail(e); } }
-export const refreshLibrary = async () => put({ lib: await call("library") });
+/** The window does not wait for the computer's fonts, which take a moment to read the first time. */
+export const refreshLibrary = async () => { const l = await call<any>("library"); put({ lib: { ...l, fonts: l.fonts ?? app().lib?.fonts ?? [] } }); if (!l.fonts) call<string[]>("fonts").then((fonts) => put({ lib: { ...app().lib!, fonts } })).catch(() => {}); };
 
 export const seek = (f: number) => { if (app().source) setSource(null); const e = length(project()); const g = Math.max(0, Math.min(Math.round(f), Math.max(0, e))); usePlay.setState({ frame: g }); sought = performance.now(); wanted = g; pump(); };
 /** When the playhead was last put somewhere. Pictures asked for before that still carry the old place. */
@@ -212,7 +213,7 @@ export function image(cmd: string, args: object, version = ""): Promise<string> 
   if (p) { urls.delete(k); urls.set(k, p); }
   while (urls.size > 900) { const [old, u] = urls.entries().next().value!; urls.delete(old); u.then(URL.revokeObjectURL, () => {}); }
   if (!p) {
-    p = (async () => { if (active >= 3) await new Promise<void>((r) => waiting.push(r)); active++; try { return URL.createObjectURL(new Blob([await blob(cmd, args)])); } finally { active--; waiting.shift()?.(); } })();
+    p = (async () => { if (active >= 6) await new Promise<void>((r) => waiting.push(r)); active++; try { return URL.createObjectURL(new Blob([await blob(cmd, args)])); } finally { active--; waiting.shift()?.(); } })();
     p.catch(() => setTimeout(() => urls.delete(k), 4000));
     urls.set(k, p);
   }

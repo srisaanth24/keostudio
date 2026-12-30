@@ -1,5 +1,7 @@
 # KEO Studio
 
+![KEO Studio, built by KEO Library](docs/pictures/banner.jpg)
+
 *Create beyond the timeline.* A desktop video editor for Mac and Windows. Editing, captions, background removal and the other AI tools run on your own computer, without an account and without uploading your videos.
 
 ![KEO Studio](docs/pictures/effects.jpg)
@@ -8,8 +10,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.12.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.12.0/KEO-Studio-0.12.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.12.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.12.0/KEO-Studio-0.12.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.13.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.13.0/KEO-Studio-0.13.0-Mac.dmg) (about 645 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.13.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.13.0/KEO-Studio-0.13.0-Windows-Setup.exe) (about 644 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 

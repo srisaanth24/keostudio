@@ -531,6 +531,17 @@ impl Renderer {
 fn slots(c: &Clip) -> impl Iterator<Item = (&animation::Animation, Slot)> { [(&c.animation_combo, Slot::Combo), (&c.animation_in, Slot::In), (&c.animation_out, Slot::Out)].into_iter().filter_map(|(a, s)| a.as_ref().map(|a| (a, s))) }
 fn moves(c: &Clip, f: f64) -> animation::Motion { slots(c).filter_map(|(a, s)| animation::active(a, s, f, c.duration)).fold(REST, |m, a| m.and((a.def.motion)(a.step))) }
 
+/// Compile what an effect, transition or animation needs before anybody uses it. Ids of animations are like "in:pop".
+pub fn prepare(kind: &str, id: &str) -> Result<()> {
+    let g = gpu()?;
+    match kind {
+        "effect" => for q in keo_effects::get(id).iter().flat_map(|e| &e.passes) { g.pipeline(q, FX, FMT)?; },
+        "transition" => if let Some(t) = keo_transitions::get(id) { g.pipeline(&t.code, "tr(v.uv, u.prog)", FMT)?; },
+        "animation" => if let Some(a) = id.split_once(':').and_then(|(s, id)| animation::get(match s { "in" => Slot::In, "out" => Slot::Out, _ => Slot::Combo }, id)).filter(|a| !a.code.is_empty()) { g.pipeline(&format!("{}{}", animation::HELPERS, a.code), animation::ENTRY, FMT)?; },
+        _ => {}
+    }
+    Ok(())
+}
 /// Compile a plugin shader without drawing, so mistakes surface when it is installed.
 pub fn check_shader(body: &str, transition: bool) -> Result<()> { gpu()?.pipeline(body, if transition { "tr(v.uv, u.prog)" } else { FX }, FMT).map(|_| ()) }
 

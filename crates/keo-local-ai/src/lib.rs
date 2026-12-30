@@ -8,7 +8,7 @@ pub mod translate;
 use std::path::PathBuf;
 
 /// A file that ships with the app: next to the program on Windows, in Resources on macOS.
-pub(crate) fn bundled(folder: &str, file: &str) -> Option<PathBuf> {
+pub fn bundled(folder: &str, file: &str) -> Option<PathBuf> {
     let mut c = vec![];
     if let Some(d) = std::env::var_os("KEO_MODELS_DIR") { c.push(PathBuf::from(d).join(file)); }
     if let Ok(exe) = std::env::current_exe() {

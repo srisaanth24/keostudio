@@ -42,7 +42,7 @@ fn every_tool_works() {
 
     // Footage: a face that drifts across the picture while someone talks, with a pause.
     let (face, voice, film) = (root.join("face.jpg"), root.join("voice.aiff"), root.join("talk.mp4"));
-    std::fs::write(&face, include_bytes!("../assets/hiker.jpg")).unwrap();
+    std::fs::write(&face, include_bytes!("../assets/sample.jpg")).unwrap();
     let spoken = cfg!(target_os = "macos") && std::process::Command::new("say").arg("-o").arg(&voice).arg("Hello and welcome to my channel. [[slnc 1500]] Today we are going to the beach.").status().is_ok_and(|s| s.success());
     let mut c = keo_media::ffmpeg();
     c.args(["-loop", "1", "-framerate", "30", "-i"]).arg(&face);

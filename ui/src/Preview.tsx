@@ -20,7 +20,7 @@ export const onPixels = (f: () => void) => { watchers.add(f); return () => { wat
 let canvas: HTMLCanvasElement | null = null, started = false;
 export let touched = 0;
 export const touch = () => { touched = performance.now(); };
-function paint() { if (!canvas || !pixels) return; if (canvas.width !== pixels.width || canvas.height !== pixels.height) { canvas.width = pixels.width; canvas.height = pixels.height; } canvas.getContext("2d")!.putImageData(pixels, 0, 0); }
+function paint() { if (!canvas || !pixels) return; if (canvas.width !== pixels.width || canvas.height !== pixels.height) { canvas.width = pixels.width; canvas.height = pixels.height; } canvas.getContext("2d", { alpha: false })!.putImageData(pixels, 0, 0); }
 export async function frames() {
   if (started) return;
   started = true;

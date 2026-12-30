@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, Diamond, Search as SearchIcon, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { app, call_edit_key, edit, image, live, now, put, settle, useApp, usePlay, type MenuItem } from "./hooks";
-import { keyText } from "./api";
+import { call, keyText } from "./api";
 import { at, type Clip, type Param } from "./types";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -67,6 +67,14 @@ export function Text({ value, onCommit, label, area, placeholder, type = "text",
 }
 /** How a moving preview is played: what kind of thing it shows decides its speed and the frame it rests on. */
 export type Strip = "fx" | "wipe" | "cut" | "in" | "out" | "combo" | "text" | "film";
+/** One watcher for every picture on screen: a library has hundreds, and a watcher each makes scrolling slow. */
+const seen = new Map<Element, (near: boolean) => void>();
+let eye: IntersectionObserver | undefined;
+function watch(el: Element, f: (near: boolean) => void) {
+  eye ??= new IntersectionObserver((l) => l.forEach((e) => seen.get(e.target)?.(e.isIntersecting)), { rootMargin: "120px" });
+  seen.set(el, f); eye.observe(el);
+  return () => { seen.delete(el); eye!.unobserve(el); };
+}
 /** A picture from the engine. With `strip` it is 16 frames side by side, played by style.css, and only kept while it is on screen. */
 export function Pic({ cmd = "picture", args, version, alt = "", fallback, strip }: { cmd?: string; args: object; version?: string; alt?: string; fallback?: ReactNode; strip?: Strip }) {
   const off = useApp((s) => s.settings.previews === "off"), clip = strip === "in" || strip === "out" || strip === "combo", film = strip && (clip || !off), a = film && !clip ? { ...args, moving: true } : args;
@@ -74,14 +82,15 @@ export function Pic({ cmd = "picture", args, version, alt = "", fallback, strip 
   const el = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     let live = true, near = false; set(null); fail(false);
-    const o = new IntersectionObserver((e) => {
-      near = e[e.length - 1].isIntersecting;
-      if (near) { if (!film) o.disconnect(); image(cmd, a, version).then((u) => live && (near || !film) && set(u)).catch(() => live && fail(true)); } else if (film) set(null);
-    }, { rootMargin: "120px" });
-    o.observe(el.current!);
-    return () => { live = false; o.disconnect(); };
+    const stop = watch(el.current!, (on) => {
+      near = on;
+      if (near) { if (!film) stop(); image(cmd, a, version).then((u) => live && (near || !film) && set(u)).catch(() => live && fail(true)); } else if (film) set(null);
+    });
+    return () => { live = false; stop(); };
   }, [k]);
-  return <span ref={el} className={cx("pic", film && `strip ${strip}`)}>{u ? <img src={u} alt={alt} draggable={false} /> : bad ? fallback : <i className="load" />}</span>;
+  // The engine gets an effect ready while the pointer rests on it, so a click shows it at once.
+  const kind = (args as { kind?: string }).kind, wait = useRef(0), own = cmd === "picture" && ["effect", "transition", "animation"].includes(kind!);
+  return <span ref={el} className={cx("pic", film && `strip ${strip}`)} onPointerEnter={own ? () => { clearTimeout(wait.current); wait.current = window.setTimeout(() => call("prepare", args).catch(() => {}), 90); } : undefined} onPointerLeave={own ? () => clearTimeout(wait.current) : undefined}>{u ? <img src={u} alt={alt} draggable={false} decoding="async" /> : bad ? fallback : <i className="load" />}</span>;
 }
 export function Modal({ title, children, wide, onClose, foot }: { title: string; children: ReactNode; wide?: boolean; onClose?: () => void; foot?: ReactNode }) {
   const close = onClose ?? (() => put({ modal: null })), el = useRef<HTMLDivElement>(null);

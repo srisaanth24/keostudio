@@ -21,7 +21,7 @@ pub fn all() -> Value {
         "transitions": keo_transitions::all().iter().map(|e| new(strip(json!(**e), "code"), keo_transitions::is_new(&e.id))).collect::<Vec<_>>(),
         "animations": keo_transitions::animation::all(),
         "elements": vector::ELEMENTS, "sounds": keo_audio::synth::SOUNDS.iter().map(|s| json!({"id": s.id, "name": s.name, "category": s.category, "seconds": s.seconds, "bpm": s.bpm})).collect::<Vec<_>>(),
-        "fonts": vector::font_families(), "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),
+        "fonts": if vector::fonts_ready() { json!(vector::font_families()) } else { Value::Null }, "looks": keo_render::lut::BUILTIN.iter().map(|(i, n)| json!({"id": i, "name": n})).collect::<Vec<_>>(),
         "texts": text_presets(), "graphics": graphics::GRAPHICS, "scenes": demo::SCENES, "template_categories": keo_templates::CATEGORIES,
         "person_tools": keo_motion_tracking::vision::available(), "languages": crate::translate::languages(), "local_captions": keo_local_ai::speech::available(), "better_captions": keo_local_ai::speech::Better::ready(), "translator": keo_local_ai::translate::available(),
     })
@@ -52,29 +52,27 @@ pub fn sound(id: &str) -> Result<MediaAsset> {
 }
 pub fn scene_asset(scene: &str) -> Result<MediaAsset> { let mut a = keo_project::asset(&demo::file(scene)?.to_string_lossy())?; a.name = format!("{}{}", scene[..1].to_uppercase(), &scene[1..]); Ok(a) }
 
-/// Pictures only used in previews: a made-up hiker in a forest, in front of a green screen, and the forest alone.
-const PHOTOS: &[(&str, &[u8])] = &[("hiker", include_bytes!("../assets/hiker.jpg")), ("greenscreen", include_bytes!("../assets/greenscreen.jpg")), ("hiker_dim", include_bytes!("../assets/hiker_dim.jpg"))];
+/// Pictures only used in previews: a made-up woman on a mountain road, in front of a green screen, and the road alone.
+const PHOTOS: &[(&str, &[u8])] = &[("sample", include_bytes!("../assets/sample.jpg")), ("sample_green", include_bytes!("../assets/sample_green.jpg")), ("sample_dim", include_bytes!("../assets/sample_dim.jpg"))];
 fn cover_asset(name: &str) -> Result<MediaAsset> {
     let Some((n, bytes)) = PHOTOS.iter().find(|p| p.0 == name) else { return scene_asset(name) };
-    let f = cache_dir("scenes").join(format!("{n}_2.jpg"));
+    let f = cache_dir("scenes").join(format!("{n}_3.jpg"));
     if !f.exists() { let t = f.with_extension(keo_core::new_id("tmp")); std::fs::write(&t, bytes)?; std::fs::rename(t, &f)?; }
     keo_project::asset(&f.to_string_lossy())
 }
 /// Which picture an entry is shown on. A whole family shares one, so what differs between two pictures is the effect itself.
 fn cover(kind: &str, id: &str) -> &'static str {
     match kind {
-        "look" | "animation" => "hiker",
+        "look" | "animation" => "sample",
         _ => {
-            let Some(e) = keo_effects::get(id) else { return "sunset" };
-            // These three need a background that they can take out.
-            match id { "chroma_key" => return "greenscreen", "luma_key" => return "moon", _ => {} }
-            match (e.group.as_str(), e.category.as_str()) { ("filter", "Scenery") => "beach", ("filter", "Food") => "food", _ => "hiker" }
+            // These need a background that they can take out.
+            match id { "chroma_key" => "sample_green", "luma_key" => "moon", _ => "sample" }
         }
     }
 }
 /// Settings that make an entry easier to understand on its cover.
 fn cover_params(id: &str) -> std::collections::BTreeMap<String, f64> {
-    let l: &[(&str, f64)] = match id { "object_removal" => &[("x", 0.335), ("y", 0.6), ("w", 0.13), ("h", 0.34), ("show", 1.0)], "sky_replacement" => &[("pick", 0.5), ("reach", 0.72)], _ => &[] };
+    let l: &[(&str, f64)] = match id { "object_removal" => &[("x", 0.2), ("y", 0.8), ("w", 0.31), ("h", 0.3), ("show", 1.0)], "sky_replacement" => &[("pick", 0.5), ("reach", 0.5)], _ => &[] };
     l.iter().map(|(k, v)| (k.to_string(), *v)).collect()
 }
 /// One cover on the timeline for `frames`, with something behind it for effects that cut a hole.
@@ -91,6 +89,33 @@ fn on_cover(name: &str, frames: i64, behind: Option<&str>) -> Result<(Project, S
     }
     let c = p.seq().tracks.iter().filter(|t| t.kind == TrackKind::Video).next_back().and_then(|t| t.clips.first()).map(|c| c.id.clone()).unwrap_or_default();
     Ok((p, c))
+}
+/// Gets the slow first steps out of the way while the opening screen shows: Windows checks each program the first time it runs, and the graphics card needs a moment.
+pub fn wake() {
+    static ONE: std::sync::Once = std::sync::Once::new();
+    ONE.call_once(|| { let _ = std::thread::Builder::new().name("keo-wake".into()).spawn(|| {
+        // The window comes first.
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let probe = std::thread::spawn(|| { let _ = keo_media::quiet(keo_media::ffprobe_path()).arg("-version").output(); });
+        let _ = keo_media::ffmpeg().arg("-version").output();
+        let _ = probe.join();
+        // One small picture compiles what every project needs.
+        let _ = std::panic::catch_unwind(|| demo_project("sample").and_then(|(p, _)| small(&p, 0)));
+    }); });
+}
+/// Compile an effect, transition or animation while the pointer rests on its tile, so a click shows it at once. Only the newest one waits.
+pub fn prepare(kind: &str, id: &str) {
+    use parking_lot::{Condvar, Mutex};
+    static NEXT: Mutex<Option<(String, String)>> = Mutex::new(None);
+    static WAKE: Condvar = Condvar::new();
+    static T: std::sync::Once = std::sync::Once::new();
+    *NEXT.lock() = Some((kind.into(), id.into()));
+    WAKE.notify_one();
+    T.call_once(|| { let _ = std::thread::Builder::new().name("keo-prepare".into()).spawn(|| loop {
+        let (k, i) = { let mut n = NEXT.lock(); loop { if let Some(x) = n.take() { break x; } WAKE.wait(&mut n); } };
+        // A mistake in a plugin is reported when its effect is drawn, not here.
+        let _ = std::panic::catch_unwind(|| keo_render::prepare(&k, &i));
+    }); });
 }
 fn demo_project(scene: &str) -> Result<(Project, String)> { on_cover(scene, 90, None) }
 /// A template filled with KEO Studio's own scenes, ready to play.
@@ -151,7 +176,7 @@ fn effect_strip(id: &str) -> Result<Vec<u8>> {
     let mut q = with(cover_params(id))?;
     let plain = small(&p, 17)?;
     // Gentle effects are turned up, or they would not show in a picture this small.
-    if change(&plain, &small(&q, 17)?) < 5.0 {
+    if cover_params(id).is_empty() && change(&plain, &small(&q, 17)?) < 5.0 {
         let e = keo_effects::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?;
         let up = e.params.iter().filter(|p| ["amount", "radius", "size", "strength", "intensity", "density", "length", "distance", "blur"].contains(&p.id.as_str())).map(|p| (p.id.clone(), p.default + (p.max - p.default) * 0.45)).collect();
         q = with(up)?;
@@ -165,19 +190,59 @@ fn animation(id: &str) -> Result<(Slot, &'static AnimationDef)> {
     let slot = match s { "in" => Slot::In, "out" => Slot::Out, "combo" => Slot::Combo, _ => return Err(KeoError::NotFound(id.into())) };
     Ok((slot, keo_transitions::animation::get(slot, k).ok_or_else(|| KeoError::NotFound(id.into()))?))
 }
-/// A picture for a library entry, drawn by the real engine and kept in the cache.
-/// `moving` gives a strip of 16 frames that the panel plays; animations are always strips, with ids like "in:pop".
-pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
+/// Previews drawn when the app was built, so opening Effects for the first time does not make the graphics card prepare hundreds of shaders.
+/// Each is stored under the same number as in the cache, so one that no longer fits its effect is never shown.
+mod pack {
+    use std::{collections::HashMap, fs::File, io::{Read, Seek, SeekFrom}, sync::OnceLock};
+    type Pack = (parking_lot::Mutex<File>, HashMap<u64, (u32, u32)>);
+    fn open() -> Option<Pack> {
+        let mut f = File::open(keo_local_ai::bundled("models", "previews.pack")?).ok()?;
+        let end = f.metadata().ok()?.len();
+        let mut h = [0u8; 8];
+        f.read_exact(&mut h).ok()?;
+        if &h[..4] != b"KPV1" { return None; }
+        let n = u32::from_le_bytes(h[4..].try_into().ok()?) as usize;
+        if 8 + n as u64 * 16 > end { return None; }
+        let mut t = vec![0u8; n * 16];
+        f.read_exact(&mut t).ok()?;
+        let num = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let m = t.chunks_exact(16).map(|e| (u64::from_le_bytes(e[..8].try_into().unwrap()), (num(&e[8..]), num(&e[12..])))).filter(|(_, (a, l))| *a as u64 + *l as u64 <= end).collect();
+        Some((parking_lot::Mutex::new(f), m))
+    }
+    fn all() -> Option<&'static Pack> { static P: OnceLock<Option<Pack>> = OnceLock::new(); P.get_or_init(open).as_ref() }
+    /// `None` when the app came without the file.
+    pub fn has(key: u64) -> Option<bool> { Some(all()?.1.contains_key(&key)) }
+    pub fn get(key: u64) -> Option<Vec<u8>> {
+        let (f, m) = all()?;
+        let (at, len) = *m.get(&key)?;
+        let mut b = vec![0u8; len as usize];
+        let mut f = f.lock();
+        f.seek(SeekFrom::Start(at as u64)).ok()?;
+        f.read_exact(&mut b).ok()?;
+        Some(b)
+    }
+}
+/// The number a picture is stored under. It changes when anything the picture is made from changes.
+fn key(kind: &str, id: &str, moving: bool) -> Result<u64> {
     let def = match kind {
-        "effect" => { let e = keo_effects::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{}{}{}", cover(kind, id), json!(*e), e.passes.concat()) }
-        "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("hiker{}{}", json!(*t), t.code) }
-        "animation" => { let (_, a) = animation(id)?; format!("hiker{}{}", json!(a), a.code) }
+        "effect" => { let e = keo_effects::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{}{:?}{}{}", cover(kind, id), cover_params(id), json!(*e), e.passes.concat()) }
+        "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("sample{}{}", json!(*t), t.code) }
+        "animation" => { let (_, a) = animation(id)?; format!("sample{}{}", json!(a), a.code) }
         "template" => json!(keo_templates::library::get(id, None)?).to_string(),
-        "text" => format!("hiker{}", json!(text_presets().iter().find(|t| t.id == id))),
+        "text" => format!("sample{}", json!(text_presets().iter().find(|t| t.id == id))),
         "graphic" => json!(graphics::GRAPHICS.iter().find(|g| g.id == id)).to_string(),
         _ => String::new(),
     };
-    let out = cache_dir("library").join(format!("{:016x}.img", hash64(&format!("8|{kind}|{id}|{moving}|{def}"))));
+    Ok(hash64(&format!("9|{kind}|{id}|{moving}|{def}")))
+}
+/// Whether this preview came with the app.
+pub fn packed(kind: &str, id: &str, moving: bool) -> Option<bool> { pack::has(key(kind, id, moving).ok()?) }
+/// A picture for a library entry, drawn by the real engine and kept in the cache.
+/// `moving` gives a strip of 16 frames that the panel plays; animations are always strips, with ids like "in:pop".
+pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
+    let key = key(kind, id, moving)?;
+    if let Some(b) = pack::get(key) { return Ok(b); }
+    let out = cache_dir("library").join(format!("{key:016x}.img"));
     if let Ok(b) = std::fs::read(&out) { return Ok(b); }
     let (w, h) = (320, 180);
     let img = match kind {
@@ -198,8 +263,8 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         "transition" => {
             // The same person on both sides: as filmed, then mirrored and in another light, so the change is easy to see.
             let light = match keo_transitions::get(id).map(|t| t.category.clone()).unwrap_or_default().as_str() { "Slide" | "Shapes" => "redscale", "Camera" | "3D" => "platinum_print", "Glitch" | "Distort" => "solarize", _ => "uv_fluorescence" };
-            let (p, _) = demo_project("hiker")?;
-            let a = cover_asset("hiker")?;
+            let (p, _) = demo_project("sample")?;
+            let a = cover_asset("sample")?;
             let m = a.id.clone();
             let track_id = p.seq().tracks.iter().find(|t| !t.clips.is_empty()).map(|t| t.id.clone());
             let (p, o) = ops::apply(&p, &[EditCommand::AddMedia { asset: Box::new(a) }, EditCommand::AddClip { media_id: m, track_id, start: 90, duration: Some(90), source_in: None, mode: Default::default() }])?;
@@ -218,7 +283,7 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
         }
         "text" => {
             let t = text_presets().into_iter().find(|t| t.id == id).ok_or_else(|| KeoError::NotFound(id.into()))?;
-            let mut p = demo_project("hiker_dim")?.0;
+            let mut p = demo_project("sample_dim")?.0;
             // Drawn larger than life so the style is readable in a small tile.
             p = ops::apply(&p, &[EditCommand::AddText { start: 0, duration: 90, track_id: None, text: TextProps { wrap_width: 0.0, ..t.text.clone() }, x: 0.0, y: 0.0 }])?.0;
             let c = p.seq().tracks.iter().flat_map(|t| &t.clips).find(|c| matches!(c.source, ClipSource::Text { .. })).map(|c| (c.id.clone(), t.text.size, t.text.content.lines().map(|l| l.chars().count()).max().unwrap_or(1))).unwrap();

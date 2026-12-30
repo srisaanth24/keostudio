@@ -10,10 +10,12 @@ def fit(m, w, h, x=.5, y=.35):
     k = max(w / m.width, h / m.height); m = m.resize((round(m.width * k), round(m.height * k)), Image.LANCZOS)
     a, b = round((m.width - w) * x), round((m.height - h) * y); return m.crop((a, b, a + w, b + h))
 def save(n, m): m.save(f"{OUT}/{n}.webp", quality=80, method=6)
+FACE = .595  # how far to the right the face is
 def parts(*l):
     """Side by side with a thin gap, so before and after are seen at once."""
     n = len(l); w = (W - 4 * (n - 1)) // n; o = Image.new("RGB", (W, H), (30, 31, 34))
-    for i, m in enumerate(l): o.paste(fit(m, w, H, .52, .3), (i * (w + 4), 0))
+    k = H / l[0].height * l[0].width
+    for i, m in enumerate(l): o.paste(fit(m, w, H, min(1, max(0, (k * FACE - w / 2) / (k - w))), .3), (i * (w + 4), 0))
     return o
 def checks(m):
     """The part that was taken away, shown the way transparent is always shown."""
@@ -45,10 +47,10 @@ def corners(d, box, c="white", l=46, w=7):
 dark = ImageEnhance.Brightness(p).enhance(.38)
 def window(box):
     m = dark.copy(); m.paste(p.crop(box), box[:2]); return m
-save("crop", fit(big(window((330, 90, 930, 560)), lambda d, m: corners(d, (330, 90, 930, 560))), W, H, .5, .35))
-save("follow", fit(big(window((470, 40, 830, 680)), lambda d, m: corners(d, (470, 40, 830, 680))), W, H, .5, .1))
-def face(d, m): corners(d, (560, 170, 780, 440), B, 50, 8)
+save("crop", fit(big(window((470, 60, 1110, 562)), lambda d, m: corners(d, (470, 60, 1110, 562))), W, H, .5, .35))
+save("follow", fit(big(window((585, 40, 945, 680)), lambda d, m: corners(d, (585, 40, 945, 680))), W, H, .5, .1))
+def face(d, m): corners(d, (655, 130, 865, 375), B, 50, 8)
 save("track", fit(big(p, face), W, H, .5, .15))
-f = p.copy(); box = (565, 165, 775, 435); s = f.crop(box).resize((9, 11), Image.BILINEAR).resize((box[2] - box[0], box[3] - box[1]), Image.NEAREST); f.paste(s, box[:2]); save("face", parts(p, f))
+f = p.copy(); box = (665, 140, 855, 365); s = f.crop(box).resize((9, 11), Image.BILINEAR).resize((box[2] - box[0], box[3] - box[1]), Image.NEAREST); f.paste(s, box[:2]); save("face", parts(p, f))
 save("cutout", fit(checks(pic("removed")), 320, 180, .5, .2)); save("blur", fit(pic("blurred"), 320, 180, .5, .2))
 save("photo", fit(p, 320, 180, .5, .2))

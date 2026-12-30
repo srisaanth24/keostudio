@@ -1,5 +1,20 @@
 # What is new
 
+## 0.13.0
+
+**New pictures everywhere**
+
+- Every effect, filter, transition and animation shows itself on one new photo: a portrait on a mountain road with an old car, in the soft green of a 1990s camera
+- The examples in the right bar use the same photo
+- A new cover on the opening screen, in the red of KEO Library
+
+**Faster**
+
+- The pictures of 1,110 effects, filters, transitions, animations, templates and elements come ready with the app. Before, each computer had to draw them first
+- The app no longer waits for the list of fonts when it starts. The fonts follow a moment later
+- Pointing at an effect gets it ready, so the first click on it is quicker
+- Video tools wake up quietly after the start. This is meant for Windows, which checks a program the first time it runs
+
 ## 0.12.0
 
 **The timeline goes anywhere**

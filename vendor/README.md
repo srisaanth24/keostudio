@@ -12,6 +12,7 @@ These are bundled with the installers. The large ones are not in Git, because Gi
 | `speech/keo-speech` | whisper.cpp command-line program for the Mac, using its graphics chip | MIT |
 | `speech-windows/keo-speech.exe`, `keo-speech-avx2.exe` | The same for Windows: any PC, and PCs with AVX2 | MIT |
 | `speech/keo-translate`, `speech-windows/keo-translate.exe`, `keo-translate-avx2.exe` | The translator, made with llama.cpp 1.2.0 | MIT |
+| `models/previews.pack` | The moving previews of the library, drawn by `scripts/release.sh previews`. Without it the app draws them when they are first shown | KEO Library |
 | `models/person-fast.onnx` | MediaPipe Selfie Segmentation (included) | Apache 2.0 |
 | `models/person-best.onnx` | MODNet (included) | Apache 2.0 |
 | `models/faces.onnx` | YuNet (included) | MIT |

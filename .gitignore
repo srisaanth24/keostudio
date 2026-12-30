@@ -13,6 +13,7 @@ vendor/speech/
 vendor/speech-windows/
 vendor/models/speech.bin
 vendor/models/speech-better.bin
+vendor/models/previews.pack
 # Private notes
 docs/capcut-*.md
 docs/images/
