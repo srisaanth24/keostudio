@@ -14,7 +14,7 @@ export const ISSUES = "https://github.com/srisaanth24/keostudio/issues";
 type Found = { version: string; current: string; notes?: string | null; ready: boolean; older?: boolean };
 type Version = { version: string; date: string; notes?: string | null; now: boolean; older: boolean };
 /** One place for the state of an update, so closing the card does not stop or forget a download. */
-export const useUpdate = create<{ found: Found | null; busy: "" | "check" | "load" | "install"; got: number; total: number | null; ready: boolean; error: string }>(() => ({ found: null, busy: "", got: 0, total: null, ready: false, error: "" }));
+export const useUpdate = create<{ found: Found | null; busy: "" | "check" | "load" | "install"; got: number; total: number | null; ready: boolean; error: string; want: string }>(() => ({ found: null, busy: "", got: 0, total: null, ready: false, error: "", want: "" }));
 const set = useUpdate.setState;
 
 let wired = false;
@@ -31,9 +31,14 @@ function wire() {
 export async function checkUpdates(quiet = false) {
   if (!inApp) { if (!quiet) toast("Updates work in the installed app"); return; }
   wire(); if (useUpdate.getState().busy) { if (!quiet) put({ modal: { kind: "update" } }); return; }
-  set({ busy: "check", error: "" }); if (!quiet) put({ modal: { kind: "update" } });
+  set({ busy: "check", error: "", want: "" }); if (!quiet) put({ modal: { kind: "update" } });
   try { const found = await invoke<Found | null>("update_check"); set({ found, ready: !!found?.ready, busy: "" }); }
   catch (e) { set({ busy: "", error: quiet ? "" : String(e) }); }
+}
+/** Looks up one chosen version, older or newer. */
+async function pick(version: string) {
+  set({ busy: "check", error: "", found: null, ready: false, want: version });
+  try { const found = await invoke<Found>("update_pick", { version }); set({ found, ready: found.ready, busy: "" }); } catch (e) { set({ busy: "", error: String(e) }); }
 }
 function load() { set({ busy: "load", got: 0, total: null, error: "" }); invoke("update_download").catch((e) => set({ busy: "", error: String(e) })); }
 function stop() { invoke("update_cancel").catch(fail); set({ busy: "", got: 0 }); }
@@ -58,14 +63,13 @@ export function UpdateCard({ shut, start }: { shut: () => void; start?: string }
   useEffect(() => { call("about").then((a) => setV(a.version)).catch(() => {}); }, []);
   const list = () => { setBad(""); if (!inApp) return setBad("Versions can be changed in the installed app."); wire(); invoke<{ versions: Version[] }>("update_versions").then((r) => setL(r.versions)).catch((e) => setBad(String(e))); };
   useEffect(() => { if (tab === "all" && !l) list(); }, [tab]);
-  const pick = async (x: Version) => { set({ busy: "check", error: "" }); setTab("new"); try { const found = await invoke<Found>("update_pick", { version: x.version }); set({ found, ready: found.ready, busy: "" }); } catch (e) { set({ busy: "", error: String(e) }); } };
-  const title = u.busy === "check" ? "Looking on GitHub" : f ? (f.older ? `Go back to KEO Studio ${f.version}` : `KEO Studio ${f.version}`) : u.error ? "Could not check for updates" : "KEO Studio is up to date";
+  const title = u.busy === "check" ? "Looking on GitHub" : f ? (f.older ? `Go back to KEO Studio ${f.version}` : `KEO Studio ${f.version}`) : u.error ? (u.want ? `KEO Studio ${u.want} could not be reached` : "Could not check for updates") : "KEO Studio is up to date";
   const foot = tab === "all" ? <><Btn kind="quiet" onClick={() => openLink(RELEASES).catch(fail)}>See them on GitHub<ExternalLink size={11} /></Btn><span className="grow" /><Btn onClick={shut}>Close</Btn></> : <><Btn kind="quiet" onClick={() => openLink(RELEASES).catch(fail)}>All versions<ExternalLink size={11} /></Btn><span className="grow" />
-    {u.busy === "load" ? <><Btn onClick={stop}>Stop</Btn><Btn kind="main" onClick={shut}>Keep editing</Btn></> : u.busy ? null : !f ? <><Btn onClick={shut}>Close</Btn><Btn kind={u.error ? "main" : undefined} onClick={() => checkUpdates()}>{u.error ? "Try again" : "Check again"}</Btn></> : <>{f.older && <Btn onClick={() => { set({ found: null, ready: false }); setTab("all"); }}>Choose another</Btn>}<Btn onClick={shut}>Later</Btn>{u.ready ? <Btn kind="main" onClick={install}>Install and restart</Btn> : <Btn kind="main" onClick={load}>Download</Btn>}</>}</>;
+    {u.busy === "load" ? <><Btn onClick={stop}>Stop</Btn><Btn kind="main" onClick={shut}>Keep editing</Btn></> : u.busy ? null : !f ? <><Btn onClick={shut}>Close</Btn><Btn kind={u.error ? "main" : undefined} onClick={() => (u.error && u.want ? pick(u.want) : checkUpdates())}>{u.error ? "Try again" : "Check again"}</Btn></> : <>{f.older && <Btn onClick={() => { set({ found: null, ready: false }); setTab("all"); }}>Choose another</Btn>}<Btn onClick={shut}>Later</Btn>{u.ready ? <Btn kind="main" onClick={install}>Install and restart</Btn> : <Btn kind="main" onClick={load}>Download</Btn>}</>}</>;
   return <Modal title={tab === "all" ? "All versions" : title} foot={foot}><Tabs tabs={[["new", "New update"], ["all", "Go back to an older one"]]} value={tab} onChange={(t) => !u.busy && setTab(t)} />
     {tab === "all" ? <div className="update"><p className="mute">Pick the version you want. Your projects, settings and media stay where they are. A project that uses something new may not open in an older version, so keep a copy of important ones.</p>
       {bad ? <><p className="bad" role="alert">{bad}</p>{inApp && <div className="chips"><Btn onClick={list}>Try again</Btn></div>}</> : !l ? <p className="mute">Asking GitHub for the list…</p>
-        : <div className="versions">{l.map((x) => <article key={x.version} className={cx(x.now && "on")}><header><button aria-expanded={open === x.version} title="What changed" onClick={() => setOpen(open === x.version ? "" : x.version)}>{open === x.version ? <ChevronDown size={13} /> : <ChevronRight size={13} />}<b>{x.version}</b><span>{new Date(x.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></button>{x.now ? <em>You have this one</em> : <Btn onClick={() => pick(x)}>{x.older ? "Go back" : "Update"}</Btn>}</header>{open === x.version && <Notes text={x.notes || "There are no notes for this version."} />}</article>)}</div>}</div>
+        : <div className="versions">{l.map((x) => <article key={x.version} className={cx(x.now && "on")}><header><button aria-expanded={open === x.version} title="What changed" onClick={() => setOpen(open === x.version ? "" : x.version)}>{open === x.version ? <ChevronDown size={13} /> : <ChevronRight size={13} />}<b>{x.version}</b><span>{new Date(x.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span></button>{x.now ? <em>You have this one</em> : <Btn onClick={() => { setTab("new"); pick(x.version); }}>{x.older ? "Go back" : "Update"}</Btn>}</header>{open === x.version && <Notes text={x.notes || "There are no notes for this version."} />}</article>)}</div>}</div>
     : <div className="update" aria-live="polite">
       {u.busy === "check" && <p>Asking GitHub…</p>}
       {!f && !u.busy && !u.error && <p>Version {v} is the newest one.</p>}

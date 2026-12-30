@@ -30,6 +30,8 @@
 
 **Better**
 
+- Updates no longer give up when one of GitHub's addresses does not answer. They go on to the next one
+- Ask KEO understands "no sound" and "I cannot hear anything"
 - Automatic colour lifts pictures that were taken too dark much further
 - Dialogs, settings and the guide load after the window is up, and tiles out of sight are not drawn
 

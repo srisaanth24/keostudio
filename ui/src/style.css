@@ -165,7 +165,7 @@ input.text, textarea.text { width: 100%; background: var(--bg); border: 1px soli
 .preview > header [data-help=safe] .select { width: 128px; }
 .mpath path { fill: none; stroke: var(--link); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .mpath.pen circle { fill: #fff; stroke: var(--main); stroke-width: 2; } .mpath.pen rect { fill: #fff; stroke: var(--main); stroke-width: 1.5; } .hint button { margin-left: 9px; padding: 1px 8px; border-radius: 5px; background: #ffffff2e; }
 
-.update { display: grid; gap: 9px; min-width: 360px; } .update p { margin: 0; } .update progress { width: 100%; } .update .notes { max-height: 220px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 5px; } .update .li { padding-left: 13px; position: relative; } .update .li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .55; } .add.upd { background: var(--main); border-color: transparent; color: #fff; }
+.update { display: grid; gap: 9px; margin-top: 10px; min-width: 360px; } .update p { margin: 0; } .update progress { width: 100%; } .update .notes { max-height: 220px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 5px; } .update .li { padding-left: 13px; position: relative; } .update .li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .55; } .add.upd { background: var(--main); border-color: transparent; color: #fff; }
 .begin .add.upd { height: 28px; padding: 0 12px; }
 
 /* Shortcuts */

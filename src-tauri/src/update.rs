@@ -8,6 +8,10 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt};
 #[derive(Default)]
 pub struct Updates { found: Mutex<Option<Update>>, job: Mutex<Option<tauri::async_runtime::JoinHandle<()>>> }
 
+const WAIT: Duration = Duration::from_secs(40);
+/// GitHub has several addresses, and this time is shared between them. Without it, one that does not answer would use up all of the waiting and the good ones would never be tried.
+const REACH: Duration = Duration::from_secs(12);
+
 fn file(v: &str) -> PathBuf { keo_core::cache_dir("updates").join(format!("{v}.update")) }
 fn clean(keep: Option<&str>) {
     let k = keep.map(file);
@@ -33,7 +37,7 @@ fn fixed() -> Result<(), String> {
 /// Ask GitHub for the newest version. Only the request itself is sent.
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<Value, String> {
-    let u = app.updater_builder().timeout(Duration::from_secs(20)).build().map_err(say)?.check().await.map_err(say)?;
+    let u = app.updater_builder().timeout(WAIT).configure_client(|c| c.connect_timeout(REACH)).build().map_err(say)?.check().await.map_err(say)?;
     let r = match &u {
         Some(u) => json!({ "version": u.version, "current": u.current_version, "notes": u.body, "ready": file(&u.version).is_file() }),
         None => Value::Null,
@@ -53,7 +57,7 @@ pub async fn update_versions() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let now = env!("CARGO_PKG_VERSION");
         let lost = |e: reqwest::Error| if e.is_connect() || e.is_timeout() { "GitHub could not be reached. Check the internet connection and try again.".to_string() } else { format!("The list of versions could not be read: {}", e.without_url()) };
-        let c = reqwest::blocking::Client::builder().user_agent("KEO-Studio").timeout(Duration::from_secs(20)).build().map_err(lost)?;
+        let c = reqwest::blocking::Client::builder().user_agent("KEO-Studio").timeout(WAIT).connect_timeout(REACH).build().map_err(lost)?;
         let r = c.get(format!("https://api.github.com/repos/{PROJECT}/releases?per_page=40")).header("Accept", "application/vnd.github+json").send().map_err(lost)?;
         if [403, 429].contains(&r.status().as_u16()) { return Err("GitHub is answering too many questions from this internet connection. Try again in an hour.".into()); }
         let l: Vec<Value> = r.error_for_status().map_err(lost)?.json().map_err(lost)?;
@@ -72,7 +76,7 @@ pub async fn update_pick(app: AppHandle, version: String) -> Result<Value, Strin
     if !plain(&version) { return Err("That is not a version of KEO Studio".into()); }
     let at = format!("https://github.com/{PROJECT}/releases/download/v{version}/latest.json").parse().map_err(|_| "That is not a version of KEO Studio")?;
     let want = version.clone();
-    let u = app.updater_builder().timeout(Duration::from_secs(20)).endpoints(vec![at]).map_err(say)?.version_comparator(move |now, r| r.version != now && r.version.to_string() == want).build().map_err(say)?.check().await.map_err(say)?
+    let u = app.updater_builder().timeout(WAIT).configure_client(|c| c.connect_timeout(REACH)).endpoints(vec![at]).map_err(say)?.version_comparator(move |now, r| r.version != now && r.version.to_string() == want).build().map_err(say)?.check().await.map_err(say)?
         .ok_or("GitHub offers something else for that version, so it was not used.")?;
     let r = json!({ "version": u.version, "current": u.current_version, "notes": u.body, "ready": file(&u.version).is_file(), "older": number(&u.version) < number(&u.current_version) });
     clean(Some(&u.version));
