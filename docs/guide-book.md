@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.13.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.14.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -800,6 +800,37 @@ Decides how a movement speeds up and slows down.
 2. Click a keyframe and pick a curve, or drag the round handles.
 3. Save your own curve under Keyframes, Curves.
 
+### Copy, repeat and reverse keyframes
+
+Changes a whole group of keyframes at once.
+
+*On the left, under Keyframes.*
+
+1. Select a clip that has keyframes and open Keyframes, then Tools.
+2. Copy them with ⌥⇧C, go to another clip and paste them with ⌥⇧V. Paste to fit fills the whole clip.
+3. Reverse, Repeat, There and back, Faster, Slower, Mirror and Stronger change what is there. Choose a few keyframes with Shift first to change only those.
+4. Select several clips and press One by one, and each starts a little later than the one before.
+
+### Automatic keyframes
+
+Every time you move, size or turn something, KEO leaves a keyframe at the playhead.
+
+*On the left, under Keyframes.*
+
+1. Press ⌥K, or switch on Make keyframes while I edit under Keyframes, Tools.
+2. Move the playhead, then move the clip. Do it again further on.
+3. Switch it off when the movement is done, so ordinary changes stay ordinary.
+
+### Follow the sound
+
+The picture moves with the music or the voice.
+
+*On the left, under Keyframes.*
+
+1. Put music under the clip and select the clip.
+2. Open Keyframes, then Tools. Under Follow the sound choose Size, Jump, Turn or Light, and how much.
+3. Press Follow. The result is ordinary keyframes that you can change.
+
 ### Pen: draw a movement
 
 The clip follows a line you draw.
@@ -810,7 +841,7 @@ The clip follows a line you draw.
 
 ### Ready-made movements
 
-Twenty movements made of ordinary keyframes.
+More than thirty movements made of ordinary keyframes.
 
 *On the left, under Keyframes.*
 
@@ -995,7 +1026,7 @@ A project keeps your edit. Your videos stay in their own files.
 2. ⌘O opens another project, and the start page lists recent ones.
 3. Project, Export, Project archive packs the edit with its media in one file, to move it to another computer.
 
-### Go back to an older version
+### Bring back an older version of a project
 
 Brings back how a project was earlier.
 
@@ -1064,6 +1095,23 @@ Gets the newest KEO Studio from GitHub. You choose when to download and install 
 1. When there is a newer version, an Update button appears at the top. Download it while you keep editing, then choose Install and restart.
 2. Help, Check for updates looks straight away.
 3. Every update is checked against KEO Studio's own signature before it is used.
+
+### Go back to an older KEO Studio
+
+Puts an earlier KEO Studio in place, for when something in the new one does not suit you.
+
+1. On the opening screen press Go back, or open Help, Go back to an older version.
+2. Pick a version. The arrow beside it shows what was new in it.
+3. Press Download, then Install and restart. Your projects, settings and media stay. A project that uses something new may not open in an older version, so keep a copy.
+4. Come back to the newest one with Updates.
+
+### Report a bug or ask for a feature
+
+Tells the makers of KEO Studio what is wrong or missing.
+
+1. On the opening screen press Report a bug or Request a feature. Both are under Help too.
+2. Write what happened, or your idea, and press Open on GitHub.
+3. Read the page in your browser and post it there. KEO sends nothing by itself. You need a GitHub account, and everyone can read the post.
 
 ### Settings
 

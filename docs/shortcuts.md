@@ -84,6 +84,10 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Next keyframe | `L` | `L` |
 | Move the chosen keyframes back | `⌥←` | `Alt+←` |
 | Move the chosen keyframes forward | `⌥→` | `Alt+→` |
+| Copy keyframes | `⌥⇧C` | `Alt+Shift+C` |
+| Paste keyframes | `⌥⇧V` | `Alt+Shift+V` |
+| Reverse the keyframes | `⌥⇧R` | `Alt+Shift+R` |
+| Automatic keyframes on or off | `⌥K` | `Alt+K` |
 | Graph editor | `G` | `G` |
 
 ## Sound, words and AI

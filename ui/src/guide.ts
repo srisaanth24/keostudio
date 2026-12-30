@@ -22,6 +22,9 @@ const typo = (a: string, b: string) => { if (a.length < 5 || Math.abs(a.length -
 const near = (a: string, b: string) => (a === b ? 1 : a + "s" === b || b + "s" === a ? 0.95 : a.length > 2 && b.startsWith(a) ? 0.8 : b.length > 3 && a.startsWith(b) ? 0.7 : typo(a, b) ? 0.6 : 0);
 const best = (x: string, l: string[]) => Math.max(0, ...l.map((y) => near(x, y)));
 /** The words of a question, each with the others that mean the same. */
+const SILENT = /\b(no|missing|lost( the)?|(can ?no?t|can'?t|don'?t|not) hear(ing)?( any(thing)?)?)\s*(sound|audio|voice)?\b(?! clip)|\b(sound|audio|voice) (is )?(not|isn'?t|doesn'?t|gone|missing)\b/i;
+/** "No" says nothing by itself, but "no sound" is a question about silence. */
+const quiet = (q: string) => (SILENT.test(q) && /sound|audio|voice|hear/i.test(q) ? q + " silent muted" : q);
 const meant = (q: string) => bits(q).map((x) => [...new Set([x, foreign(x), same[x], same[foreign(x) ?? ""]].filter((y): y is string => !!y))]);
 /** Finds answers by the words in a question. It runs here and sends nothing anywhere. */
 /** How telling each word is: one that is in few topics says more than one that is in many. */
@@ -29,7 +32,7 @@ let rare: Map<string, number> | null = null;
 const COMMON = new Set(["video", "clip", "clips", "videos", "app", "remove", "change", "move"]);
 const weight = (l: string[]) => { if (COMMON.has(l[0])) return 0.45; if (!rare) { rare = new Map(); for (const t of TOPICS) for (const x of new Set([...bits(t.name), ...bits(t.words)])) rare.set(x, (rare.get(x) ?? 0) + 1); } const n = Math.min(...l.map((x) => rare!.get(x) ?? (rare!.size ? 3 : 1))); return 0.55 + 1.1 / Math.sqrt(n); };
 export function answer(q: string): Topic[] {
-  const w = meant(q); if (!w.length) return [];
+  const w = meant(quiet(q)); if (!w.length) return [];
   const exact = TOPICS.find((t) => t.name.toLowerCase() === q.trim().toLowerCase()), any = (l: string[], y: string[]) => Math.max(...l.map((x, i) => best(x, y) * (i ? 0.9 : 1))), panel = /\bpanel\b|\btab\b/i.test(q), h = w.map(weight);
   const score = (t: Topic) => {
     const n = bits(t.name), k = bits(t.words), r = bits(t.what + " " + (t.steps ?? []).join(" ")); let s = 0, met = 0, named = 0;
