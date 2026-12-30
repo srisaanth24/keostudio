@@ -257,6 +257,22 @@ fn every_tool_works() {
     a.no("save_template", json!({"template": {"id": tpl}}));
     a.go("apply_template", json!({"template_id": tpl, "media_ids": [talk], "seconds": 6}));
 
+    // Two cameras of one event, far away from the rest, and slow motion.
+    let second = root.join("second.mp4");
+    keo_media::run(keo_media::ffmpeg().args(["-ss", "0.5", "-i"]).arg(&film).args(["-c:v", "mpeg4", "-q:v", "4", "-c:a", "aac", "-y"]).arg(&second)).unwrap();
+    let other = a.go("import_media", json!({"paths": [second]}))["imported"][0]["media_id"].clone();
+    let put = |at: i64, m: &Value| { let t = dispatch("edit", json!({"commands": [{"operation": "add_track", "kind": "video"}]})).unwrap()["created"][0].clone(); dispatch("edit", json!({"commands": [{"operation": "add_clip", "media_id": m, "track_id": t, "start": at, "duration": 150}]})).unwrap()["created"][0].as_str().unwrap().to_string() };
+    let (one, two, slow) = (put(20000, &json!(talk)), put(20000, &other), put(30000, &json!(talk)));
+    a.no("line_up_cameras", json!({"clip_ids": [one.clone(), slow.clone()]}));
+    a.go("line_up_cameras", json!({"clip_ids": [one, two]}));
+    a.go("switch_camera", json!({"clip_id": one, "frame": 20060}));
+    assert!(a.clips().iter().any(|c| c.0 == two && (c.1 - 20015).abs() <= 1), "half a second later: {:?}", a.clips());
+    assert!(a.clips().iter().any(|c| c.1 == 20060), "the other camera was cut there");
+    a.no("switch_camera", json!({"clip_id": one}));
+    a.no("smooth_slow_motion", json!({"clip_id": slow}));
+    dispatch("edit", json!({"commands": [{"operation": "set_speed", "clip_id": slow, "speed": 0.5}]})).unwrap();
+    a.go("smooth_slow_motion", json!({"clip_id": slow}));
+
     // Leaving.
     a.go("save_project_as", json!({"name": "A copy"}));
     let v = a.go("list_projects", json!({}));

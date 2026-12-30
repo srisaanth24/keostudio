@@ -83,7 +83,7 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 88 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 89 tools cover editing, media, settings, panels, versions, captions, templates and exports.
 They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops

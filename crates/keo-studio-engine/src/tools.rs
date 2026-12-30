@@ -261,6 +261,8 @@ pub fn line_up_cameras(p: &Project, ids: &[String], c: &Ctx) -> Result<(Project,
     let kind = |id: &str| p.seq().clip(id).and_then(|c| c.media_id()).and_then(|m| p.media(m)).map(|m| m.kind);
     let (films, sounds): (Vec<&String>, Vec<&String>) = ids.iter().filter(|i| matches!(kind(i), Some(MediaKind::Video | MediaKind::Audio))).partition(|i| kind(i) == Some(MediaKind::Video));
     if films.len() + sounds.len() < 2 || films.is_empty() { return invalid("Select the clips of all cameras, and the separate sound if there is one"); }
+    let file = |id: &str| p.seq().clip(id).and_then(|c| c.media_id());
+    if ids.iter().enumerate().any(|(i, x)| ids[..i].iter().any(|y| file(x).is_some() && file(x) == file(y))) { return invalid("Two of these clips come from the same recording. Choose one clip from each camera, before cutting them"); }
     let first = films[0].clone();
     let mut q = p.clone();
     let rest: Vec<&String> = films[1..].iter().chain(&sounds).copied().collect();
@@ -274,7 +276,6 @@ pub fn line_up_cameras(p: &Project, ids: &[String], c: &Ctx) -> Result<(Project,
 }
 /// How many new pictures are made for each one in the recording, so slow motion never shows one twice.
 fn between(fps: f64, source: f64, speed: f64) -> i64 { (fps / (source * speed).max(0.01) - 0.05).ceil().clamp(1.0, 8.0) as i64 }
-/// Slow motion with pictures worked out in between. Makes a new file of the part in use; the recording stays as it is.
 /// Pictures needed for each recorded one, and the part of the file to work on: from and length in seconds. Fails when there is nothing to do.
 pub fn slow_need(p: &Project, id: &str) -> Result<(usize, i64, f64, f64)> {
     let cl = clip(p, id)?;
@@ -290,6 +291,7 @@ pub fn slow_need(p: &Project, id: &str) -> Result<(usize, i64, f64, f64)> {
     if len > 60.0 { return invalid(format!("This works on up to one minute of recording at a time, and this clip uses {:.0} seconds. Split it and keep the slow part.", len)); }
     Ok((n as usize, a, from, len))
 }
+/// Slow motion with pictures worked out in between. Makes a new file of the part in use; the recording stays as it is.
 pub fn smooth_slow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> {
     let (n, a, from, len) = slow_need(p, id)?;
     let cl = clip(p, id)?;
