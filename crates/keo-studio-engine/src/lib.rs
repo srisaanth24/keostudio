@@ -465,6 +465,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "loudness" => { let (v, t) = (ids(a, "clips"), a["target"].as_f64().map(|t| t.clamp(-40.0, -8.0))); tool("Match loudness", Box::new(move |p, _| tools::match_loudness(p, &v, t))) }
         "cameras_line_up" => { let v = ids(a, "clips"); tool("Line up cameras", Box::new(move |p, c| tools::line_up_cameras(p, &v, c))) }
         "camera_switch" => { let (id, f, not) = (s("clip")?.to_string(), a["frame"].as_i64().unwrap_or(0), ids(a, "not")); e.commit("Switch camera", "", |p| { let (q, _) = tools::switch_camera(p, &id, f, &not)?; Ok((q, ())) })?; e.state()? }
+        "cameras_sound" => { let (id, not) = (s("clip")?.to_string(), ids(a, "not")); e.commit("Keep one sound", "", |p| { let q = tools::one_sound(p, &id, &not)?; Ok((q, ())) })?; e.state()? }
         "smooth_slow" => { let id = s("clip")?.to_string(); tool("Smooth slow motion", Box::new(move |p, c| tools::smooth_slow(p, &id, c))) }
         "levels" => json!(view().want.lock().play.as_ref().map(|p| p.tracks()).unwrap_or_default()),
         "sound_sync" => { let (v, m) = (ids(a, "clips"), a["mute"] != false); tool("Sync recording", Box::new(move |p, _| tools::sync_sound(p, &v, m))) }
@@ -645,6 +646,7 @@ fn bytes(e: &'static Engine, cmd: &str, a: &Value) -> Result<Vec<u8>> {
     Ok(match cmd {
         "frame" => view().picture(a["after"].as_u64().unwrap_or(0) as u32, Duration::from_millis(a["wait"].as_u64().unwrap_or(120).min(1000))),
         "still" => { let p = e.with(|o| Ok(o.shown()))?; let (w, h) = keo_render::preview_size(&p.settings, a["size"].as_u64().unwrap_or(640).clamp(64, 1920) as u32); keo_render::jpeg(&view::still(&p, a["frame"].as_i64().unwrap_or(0).clamp(0, (p.seq().duration() - 1).max(0)), w, h)?, w, h, 82)? }
+        "angle" => { let p = e.with(|o| Ok(o.shown()))?; let (w, h) = keo_render::preview_size(&p.settings, a["size"].as_u64().unwrap_or(320).clamp(64, 640) as u32); keo_render::jpeg(&view::angle(&p, text(a, "clip")?, a["frame"].as_i64().unwrap_or(0).max(0), w, h)?, w, h, 74)? }
         "picture" => library::picture(text(a, "kind")?, text(a, "id")?, a["moving"] == json!(true))?,
         "thumb" => { let m = media()?; library::media_thumb(&m, a["seconds"].as_f64().or(m.poster).unwrap_or(0.0))? }
         "compare" => { let m = media()?; let t = a["seconds"].as_f64().unwrap_or(0.0); let mut s = library::source(&m); if a["proxy"] == json!(true) { s.path = m.proxy.clone().ok_or_else(|| KeoError::NotFound("proxy".into()))?; s.seq = None; } std::fs::read(keo_media::thumbs::thumb_at(&s, t, 960)?)? }

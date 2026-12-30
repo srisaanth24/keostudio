@@ -206,6 +206,9 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
         "sync_to_beat" => task("beat_sync", json!({"clips": many("clip_ids")?, "music": need("music_clip_id")?, "every": a["every"]})),
         "match_loudness" => task("loudness", json!({"clips": many("clip_ids")?, "target": a["target_lufs"]})),
         "sync_sound" => task("sound_sync", json!({"clips": [need("camera_clip_id")?, need("sound_clip_id")?], "mute": a["mute_camera"]})),
+        "line_up_cameras" => task("cameras_line_up", json!({"clips": many("clip_ids")?})),
+        "switch_camera" => { let id = need("clip_id")?; let f = a["frame"].as_i64().ok_or_else(|| KeoError::Invalid("frame is missing".into()))?; run(e, "camera_switch", &json!({"clip": id, "frame": f, "not": a["overlay_track_ids"]}))?; text(json!("Done. Clips were split there, so read their ids again with get_project")) }
+        "smooth_slow_motion" => task("smooth_slow", json!({"clip": need("clip_id")?})),
         "clean_voice" => {
             let c: Vec<EditCommand> = many("clip_ids")?.into_iter().map(|clip_id| EditCommand::SetAudio { clip_id, audio: AudioPatch { noise_reduction: Some(0.7), is_voice: Some(true), ..Default::default() } }).collect();
             e.commit(&format!("{who}: Clean up voice"), "", |p| ops::apply(p, &c))?;
@@ -278,6 +281,9 @@ fn list() -> Vec<Tool> {
         t("sync_to_beat", "Trim clips so their cuts land on the beat of a music clip.", false, json!({"clip_ids": l, "music_clip_id": s, "every": i}), &["clip_ids", "music_clip_id"]),
         t("match_loudness", "Set the volume of clips so they sound equally loud. -14 suits Reels, Shorts and YouTube, -16 podcasts. Without a target the first clip decides.", false, json!({"clip_ids": l, "target_lufs": {"type": "number"}}), &["clip_ids"]),
         t("sync_sound", "Line up a separately recorded sound clip with the camera clip that heard the same thing, and mute the camera's own sound unless told not to.", false, json!({"camera_clip_id": s, "sound_clip_id": s, "mute_camera": {"type": "boolean"}}), &["camera_clip_id", "sound_clip_id"]),
+        t("line_up_cameras", "Put the recordings of several cameras of one event in step by what they heard, and keep one sound for all of them. Each camera must be on its own video track.", false, json!({"clip_ids": l}), &["clip_ids"]),
+        t("switch_camera", "From this frame until the next cut, show this camera and hide the clips of the other cameras above and below it. Nothing is deleted. Name tracks that are overlays, not cameras, in overlay_track_ids.", false, json!({"clip_id": s, "frame": i, "overlay_track_ids": l}), &["clip_id", "frame"]),
+        t("smooth_slow_motion", "Work out new pictures between the recorded ones for a slowed-down video clip. Makes a new file and leaves the original as it is. Up to one minute of recording.", false, json!({"clip_id": s}), &["clip_id"]),
         t("clean_voice", "Reduce background noise and mark clips as speech.", false, json!({"clip_ids": l}), &["clip_ids"]),
         t("add_sound", "Place a built-in music bed, sound effect or ambience on an audio track.", false, json!({"sound": s, "start": i, "duration": i}), &["sound", "start"]),
         t("list_templates", "List ready-made edit styles.", true, json!({}), &[]),

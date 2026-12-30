@@ -2,9 +2,9 @@ import { ChevronLeft, Copy, Download, Pencil, Play, Plus, Sparkles, Trash2, Uplo
 import { useEffect, useState } from "react";
 import { call, PC, pickFiles, pickSave } from "../api";
 import { openSettings, app, fail, put, task, toast, useApp, useProject } from "../hooks";
-import { askAi } from "../Assistant";
+import { askAi } from "../consent";
 import { useMedia } from "../modules/media/store";
-import { clock, nice, type Media } from "../types";
+import { clock, nice, type Media, RATES } from "../types";
 import { Btn, cx, Empty, Icon, Num, Pic, Row, Search, Section, Select, Slider, Tabs, Text, Toggle } from "../ui";
 
 const JSONF = [{ name: "KEO template", extensions: ["json"] }];
@@ -52,5 +52,4 @@ function Creator({ t: first, close }: { t: any; close: () => void }) {
     {tab === "ai" && <Section title="Instructions for AI"><Text area label="AI instructions" value={t.ai_instructions} onCommit={(v) => set({ ai_instructions: v })} /><p className="mute">Used only when someone builds this template with a connected AI provider.</p></Section>}
     {tab === "json" && raw !== null && <div className="pad json"><textarea spellCheck={false} aria-label="Template JSON" value={raw} onChange={(e) => setRaw(e.target.value)} onKeyDown={(e) => e.stopPropagation()} /><Btn onClick={() => { try { save(JSON.parse(raw)); } catch (e: any) { toast(`Not valid JSON: ${e.message}`, "error"); } }}>Check and save</Btn></div>}</div></>;
 }
-export const RATES: [string, string][] = [["24000/1001", "23.976"], ["24/1", "24"], ["25/1", "25"], ["30000/1001", "29.97"], ["30/1", "30"], ["50/1", "50"], ["60000/1001", "59.94"], ["60/1", "60"], ["120/1", "120"]];
 export { app, cx };

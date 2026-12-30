@@ -2,7 +2,7 @@ import { Copy, Languages, Plus, Replace, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call, PC, pickFiles } from "../api";
 import { act, app, edit, fail, openSettings, ownStyles, place, put, seek, setting, task, toast, useApp, usePlay, useProject } from "../hooks";
-import { withConsent } from "../Assistant";
+import { withConsent } from "../consent";
 import { addText, touch } from "../Preview";
 import { timecode, type Clip } from "../types";
 import { Btn, cx, Empty, Example, Icon, Row, Section, Select, Tabs, Text, Toggle } from "../ui";

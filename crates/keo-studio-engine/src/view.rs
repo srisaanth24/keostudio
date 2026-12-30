@@ -198,6 +198,25 @@ mod sounds {
     }
 }
 
+/// What one camera saw, for the Cameras panel. It keeps its own small store and uses the light copies, so it never disturbs the preview.
+pub fn angle(p: &Project, clip: &str, frame: i64, w: u32, h: u32) -> keo_core::Result<Vec<u8>> {
+    static R: Mutex<Option<Renderer>> = Mutex::new(None);
+    let mut q = p.clone();
+    let (t, i) = q.seq().find(clip).ok_or_else(|| keo_core::KeoError::NotFound(format!("clip {clip}")))?;
+    let (seq, s) = (q.active_sequence.clone(), q.seq_mut());
+    let mut track = s.tracks.swap_remove(t);
+    let mut c = track.clips.swap_remove(i);
+    (c.enabled, c.transition_in, c.transition_out, track.hidden) = (true, None, None, false);
+    track.clips = vec![c]; s.tracks = vec![track];
+    let mut g = R.lock();
+    if g.is_none() { *g = Some(Renderer::new(24)?); }
+    let r = g.as_mut().unwrap();
+    r.proxies = true;
+    let out = r.render(&q, &seq, frame, w, h);
+    r.problems.clear();
+    r.idle();
+    out
+}
 /// Draw one frame away from the preview, for thumbnails, stills and AI.
 pub fn still(p: &Project, frame: i64, w: u32, h: u32) -> keo_core::Result<Vec<u8>> {
     static R: Mutex<Option<Renderer>> = Mutex::new(None);

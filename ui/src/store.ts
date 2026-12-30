@@ -4,7 +4,7 @@ import type { Clip, Cmd, Library, Media, Project, Provider, Sequence, Show, Stat
 import { loadIndex, mediaDone, MEDIA_TASKS, showNew } from "./modules/media/store";
 import { fps } from "./types";
 
-export type Tab = "media" | "templates" | "effects" | "filters" | "transitions" | "text" | "elements" | "audio" | "colour" | "layers" | "motion" | "keyframes" | "ai";
+export type Tab = "media" | "templates" | "effects" | "filters" | "transitions" | "text" | "elements" | "audio" | "colour" | "layers" | "motion" | "keyframes" | "cameras" | "mixer" | "ai";
 export type Toast = { id: number; text: string; kind: "info" | "error" | "good"; action?: { label: string; run: () => void } };
 export type Overlay = null | { mode: "track"; how: "point" | "object" | "planar" | "face" } | { mode: "mask"; id: string } | { mode: "path" };
 export type DragItem = { kind: "media" | "sound" | "scene" | "effect" | "transition" | "text" | "element" | "graphic" | "look"; id: string; label: string; seconds?: number; /** Its own words, colour and length in frames. */ graphic?: { lines?: string[]; color?: string; duration?: number }; /** Everything being dragged, when it is more than one file or part of one. */ items?: Placed[] };

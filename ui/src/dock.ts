@@ -8,7 +8,7 @@ export type Node = Leaf | Split;
 export type Grip = Rect & { dir: "row" | "col"; a: Node; b: Node; of: Split };
 export const GAP = 5;
 /** The usual width and height of a section and the smallest it can be. */
-const SIZE: Record<string, [number, number, number, number]> = { left: [412, 380, 240, 150], player: [640, 420, 280, 190], right: [348, 380, 250, 150], timeline: [840, 312, 360, 150], graph: [760, 196, 360, 140] };
+const SIZE: Record<string, [number, number, number, number]> = { left: [412, 380, 240, 150], player: [640, 420, 280, 190], right: [348, 380, 250, 150], timeline: [840, 312, 360, 150], graph: [760, 196, 360, 140], "tab:mixer": [430, 330, 200, 220], "tab:cameras": [420, 360, 240, 180] };
 export const sizeOf = (p: string) => SIZE[p] ?? [380, 340, 240, 150];
 export const isSplit = (n: Node): n is Split => "kids" in n;
 export const leaves = (n: Node | null): string[] => (!n ? [] : isSplit(n) ? n.kids.flatMap(leaves) : [n.p]);

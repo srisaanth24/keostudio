@@ -25,7 +25,7 @@ pub struct Tex { inner: Option<(wgpu::Texture, wgpu::TextureView)>, pub w: u32, 
 impl Tex { pub fn view(&self) -> &wgpu::TextureView { &self.inner.as_ref().unwrap().1 } pub fn raw(&self) -> &wgpu::Texture { &self.inner.as_ref().unwrap().0 } }
 impl Drop for Tex { fn drop(&mut self) { if let (Some(p), Some(t)) = (&self.pool, self.inner.take()) { 
     let (mut p, n) = (p.lock(), weigh(self.w, self.h, self.fmt));
-    if p.bytes + n > keo_core::machine::pick(160 << 20, 384 << 20, 768 << 20) { p.map.clear(); p.bytes = 0; }
+    if p.bytes + n > if keo_core::machine::tight() { 96 << 20 } else { keo_core::machine::pick(160 << 20, 384 << 20, 768 << 20) } { p.map.clear(); p.bytes = 0; }
     p.bytes += n; p.map.entry((self.w, self.h, self.fmt)).or_default().push(t);
 } } }
 pub type Img = Arc<Tex>;

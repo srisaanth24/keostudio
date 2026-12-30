@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { blob, call, inApp, pickFolder, reveal } from "./api";
 import { app, fail, length, now, poll, put, setting, toast, useApp, useProject } from "./hooks";
 import { go as mediaGo } from "./modules/media/store";
-import { RATES } from "./panels/Templates";
+import { RATES } from "./types";
 import { ZoneLines, zoneOf, zones } from "./Safe";
 import { bytes, clock, fps, timecode } from "./types";
 import { Btn, cx, Modal, Row, Select, Slider, Tabs, Toggle } from "./ui";

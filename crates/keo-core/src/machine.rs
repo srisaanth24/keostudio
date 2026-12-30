@@ -36,15 +36,44 @@ fn memory() -> Option<u64> {
     (n > 0 && s > 0).then(|| n as u64 * s as u64)
 }
 #[cfg(windows)]
-fn memory() -> Option<u64> {
-    #[repr(C)]
-    struct Status { len: u32, load: u32, total: u64, free: u64, page: u64, page_free: u64, space: u64, space_free: u64, extended: u64 }
+fn memory() -> Option<u64> { status().map(|s| s.total) }
+#[cfg(windows)]
+#[repr(C)]
+#[allow(dead_code)]
+struct Status { len: u32, /// Percent of the memory that is in use.
+    load: u32, total: u64, free: u64, page: u64, page_free: u64, space: u64, space_free: u64, extended: u64 }
+#[cfg(windows)]
+fn status() -> Option<Status> {
     #[link(name = "kernel32")]
     unsafe extern "system" { fn GlobalMemoryStatusEx(s: *mut Status) -> i32; }
     let mut s = Status { len: std::mem::size_of::<Status>() as u32, load: 0, total: 0, free: 0, page: 0, page_free: 0, space: 0, space_free: 0, extended: 0 };
     // SAFETY: `s` has the layout Windows documents and its length is set.
-    (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s.total)
+    (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s)
 }
+
+/// True while the system is short of memory, because other programs need it too. Asked at most every two seconds.
+/// Stored pictures are then given back early, which is far quicker than letting the system move them to the disk.
+pub fn tight() -> bool {
+    use std::sync::atomic::AtomicU64;
+    static AT: AtomicU64 = AtomicU64::new(0);
+    static NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    let t = START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 2000;
+    let was = AT.load(Relaxed);
+    if t - was >= 2000 && AT.compare_exchange(was, t, Relaxed, Relaxed).is_ok() { NOW.store(squeezed(), Relaxed); }
+    NOW.load(Relaxed)
+}
+#[cfg(target_os = "macos")]
+fn squeezed() -> bool {
+    let (mut v, mut n) = (0i32, std::mem::size_of::<i32>());
+    // SAFETY: the name is a C string and the output is exactly the four bytes described by `n`.
+    let r = unsafe { libc::sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&raw mut v).cast(), &mut n, std::ptr::null_mut(), 0) };
+    r == 0 && v >= 2
+}
+#[cfg(windows)]
+fn squeezed() -> bool { status().is_some_and(|s| s.load >= 90) }
+#[cfg(all(unix, not(target_os = "macos")))]
+fn squeezed() -> bool { false }
 
 /// Bytes that can still be written where `at` is. `None` when the system does not say.
 #[cfg(unix)]
@@ -93,5 +122,6 @@ mod tests {
         assert_eq!(judge(12, 32.0, Software, false), Level::Light); // no working graphics driver
         assert_eq!(judge(8, 8.0, Integrated, true), Level::Normal); // MacBook Air M2
         assert!(memory_gb() > 0.5 && cores() > 0);
+        tight();
     }
 }

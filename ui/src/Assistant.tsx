@@ -2,16 +2,10 @@ import { ArrowUp, Check, Info, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { call } from "./api";
 import { openSettings, act, app, now, poll, put, refreshSettings, setting, useApp, useProject } from "./hooks";
-import { answer, say } from "./guide";
+import { askAi, provider } from "./consent";
 import { money, timecode } from "./types";
 import { Btn, cx, Empty, Icon, Select, Tabs, Toggle } from "./ui";
 
-export const provider = () => { const a = app(); return a.providers.find((p) => p.id === a.settings.provider) ?? a.providers.find((p) => p.connected) ?? null; };
-/** Explains what will be sent before the first request to each provider. */
-export function withConsent(then: () => void, id?: string) { const p = id ? app().providers.find((x) => x.id === id) : provider(); if (!p?.connected) return openSettings("connections"); if (p.consent) return then(); put({ modal: { kind: "consent", provider: p.id, then } }); }
-export function askAi(args: object, shown: string) {
-  withConsent(async () => { const p = provider()!, chat = app().chat, earlier = chat.filter((m) => !m.error).slice(-6).map(({ role, text }) => ({ role, text })); put({ chat: [...chat, { role: "user", text: shown }], right: "ai", rightOpen: true }); try { await call("ai_ask", { provider: p.id, playhead: now(), frames: !!p.frames, earlier, help: answer(shown).slice(0, 4).map((t) => `${t.name}: ${say([t.what, ...(t.steps ?? [])].join(" "))}`), ...args }); poll(); } catch (e) { put({ chat: [...app().chat, { role: "assistant", text: String(e), error: true }] }); } });
-}
 const IDEAS: Record<string, string[]> = { edit: ["Cut out the pauses and tighten the pacing", "Add a title at the start and a gentle fade at the end", "Sync the cuts to the music and add smooth transitions"], generate: ["Build a 30 second highlight film with music and titles", "Make a fast, energetic reel from the best moments"], selection: ["Make this moment more cinematic", "Slow this down and add a gentle zoom in", "Match the colour of the clip before it"], assist: ["What would improve this edit?", "Where does the pacing drag?", "How do I make text follow a moving object?"] };
 export function Assistant() {
   const p = useProject()!, a = useApp(), [text, setText] = useState(""), list = useRef<HTMLDivElement>(null), pr = provider(), running = a.status?.tasks.find((t) => t.kind === "ai" && t.state === "running"), draft = a.st!.draft, mode = a.aiMode, scope = a.sel.length || a.range;

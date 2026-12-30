@@ -1,6 +1,6 @@
 import { Flag, Mic, Music2, Heart, Pause, Play, Plus } from "lucide-react";
 import { openRecord } from "../Record";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { call, pickFiles } from "../api";
 import { act, app, dragStart, edit, fail, findClip, joins, now, place, put, rate, refreshLibrary, setting, task, toast, useApp, useClip, useProject, type DragItem } from "../hooks";
 import { clock, nice } from "../types";
@@ -9,17 +9,17 @@ import { MediaPanel } from "../modules/media";
 import { importFiles } from "../modules/media/services";
 import { Mcp } from "./Mcp";
 import { ColourPanel } from "./Colour";
-import { Motion } from "./Motion";
-import { KeyPanel } from "./KeyPanel";
 import { Layers } from "./Layers";
+import { Cameras } from "./Cameras";
+import { Mixer } from "./Mixer";
 import type { Tab } from "../store";
 import { TextPanel } from "./Text";
 import { cutName } from "../Inspector";
 import { Elements } from "./Graphics";
-import { Templates } from "./Templates";
 import { Wave } from "./Wave";
 import { Picks, Sign } from "../Picks";
 
+const Motion = lazy(() => import("./Motion").then((m) => ({ default: m.Motion }))), KeyPanel = lazy(() => import("./KeyPanel").then((m) => ({ default: m.KeyPanel }))), Templates = lazy(() => import("./Templates").then((m) => ({ default: m.Templates })));
 const fav = (id: string) => (app().settings.favorites ?? []).includes(id);
 const toggleFav = (id: string) => setting("favorites", fav(id) ? app().settings.favorites.filter((x: string) => x !== id) : [...(app().settings.favorites ?? []), id]);
 
@@ -81,7 +81,8 @@ function Where() {
   return <div className="target"><b title={cutName(cut, f.clip, a)}>{cutName(cut, f.clip, a)}</b><button className="link" onClick={() => put({ cut: null })}>Done</button></div>;
 }
 /** The chosen tools panel, or always the same one when it has a section of its own. */
-export function Panel({ only }: { only?: Tab }) {
+export const Panel = (o: { only?: Tab }) => <Suspense fallback={null}><Chosen {...o} /></Suspense>;
+function Chosen({ only }: { only?: Tab }) {
   const chosen = useApp((s) => s.tab), tab = only ?? chosen, lib = useApp((s) => s.lib)!, fx = (filter: boolean) => lib.effects.filter((e) => (e.group === "filter") === filter && (lib.person_tools || !e.needs_matte));
   switch (tab) {
     case "media": return <MediaHome />; case "templates": return <Templates />;
@@ -90,6 +91,6 @@ export function Panel({ only }: { only?: Tab }) {
     case "transitions": return <Library kind="transition" title="Transitions" items={lib.transitions} top={<Where />} />;
     case "text": return <TextPanel />; case "layers": return <Layers />; case "keyframes": return <KeyPanel />;
     case "elements": return <Elements />;
-    case "audio": return <AudioPanel />; case "colour": return <ColourPanel />; case "motion": return <Motion />; case "ai": return <Mcp />;
+    case "audio": return <AudioPanel />; case "colour": return <ColourPanel />; case "motion": return <Motion />; case "ai": return <Mcp />; case "cameras": return <Cameras />; case "mixer": return <Mixer />;
   }
 }

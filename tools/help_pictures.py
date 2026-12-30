@@ -54,3 +54,14 @@ save("track", fit(big(photo("taxi"), car), W, H, .5, .6))
 m = photo("portrait"); f = m.copy(); box = (835, 55, 1090, 370); s = f.crop(box).resize((11, 10), Image.BILINEAR).resize((box[2] - box[0], box[3] - box[1]), Image.NEAREST); f.paste(s, box[:2]); save("face", parts(m, f, at=.75))
 save("cutout", fit(checks(pic("removed")), 320, 180, .5, .2)); save("blur", fit(pic("blurred"), 320, 180, .5, .2))
 save("photo", fit(p, 320, 180, .5, .2)); save("place", fit(photo("van"), 320, 180, .5, .5))
+# Four cameras with the one that is seen framed in red.
+m = Image.new("RGB", (W * 2, H * 2), "#101114"); w, h = W - 9, H - 9
+for i, n in enumerate(["portrait", "curls", "scarf", "camera"]): m.paste(fit(photo(n), w, h, .6, .3), (6 + i % 2 * (w + 6), 6 + i // 2 * (h + 6)))
+d = ImageDraw.Draw(m); d.rectangle([w + 12, 6, 2 * w + 12, 6 + h], outline="#ff4d4d", width=9); save("cameras", m.resize((W, H), Image.LANCZOS))
+# The recorded pictures, and the new ones between them.
+m = photo("leap"); m = fit(m, W * 2, H * 2, .5, .3); n = 7; o = Image.new("RGB", m.size, "#101114"); c = (W * 2 - 6 * (n - 1)) // n
+for i in range(n):
+    new = i % 3; q = fit(photo("leap"), int(H * 2 * 1.6), H * 2, .5, .25); x = (q.width - c) // 2 + (i - 3) * 26; q = q.crop((x, 0, x + c, H * 2))
+    if new: q = Image.blend(q, Image.new("RGB", q.size, B), .3)
+    o.paste(q, (i * (c + 6), 0))
+save("slow", o.resize((W, H), Image.LANCZOS))

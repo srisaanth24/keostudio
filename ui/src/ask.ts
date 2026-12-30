@@ -1,3 +1,4 @@
+import { cutTo } from "./panels/Cameras";
 import { act, allClips, app, edit, findClip, length, mediaOf, now, place, project, put, rate, seek, seqOf, task } from "./hooks";
 import { applyMove, backdrop, background, resizeTo, selectSide, setAspect, turn } from "./actions";
 import { plainly, inLibrary, type Found } from "./guide";
@@ -52,6 +53,11 @@ const RULES: Rule[] = [
   [/(remove|cut out|delete).*background(?! (noise|sound|music|voice))|^cut ?out\b/, on("clip", "Remove the background", () => background("remove_background"))],
   [/blur.*(background|sides|bars)|background.*blur/, on("clip", (s) => (/bars|sides|behind the clip|copy/.test(s) ? "Blurred copy behind the clip" : "Blur the background"), (_, s) => (/bars|sides|behind the clip|copy/.test(s) ? backdrop("blur") : background("background_blur")))],
   [/(blur|hide|pixelate|censor).*face/, on("video", "Hide the face", (c) => task("hide_face", { clip: c.id, effect: "pixelate" }))],
+  [/(smooth|fluid|butter).*(slow|slomo|slow ?mo)|(slow|slomo|slow ?mo).*smooth|optical flow|interpolat/, on("video", "Make the slow motion smooth", (c) => task("smooth_slow", { clip: c.id }))],
+  [/^(cut|switch|change|go|show)\b.*\b(camera|cam|angle) ?(\d|one|two|three|four)\b/, (s) => { const m = /(camera|cam|angle) ?(\d|one|two|three|four)/.exec(s)![2], n = +m || ["one", "two", "three", "four"].indexOf(m) + 1; return { name: `Cut to camera ${n}`, undo: true, run: () => cutTo(n) }; }],
+  [/multi ?cam|(switch|change|line up|sync).*(cameras|angles)|^cameras$/, () => ({ name: "Open Cameras", undo: false, run: () => put({ tab: "cameras", leftOpen: true }) })],
+  [/^(open |show )?(the )?(sound |audio )?mixer$/, () => ({ name: "Open the mixer", undo: false, run: () => put({ tab: "mixer", leftOpen: true }) })],
+  [/only.*(left|right).*(side|ear|channel|speaker)|sound.*(one|single) (side|ear)|one ear|to mono/, on("sound", (s) => (/one (side|ear)|single|mono/.test(s) ? "Sound on both sides" : `Use only the ${/left/.test(s) ? "left" : "right"} side`), (c, s) => audio(c, { channels: /one (side|ear)|single|mono/.test(s) ? "both" : /left/.test(s) ? "left" : "right" }, "Sides of the sound"))],
   [/steady|stabilise|stabilize|(remove|fix|stop|reduce).*(shake|shaky|shaking)/, on("video", "Steady the video", (c) => task("steady", { clip: c.id, strength: 0.5 }))],
   [/(clean|remove|reduce|less).*(noise|hiss|hum)|clean.*(voice|sound|audio)/, on("sound", "Clean up the voice", (c) => audio(c, { noise_reduction: 0.7, is_voice: true }, "Clean up voice"))],
   [/(split|separate).*(voice|music).*(and|from)|(voice|music).*(separate|separation)/, key("separate", "Put voice and background on two tracks")],

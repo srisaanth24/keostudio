@@ -1,11 +1,11 @@
-import { AlignHorizontalJustifyStart, AudioLines, AudioWaveform, Captions, Copy, Eraser, EyeOff, FileText, Image, Info, Mic, PlugZap, Scissors, Search, Sparkles, Type, UserRoundSearch, Video, Volume2, Move } from "lucide-react";
+import { AlignHorizontalJustifyStart, AudioLines, AudioWaveform, Captions, Cctv, Copy, Eraser, EyeOff, FileText, Gauge, Image, Info, Mic, PlugZap, Scissors, Search, Sparkles, Type, UserRoundSearch, Video, Volume2, Move } from "lucide-react";
 import { useEffect, useState } from "react";
 import { background, replaceBackground, separate } from "../actions";
 import { call, PC } from "../api";
 import { Translator, canLatin, latinName, SPOKEN } from "./Speech";
 import { openCaptions } from "./Text";
 import { Shelf } from "../Picks";
-import { withConsent } from "../Assistant";
+import { withConsent } from "../consent";
 import { act, openSettings, ownStyles, edit, fail, now, put, setting, task, toast, useApp, useClip, useProject } from "../hooks";
 import { go } from "../modules/media/store";
 import { nice } from "../types";
@@ -46,6 +46,8 @@ export function ClipTools({ all }: { all?: boolean }) {
     {sound && <Tool icon={Volume2} pic="voice" name="Voice clean-up" text="Takes steady noise such as hiss, fans and hum out of the sound."><Btn disabled={no} onClick={() => edit(sel.map((c) => ({ operation: "set_audio", clip_id: c, audio: { noise_reduction: 0.7, is_voice: true } })), "Clean up voice")}>Clean up</Btn></Tool>}
     {sound && <Tool icon={AudioWaveform} pic="loud" name="Match loudness" text="Measures how loud the selected clips sound and sets their volume so they are equal. Only the volume changes."><Btn disabled={sel.length < 2} title="The first clip decides" onClick={() => task("loudness", { clips: sel })}>Like the first clip</Btn><Btn disabled={no} title="-14 LUFS" onClick={() => task("loudness", { clips: sel, target: -14 })}>For Reels and YouTube</Btn><Btn disabled={no} title="-16 LUFS" onClick={() => task("loudness", { clips: sel, target: -16 })}>For a podcast</Btn></Tool>}
     {sound && <Tool icon={AlignHorizontalJustifyStart} pic="sync" name="Sync a separate recording" text="Select a camera clip and the sound you recorded separately. KEO Studio listens to both and moves the recording into step."><Btn disabled={sel.length < 2} title="The camera's own sound is muted" onClick={() => task("sound_sync", { clips: sel, mute: true })}>Sync and use the recording</Btn><Btn disabled={sel.length < 2} onClick={() => task("sound_sync", { clips: sel, mute: false })}>Sync, keep both sounds</Btn></Tool>}
+    {moving && <Tool icon={Gauge} pic="slow" name="Smooth slow motion" text="Works out new pictures between the recorded ones, so slowed footage flows. Slow the clip down first, under Speed. It makes a new file and leaves yours as it is."><Btn disabled={video || track} onClick={() => task("smooth_slow", { clip: c!.id })}>Make it smooth</Btn></Tool>}
+    {all && <Tool icon={Cctv} pic="cameras" name="Switch between cameras" text="Shows all cameras of one event at once. Click who is seen while the video plays."><Btn onClick={() => put({ tab: "cameras", leftOpen: true })}>Open Cameras</Btn></Tool>}
     {sound && <Tool icon={AudioLines} pic="separate" name="Audio separation" text="Takes the voice and the background apart. Best with talking over music or noise; singing stays partly in both."><Btn disabled={no} onClick={() => separate("voice")}>Voice only</Btn><Btn disabled={no} onClick={() => separate("background")}>Background only</Btn><Btn disabled={no} onClick={() => separate("both")}>Split into two tracks</Btn><Btn disabled={video} onClick={() => separate("video")}>Sound off the video</Btn></Tool>}
     {sound && <Tool icon={FileText} pic="transcript" name="Transcript" text="Reads the speech as text. Find a sentence, or delete words to cut the video."><Btn onClick={() => openCaptions("transcript")}>Open transcript</Btn></Tool>}
     {all && <Tool icon={Search} pic="search" name="Media analysis" text="Finds shots, people, sound and quality in your media, and searches it by description."><Btn onClick={() => go("search")}>Search media</Btn><Btn onClick={() => go("scenes")}>Shots</Btn><Btn onClick={() => go("objects")}>Objects</Btn><Btn onClick={() => go("quality")}>Quality</Btn></Tool>}</Shelf>;

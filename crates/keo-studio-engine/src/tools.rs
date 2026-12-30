@@ -245,6 +245,17 @@ pub fn switch_camera(p: &Project, id: &str, frame: i64, not: &[String]) -> Resul
     }
     Ok((q, format!("\"{name}\" from here")))
 }
+/// The sound of this camera stays for the whole video, on a track of its own, and the other cameras are silent.
+pub fn one_sound(p: &Project, id: &str, not: &[String]) -> Result<Project> {
+    let mine = clip(p, id)?.media_id().ok_or_else(|| KeoError::Invalid("This camera has no sound of its own".into()))?.to_string();
+    let film = |c: &Clip| c.media_id().and_then(|m| p.media(m)).is_some_and(|m| m.kind == MediaKind::Video && m.has_audio);
+    let l: Vec<&Clip> = p.seq().tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.hidden && !not.contains(&t.id)).flat_map(|t| &t.clips).filter(|c| film(c) && !c.audio.muted).collect();
+    if !l.iter().any(|c| c.media_id() == Some(mine.as_str())) { return invalid("The sound of this camera is muted, or already on its own track"); }
+    let mut q = p.clone();
+    // Pieces that are switched off keep their sound too, so nothing is missing from the track.
+    for c in l { run(&mut q, vec![if c.media_id() == Some(mine.as_str()) { EditCommand::DetachAudio { clip_id: c.id.clone() } } else { EditCommand::SetAudio { clip_id: c.id.clone(), audio: AudioPatch { muted: Some(true), ..Default::default() } } }])?; }
+    Ok(q)
+}
 /// Put the recordings of several cameras in step by what they heard, and keep one sound for all of them.
 pub fn line_up_cameras(p: &Project, ids: &[String], c: &Ctx) -> Result<(Project, String)> {
     let kind = |id: &str| p.seq().clip(id).and_then(|c| c.media_id()).and_then(|m| p.media(m)).map(|m| m.kind);

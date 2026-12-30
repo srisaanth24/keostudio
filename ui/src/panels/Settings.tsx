@@ -10,7 +10,7 @@ import { Btn, Color, cx, Empty, Num, Row, Search, Section, Select, Slider, Toggl
 import { UpdateRows } from "../update";
 import { Connect } from "./Mcp";
 import { MediaSettings } from "../modules/media/components/Storage";
-import { RATES } from "./Templates";
+import { RATES } from "../types";
 
 function ProviderCard({ p }: { p: Provider }) {
   const [key, setKey] = useState(""), [busy, setBusy] = useState(false), active = useApp((s) => s.settings.provider) === p.id;

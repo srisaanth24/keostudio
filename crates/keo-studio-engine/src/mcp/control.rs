@@ -21,7 +21,7 @@ pub fn for_window() -> (Value, u64) { (SHOW.lock().clone(), CHANGES.load(Relaxed
 pub fn window(v: &Value) { *WINDOW.lock() = v.clone(); }
 pub fn selection() -> (Value, Value) { let w = WINDOW.lock(); (w["clips"].clone(), w["panel"].clone()) }
 
-const PANELS: &[&str] = &["media", "audio", "text", "elements", "effects", "filters", "transitions", "colour", "layers", "motion", "keyframes", "templates", "mcp"];
+const PANELS: &[&str] = &["media", "audio", "text", "elements", "effects", "filters", "transitions", "colour", "layers", "motion", "keyframes", "templates", "cameras", "mixer", "mcp"];
 const DIALOGS: &[&str] = &["export", "queue", "versions", "settings", "keys", "help", "about", "none"];
 const PAGES: &[&str] = &["project", "general", "editing", "media", "mcp", "connections", "extensions"];
 

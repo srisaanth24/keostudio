@@ -115,10 +115,11 @@ impl FramePool {
         self.bytes += f.data.len();
         self.tick += 1;
         if let Some((old, _)) = self.cache.insert(k, (f.clone(), self.tick)) { self.bytes -= old.data.len(); }
-        if self.bytes > self.limit {
+        let limit = if keo_core::machine::tight() { (self.limit / 3).max(64 << 20).min(self.limit) } else { self.limit };
+        if self.bytes > limit {
             let mut by_age: Vec<(u64, Key, usize)> = self.cache.iter().map(|(k, (f, t))| (*t, k.clone(), f.data.len())).collect();
             by_age.sort_by_key(|x| x.0);
-            for (_, k, n) in by_age { if self.bytes <= self.limit * 3 / 4 { break; } self.cache.remove(&k); self.bytes -= n; }
+            for (_, k, n) in by_age { if self.bytes <= limit * 3 / 4 { break; } self.cache.remove(&k); self.bytes -= n; }
         }
         f
     }
