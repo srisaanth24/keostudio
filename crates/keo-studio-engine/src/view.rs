@@ -156,6 +156,7 @@ fn draw(v: &'static View) {
         // Footage is decoded at one size whatever the picture size, so pressing Play or lowering the quality does not start every decoder again.
         q.basis = Some(keo_render::preview_size(&p.settings, if side == 0 { rest.min(1280.0) as u32 } else { side }));
         if side == 0 && !playing && rest > 1280.0 { q.basis = None; }
+        if new { if playing { q.begin(&p, &p.active_sequence, frame, w, h); } else { q.jump(&p, &p.active_sequence, frame, w, h); } }
         let t = Instant::now();
         // A mistake while drawing one frame must not end the preview for good.
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| q.render(&p, &p.active_sequence, frame, w, h)));

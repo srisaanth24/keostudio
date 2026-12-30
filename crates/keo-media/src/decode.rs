@@ -169,6 +169,8 @@ impl FramePool {
         }
         Ok(got.unwrap())
     }
+    /// True when this frame is still in memory.
+    pub fn has(&self, src: &Source, idx: i64, w: u32, h: u32) -> bool { self.cache.contains_key(&(src.path.clone(), w, h, if src.fps <= 0.0 { 0 } else { idx.max(0) })) }
     /// Start decoding before a picture is needed, so playback does not stall at cuts. Never waits.
     pub fn prime(&mut self, lane_id: &str, src: &Source, idx: i64, w: u32, h: u32) {
         let still = src.fps <= 0.0;

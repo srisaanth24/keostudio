@@ -18,6 +18,8 @@ const FX: &str = "fx(v.uv)";
 
 pub struct Renderer {
     g: &'static Gpu,
+    /// The frame drawn before while nothing plays, and whether decoders are being opened after a jump.
+    stood: i64, jumping: bool,
     media: FramePool,
     rasters: HashMap<u64, (Img, u64)>,
     luts: HashMap<String, std::result::Result<Img, String>>,
@@ -91,7 +93,7 @@ fn work(me: std::sync::Weak<Early>) {
 
 impl Renderer {
     pub fn new(cache_mb: usize) -> Result<Self> {
-        Ok(Self { g: gpu()?, media: FramePool::new(cache_mb, keo_core::machine::pick(3, 6, 8)), rasters: Default::default(), luts: Default::default(), curves: Default::default(), mattes: Default::default(), stills: Default::default(), early: Default::default(), basis: None, tick: 0, warmed: Default::default(), proxies: false, strict: false, best_matte: false, problems: vec![] })
+        Ok(Self { stood: i64::MIN / 2, jumping: false, g: gpu()?, media: FramePool::new(cache_mb, keo_core::machine::pick(3, 6, 8)), rasters: Default::default(), luts: Default::default(), curves: Default::default(), mattes: Default::default(), stills: Default::default(), early: Default::default(), basis: None, tick: 0, warmed: Default::default(), proxies: false, strict: false, best_matte: false, problems: vec![] })
     }
     /// Release decoders and cached pictures.
     pub fn clear(&mut self) { self.media.clear(); self.rasters.clear(); self.stills.clear(); self.early.clear(); self.mattes.clear(); self.luts.clear(); self.g.trim(); }
@@ -156,6 +158,16 @@ impl Renderer {
         let ahead = (p.settings.fps.fps() * 1.2) as i64;
         self.coming(p, s, frame as f64, ahead, w, h, 0, false);
     }
+    /// After a jump every layer needs a new decoder. They are opened side by side here, instead of one after another while drawing.
+    pub fn jump(&mut self, p: &Project, seq: &str, frame: i64, w: u32, h: u32) {
+        let far = (frame - std::mem::replace(&mut self.stood, frame)).abs() > 24;
+        let Some(s) = p.sequence(seq).filter(|_| far) else { return };
+        self.jumping = true;
+        self.coming(p, s, frame as f64, 0, w, h, 0, true);
+        self.jumping = false;
+    }
+    /// Playback starts here. Every layer gets a decoder that goes on where the pictures in memory end.
+    pub fn begin(&mut self, p: &Project, seq: &str, frame: i64, w: u32, h: u32) { if let Some(s) = p.sequence(seq) { self.coming(p, s, frame as f64, 0, w, h, 0, true); } }
     /// `now` is true when even the clips showing at `f` are not ready yet, as at the start of a nested timeline.
     #[allow(clippy::too_many_arguments)]
     fn coming(&mut self, p: &Project, s: &Sequence, f: f64, ahead: i64, w: u32, h: u32, depth: u32, now: bool) {
@@ -169,14 +181,14 @@ impl Renderer {
                 match &c.source {
                     ClipSource::Media { .. } if !begun || now => if let Some((src, idx, dw, dh, _)) = self.locate(p, c, local, w, h) {
                         if src.fps <= 0.0 && self.stills.contains_key(&(src.path.clone(), dw, dh, c.crop.map(f64::to_bits))) { continue; }
-                        self.media.prime(&c.id, &src, idx, dw, dh);
+                        if !(self.jumping && self.media.has(&src, idx, dw, dh)) { self.media.prime(&c.id, &src, idx, dw, dh); }
                     },
                     ClipSource::Sequence { sequence_id } => if let Some(i) = p.sequence(sequence_id) {
                         let left = if begun { ahead } else { ahead - (c.start - at) };
                         self.coming(p, i, source_pos(c, local), left, w, h, depth + 1, !begun || now);
                     },
                     // The next few pictures of moving text, or the first ones of text that appears soon.
-                    ClipSource::Text { text } => { let a = local as i64; for i in 0..if begun { 8 } else { 6 } { if a + i < c.duration { self.early.want(&c.id, text, w, h, a + i, c.duration); } } }
+                    ClipSource::Text { text } if !self.jumping => { let a = local as i64; for i in 0..if begun { 8 } else { 6 } { if a + i < c.duration { self.early.want(&c.id, text, w, h, a + i, c.duration); } } }
                     _ => {}
                 }
             }

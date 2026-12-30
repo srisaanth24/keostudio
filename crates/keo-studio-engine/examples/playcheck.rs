@@ -22,6 +22,14 @@ fn main() {
         for _ in 0..4 { d("undo", json!({})); }
     }
     d("volume", json!({"value": 0.0})); d("quality", json!({"value": num(4, 0.0) as u32}));
+    // Jumps to places far apart, as when the timeline is clicked.
+    let mut l: Vec<f64> = vec![];
+    for k in [0.71, 0.13, 0.52, 0.31, 0.88, 0.04, 0.63] {
+        let mut serial = 0; let newest = |s: &mut u32, w: u64| { let b = keo_studio_engine::blob("frame", json!({"after": *s, "wait": w})).unwrap(); let n = u32::from_le_bytes(b[0..4].try_into().unwrap()); let new = n != *s; *s = n; new };
+        newest(&mut serial, 0); while newest(&mut serial, 80) {}
+        let t = Instant::now(); d("seek", json!({"frame": ((from + secs * k) * fps) as i64})); while !newest(&mut serial, 100) { if t.elapsed().as_secs() > 5 { break; } } l.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    println!("jumps {:?} ms", l.iter().map(|x| x.round()).collect::<Vec<_>>());
     for round in 1..=2 {
         d("play", json!({"on": false})); d("seek", json!({"frame": (from * fps) as i64}));
         std::thread::sleep(Duration::from_millis(1500));

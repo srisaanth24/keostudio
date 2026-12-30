@@ -30,6 +30,7 @@
 **Lighter on your computer**
 
 - When the Mac or the PC runs short of memory, KEO Studio gives stored pictures back early instead of slowing everything down
+- Clicking somewhere else in the timeline is about twice as fast with several layers of 4K video, and Play starts sooner
 - The window needs less to open. Parts you have not used yet load after it is up
 
 ## 0.14.0
