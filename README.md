@@ -10,8 +10,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.14.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.14.0/KEO-Studio-0.14.0-Mac.dmg) (about 654 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.14.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.14.0/KEO-Studio-0.14.0-Windows-Setup.exe) (about 654 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.15.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.15.0/KEO-Studio-0.15.0-Mac.dmg) (about 654 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.15.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.15.0/KEO-Studio-0.15.0-Windows-Setup.exe) (about 654 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -36,17 +36,19 @@ The warnings appear once, because the apps are not signed with a paid developer 
 |---|---|
 | **Edit** | Layers, split, trim, duplicate, markers, speed ramps, split screens, blend modes, ten ready-made masks, safe zones for 9:16, 4:5, 1:1 and 16:9 |
 | **Import** | Each new video asks how you want it: only a part, trimmed, or as it is |
-| **Workspace** | The timeline goes anywhere: bottom, top, beside a tall player for upright video, or floating. Tools are picture tiles, four in a row, and the video can play on a dark, blurred background |
+| **Workspace** | Every section goes anywhere: drag the timeline, player and panels to any side, let them float, or give a panel its own section. Tools are picture tiles, four in a row, and the video can play on a dark, blurred background |
 | **Text** | Plain text, headings and lists, two outlines, shadow, glow, highlight, curve, coloured words, and ready styles |
 | **Objects** | Shapes, arrows, frames, icons, stickers and large emoji, plus colour, moving and blurred backgrounds |
-| **Library** | 445 effects, 198 filters, 183 transitions, 144 clip animations, 101 text styles and 57 text animations with moving previews, and twenty templates |
+| **Library** | 489 effects, 223 filters, 199 transitions, 159 clip animations, 122 text styles and 71 text animations with moving previews, and twenty templates |
 | **Captions** | Automatic captions in Tamil, Hindi, Telugu, Malayalam, Kannada, Bengali and more, in their own or English letters |
 | **Translation** | Captions into 102 languages, offline and free, with the same timing |
 | **Transcript** | Read what is said and cut the video by its words |
 | **Styles** | Eighty looks in five groups: Folk Art, Materials, Illustration, Darkroom and VFX. They are live filters on your own footage, and many find the person and change what is behind them |
 | **Background** | Remove or blur what is behind a person, without a green screen, and put a title behind them |
-| **Sound** | Take the sound off a video, put voice and background on two tracks, reduce noise, lower music under speech, twelve voice effects |
+| **Cameras** | Up to nine cameras lined up by their sound, and cuts between them while the video plays |
+| **Sound** | A mixer with a fader, left and right and a meter for every track. Take the sound off a video, put voice and background on two tracks, reduce noise, lower music under speech, twelve voice effects |
 | **Steady** | Takes the shake out of handheld video |
+| **Slow motion** | Missing pictures are drawn in between, so slow video stays smooth |
 | **Movement** | Keyframes by hand or automatic, tools that copy, repeat, reverse and mirror them, movement that follows the sound, 33 ready moves, twenty curves and your own, a drawing pen, motion tracking |
 | **3D** | A camera with real depth and focus, and 3D turns for any layer |
 | **Motion graphics** | Nineteen, such as name tags, charts, counters, countdowns, tickers and credits |
@@ -81,7 +83,7 @@ Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code 
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
 ```
 
-It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 85 tools cover editing, media, settings, panels, versions, captions, templates and exports.
+It talks only to the app on the same computer, is off until you turn it on, and every change to a project can be undone. Its 88 tools cover editing, media, settings, panels, versions, captions, templates and exports.
 They leave out API keys, paid online services, recordings, deleting files and the permissions of KEO MCP itself.
 
 ## Small laptops

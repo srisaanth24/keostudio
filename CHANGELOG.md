@@ -1,5 +1,37 @@
 # What is new
 
+## 0.15.0
+
+**Your workspace, any way you like**
+
+- Every section can go anywhere: drag the timeline, the player, the panels or the graph to any side of any other section, or let it float. The edges between them can be dragged too
+- Pull a button out of the panel list, such as Effects or Mixer, and it opens as its own section
+- The panel buttons themselves can sit on the left, right, top or bottom
+- Customise has pages for sections and for buttons. Lock keeps everything in place, and Undo takes a move back
+
+**New tools**
+
+- **Cameras**: film with up to nine cameras, line them up by their sound, watch them all live and cut between them with a click or Alt+1 to Alt+9 while the video plays
+- **Mixer**: a fader, left and right, mute, solo and a live meter for every track
+- **Smooth slow motion**: draws the missing pictures in between, on your own computer
+- **Sides**: use only the left or right sound of a recording, both as one, or swapped
+
+**More to use**
+
+- 44 effects, 25 filters, 16 transitions and 15 clip animations
+- 21 text styles and 14 ways for text to move
+- 12 objects and 10 sounds
+
+**New pictures**
+
+- All example photos are new: women, mountains, old cars and the sea, in a retro film look
+- The opening screen shows the KEO Library logo alone
+
+**Lighter on your computer**
+
+- When the Mac or the PC runs short of memory, KEO Studio gives stored pictures back early instead of slowing everything down
+- The window needs less to open. Parts you have not used yet load after it is up
+
 ## 0.14.0
 
 **Every tool has its own picture**

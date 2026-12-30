@@ -57,7 +57,7 @@ fn cameras_and_smooth_slow_motion() {
     done("import", json!({"paths": [bar]})).unwrap();
     let m = ok("state", json!({}))["project"]["media"].as_array().unwrap().last().unwrap()["id"].clone();
     let c = ok("edit", json!({"commands": [{"operation": "add_clip", "media_id": m, "start": 1000, "source_in": 30, "duration": 45}]}))["created"][0].as_str().unwrap().to_string();
-    assert!(done("smooth_slow", json!({"clip": c})).unwrap_err().contains("Slow it down first"));
+    assert!(dispatch("smooth_slow", json!({"clip": c})).unwrap_err().to_string().contains("Slow it down first"));
     ok("edit", json!({"commands": [{"operation": "set_speed", "clip_id": c, "speed": 0.25}]}));
     let place = |f: i64| { let j = dir.join("f.jpg"); std::fs::write(&j, blob("still", json!({"frame": f, "size": 640})).unwrap()).unwrap(); let v = keo_media::run(keo_media::ffmpeg().arg("-i").arg(&j).args(["-vf", "scale=640:1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])).unwrap(); let s: f64 = v.iter().map(|x| *x as f64).sum(); v.iter().enumerate().map(|(i, x)| i as f64 * *x as f64).sum::<f64>() / s };
     let start = clip(&c)["start"].as_i64().unwrap();

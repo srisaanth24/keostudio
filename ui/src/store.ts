@@ -50,7 +50,9 @@ export function toast(text: string, kind: Toast["kind"] = "info", action?: Toast
   put({ toasts: [...app().toasts.filter((t) => t.text !== text), { id, text, kind, action }].slice(-4) });
   setTimeout(() => put({ toasts: app().toasts.filter((t) => t.id !== id) }), kind === "error" ? 9000 : 4500);
 }
-export const fail = (e: unknown) => toast(typeof e === "string" ? e : e instanceof Error ? e.message : String(e), "error");
+/** What went wrong last, and how often something did, so Ask KEO never says a refused job is done. */
+export const failed = { times: 0, why: "" };
+export const fail = (e: unknown) => { failed.times++; failed.why = typeof e === "string" ? e : e instanceof Error ? e.message : String(e); toast(failed.why, "error"); };
 
 export const project = (): Project | null => (app().st?.open ? app().st!.project : null);
 export const seqOf = (p: Project): Sequence => p.sequences.find((s) => s.id === p.active_sequence) ?? p.sequences[0];

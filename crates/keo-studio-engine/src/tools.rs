@@ -275,9 +275,10 @@ pub fn line_up_cameras(p: &Project, ids: &[String], c: &Ctx) -> Result<(Project,
 /// How many new pictures are made for each one in the recording, so slow motion never shows one twice.
 fn between(fps: f64, source: f64, speed: f64) -> i64 { (fps / (source * speed).max(0.01) - 0.05).ceil().clamp(1.0, 8.0) as i64 }
 /// Slow motion with pictures worked out in between. Makes a new file of the part in use; the recording stays as it is.
-pub fn smooth_slow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> {
+/// Pictures needed for each recorded one, and the part of the file to work on: from and length in seconds. Fails when there is nothing to do.
+pub fn slow_need(p: &Project, id: &str) -> Result<(usize, i64, f64, f64)> {
     let cl = clip(p, id)?;
-    let m = media_of(p, cl)?.clone();
+    let m = media_of(p, cl)?;
     if m.is_still() || !m.is_visual() || m.sequence.is_some() { return invalid("Only video clips can play in slow motion"); }
     let (fps, source) = (p.settings.fps.fps(), if m.fps > 0.0 { m.fps } else { 30.0 });
     let speed = cl.speed.keyframes.iter().map(|k| k.value).chain([if cl.speed.animated() { f64::MAX } else { cl.speed.value }]).fold(f64::MAX, f64::min).max(0.05);
@@ -287,6 +288,13 @@ pub fn smooth_slow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> 
     let (a, b) = ((cl.source_in - spare).max(0), cl.source_in + time::source_span(cl) + spare);
     let (from, len) = (p.settings.fps.secs(a as f64), p.settings.fps.secs((b - a) as f64).min((m.duration - p.settings.fps.secs(a as f64)).max(0.1)));
     if len > 60.0 { return invalid(format!("This works on up to one minute of recording at a time, and this clip uses {:.0} seconds. Split it and keep the slow part.", len)); }
+    Ok((n as usize, a, from, len))
+}
+pub fn smooth_slow(p: &Project, id: &str, c: &Ctx) -> Result<(Project, String)> {
+    let (n, a, from, len) = slow_need(p, id)?;
+    let cl = clip(p, id)?;
+    let m = media_of(p, cl)?.clone();
+    let source = if m.fps > 0.0 { m.fps } else { 30.0 };
     let out = crate::generated(&format!("{} smooth", m.name.rsplit_once('.').map(|x| x.0).unwrap_or(&m.name)), "mov")?;
     let side = p.settings.width.max(p.settings.height).max(640);
     c.heavy(|| keo_media::thumbs::between(&m.path, &out, from, len, source * n as f64, side, m.has_audio, &|v| c.progress(v)))?;

@@ -466,7 +466,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "cameras_line_up" => { let v = ids(a, "clips"); tool("Line up cameras", Box::new(move |p, c| tools::line_up_cameras(p, &v, c))) }
         "camera_switch" => { let (id, f, not) = (s("clip")?.to_string(), a["frame"].as_i64().unwrap_or(0), ids(a, "not")); e.commit("Switch camera", "", |p| { let (q, _) = tools::switch_camera(p, &id, f, &not)?; Ok((q, ())) })?; e.state()? }
         "cameras_sound" => { let (id, not) = (s("clip")?.to_string(), ids(a, "not")); e.commit("Keep one sound", "", |p| { let q = tools::one_sound(p, &id, &not)?; Ok((q, ())) })?; e.state()? }
-        "smooth_slow" => { let id = s("clip")?.to_string(); tool("Smooth slow motion", Box::new(move |p, c| tools::smooth_slow(p, &id, c))) }
+        "smooth_slow" => { let id = s("clip")?.to_string(); tools::slow_need(&*e.project()?, &id)?; tool("Smooth slow motion", Box::new(move |p, c| tools::smooth_slow(p, &id, c))) }
         "levels" => json!(view().want.lock().play.as_ref().map(|p| p.tracks()).unwrap_or_default()),
         "sound_sync" => { let (v, m) = (ids(a, "clips"), a["mute"] != false); tool("Sync recording", Box::new(move |p, _| tools::sync_sound(p, &v, m))) }
         "beat_markers" => { let m = s("music")?.to_string(); tool("Mark beats", Box::new(move |p, _| { let (bpm, f) = tools::beat_frames(p, &m)?; let q = ops::apply(p, &f.iter().map(|f| EditCommand::AddMarker { frame: *f, name: "Beat".into(), color: "#8b6cf6".into() }).collect::<Vec<_>>())?.0; Ok((q, format!("Marked {} beats at {bpm:.0} BPM", f.len()))) })) }

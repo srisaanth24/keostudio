@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { keyText } from "./api";
 import { aboutJob, asks, bare, ideas, job, type Job } from "./ask";
 import { about, again, answer, inLibrary, keysFor, related, say, STARTERS, topic, where, type Found, type Topic } from "./guide";
-import { act, app, place, project, put, useApp } from "./hooks";
+import { act, app, failed, place, project, put, useApp } from "./hooks";
 import { Btn, cx, Icon } from "./ui";
 
 /** Draws a ring around a button for a moment. */
@@ -36,7 +36,7 @@ export function Helper() {
   /** Hands the question to the connected AI, with the words already typed. */
   const online = (words: string) => put({ right: "ai", rightOpen: true, aiMode: asks(words) ? "assist" : "edit", aiText: words, helper: false });
   const keep = (l: Turn[]) => { talk = l.slice(-30); setTurns(talk); };
-  const run = async (i: number, l = talk) => { const t = l[i]; if (!t.job || t.job.miss) return; await t.job.run(); const n = [...talk], at = n.indexOf(t); if (at < 0) return; n[at] = { ...t, done: true, rev: app().st?.revision }; keep(n); };
+  const run = async (i: number, l = talk) => { const t = l[i]; if (!t.job || t.job.miss) return; const before = failed.times; await t.job.run(); const n = [...talk], at = n.indexOf(t); if (at < 0) return; n[at] = failed.times > before ? { ...t, job: { ...t.job, miss: failed.why } } : { ...t, done: true, rev: app().st?.revision }; keep(n); };
   const say1 = (t: Topic) => keep([...talk, { q: t.name, t, more: related(t), lib: [], keys: [] }]);
   const ask1 = (s: string) => {
     const x = s.trim(); if (!x) return; setQ(""); setPick(-1); setSeen(null); const last = [...talk].reverse().find((t) => t.t)?.t;
