@@ -249,7 +249,7 @@ fn key(kind: &str, id: &str, moving: bool) -> Result<u64> {
         "transition" => { let t = keo_transitions::get(id).ok_or_else(|| KeoError::NotFound(id.into()))?; format!("{:?}{}{}", pair(&t.category), json!(*t), t.code) }
         "animation" => { let (_, a) = animation(id)?; format!("{}{}{}", cover(kind, id), json!(a), a.code) }
         "template" => json!(keo_templates::library::get(id, None)?).to_string(),
-        "text" => format!("ridge{}", json!(text_presets().iter().find(|t| t.id == id))),
+        "text" => format!("ridge2{}", json!(text_presets().iter().find(|t| t.id == id))),
         "graphic" => json!(graphics::GRAPHICS.iter().find(|g| g.id == id)).to_string(),
         _ => String::new(),
     };
@@ -305,7 +305,10 @@ pub fn picture(kind: &str, id: &str, moving: bool) -> Result<Vec<u8>> {
             p = ops::apply(&p, &[EditCommand::AddText { start: 0, duration: 90, track_id: None, text: TextProps { wrap_width: 0.0, ..t.text.clone() }, x: 0.0, y: 0.0 }])?.0;
             let c = p.seq().tracks.iter().flat_map(|t| &t.clips).find(|c| matches!(c.source, ClipSource::Text { .. })).map(|c| (c.id.clone(), t.text.size, t.text.content.lines().map(|l| l.chars().count()).max().unwrap_or(1))).unwrap();
             let fit = (1500.0 / (c.1 * 0.62 * c.2 as f64 + t.text.tracking * c.2 as f64)).clamp(0.8, 2.4);
-            p = ops::apply(&p, &[EditCommand::SetProperty { clip_id: c.0, property: "transform.scale".into(), value: fit, frame: None }])?.0;
+            p = ops::apply(&p, &[EditCommand::SetProperty { clip_id: c.0.clone(), property: "transform.scale".into(), value: fit, frame: None }])?.0;
+            // Lines that start at one side are moved so the whole sample is seen.
+            let side = match t.text.align { TextAlign::Left => -1.0, TextAlign::Right => 1.0, _ => 0.0 };
+            if side != 0.0 { p = ops::apply(&p, &[EditCommand::SetProperty { clip_id: c.0, property: "transform.x".into(), value: side * fit * c.1 * 0.26 * c.2 as f64, frame: None }])?.0; }
             if moving { strip(WIDE, |i| still(&p, i as i64 * 3, w, h))? } else { keo_render::jpeg(&still(&p, 55, w, h)?, w, h, 88)? }
         }
         "graphic" => {

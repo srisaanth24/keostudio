@@ -61,6 +61,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | | |
 |---|---|
 | ![Motion graphics](docs/pictures/graphics.jpg) | ![3D camera](docs/pictures/space.jpg) |
+| ![Cameras](docs/pictures/cameras.jpg) | ![Mixer](docs/pictures/mixer.jpg) |
 | ![Ask KEO](docs/pictures/ask.jpg) | ![Keyboard shortcuts](docs/pictures/keys.jpg) |
 
 ## Good to know

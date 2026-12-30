@@ -116,6 +116,20 @@ Every one of these can be changed: press the keyboard button at the top right of
 | Show or hide the left panel | `⇧1` | `Shift+1` |
 | Show or hide the right panel | `⇧2` | `Shift+2` |
 
+## Cameras
+
+| Command | Mac | Windows |
+|---|---|---|
+| Cut to camera 1 | `⌥1` | `Alt+1` |
+| Cut to camera 2 | `⌥2` | `Alt+2` |
+| Cut to camera 3 | `⌥3` | `Alt+3` |
+| Cut to camera 4 | `⌥4` | `Alt+4` |
+| Cut to camera 5 | `⌥5` | `Alt+5` |
+| Cut to camera 6 | `⌥6` | `Alt+6` |
+| Cut to camera 7 | `⌥7` | `Alt+7` |
+| Cut to camera 8 | `⌥8` | `Alt+8` |
+| Cut to camera 9 | `⌥9` | `Alt+9` |
+
 ## Panels
 
 | Command | Mac | Windows |

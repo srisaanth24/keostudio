@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.14.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.15.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -147,6 +147,25 @@ Selects all clips on one side of the playhead, to move them together.
 
 1. A selects everything from the playhead on, ⇧A everything up to it.
 2. Drag any of them to move them all.
+
+### Switch between cameras
+
+Cuts between the cameras of one event while you watch.
+
+*On the left, under Cameras.*
+
+1. Put the video of each camera on its own track, one above the other.
+2. Open Cameras and press Line up by sound. One camera's sound stays for the whole video.
+3. Press Play and click a camera, or press ⌥1, ⌥2 and so on.
+4. To change your mind, go back to that part and choose another camera. Nothing is deleted.
+
+### Smooth slow motion
+
+Works out new pictures between the recorded ones, so slow footage flows.
+
+1. Select the clip and slow it down under Speed.
+2. On the right, under Speed, press Make it smooth.
+3. It makes a new file and leaves your recording as it is. Fast, crossing movement can still look a little wavy.
 
 ### Freeze a moment
 
@@ -576,6 +595,24 @@ Moves a separate recording into step with the camera.
 2. Select both: click one, then Shift-click the other.
 3. Open Tools, Selected clip, Sync a separate recording.
 
+### Balance all tracks in the mixer
+
+Sets how loud each track is, and where it is heard.
+
+*On the left, under Mixer.*
+
+1. Open Mixer and press Play.
+2. Drag the faders until the voice is clear over the music.
+3. Double-click a fader to set it back to 0.
+
+### Sound on one side only
+
+Fixes a recording that is heard in one ear, or picks one of two microphones.
+
+1. Select the clip.
+2. On the right, open Audio, then Sides.
+3. Choose Only the left side or Only the right side. Both sides mixed makes it mono.
+
 ### Volume and fades
 
 How loud a clip is, and how it starts and ends.
@@ -620,6 +657,16 @@ Music, sound effects, voice recording and sound tools.
 
 1. Listen with the round button.
 2. Drag a sound to the timeline, or click it to add it at the playhead.
+
+### Mixer panel
+
+A fader, left or right, mute and a meter for every track.
+
+*On the left, under Mixer.*
+
+1. Press Play and watch the bars.
+2. Drag a fader for the volume and the small line above it for left or right.
+3. M silences a track, S lets you hear only that one.
 
 ## 7 Effects, colour and transitions
 
@@ -885,6 +932,16 @@ Ready animations, camera movement, 3D and tracking.
 1. Select a clip and click an animation.
 2. In plays at the start, Out at the end, Combo all the time.
 
+### Cameras panel
+
+All cameras of one event at once. Click who is seen.
+
+*On the left, under Cameras.*
+
+1. Put the video of each camera on its own track, one above the other.
+2. Press Line up by sound.
+3. Press Play and click a camera whenever the picture should change.
+
 ### Keyframes panel
 
 Every keyframe in one place, with graphs, curves and moves.
@@ -1056,10 +1113,10 @@ Two ways to have an AI plan bigger edits. Both are optional.
 
 ### Move the timeline
 
-The timeline can be at the bottom, at the top, at the left or right of the player, or float anywhere on the screen.
+The timeline can go to any side of any section, or float anywhere on the screen.
 
 1. Take the grip at the left end of the timeline's buttons and drag it.
-2. Let go near an edge to dock it there, or in the middle to let it float. A floating timeline can be moved by its header and resized at its edges.
+2. A blue area shows where it will go. Let go near the edge of a section to put it there, or in the middle to let it float. Drag the lines between sections to resize them.
 3. A click on the grip, or View, Timeline, lists the places. Usual place and size brings it back.
 
 ### Edit a vertical video
@@ -1080,13 +1137,14 @@ Shows the video large, with everything behind it dark and blurred.
 
 ### Customise the workspace
 
-Changes the order, size and place of panels and buttons.
+Every section and button can be moved, resized, hidden or given its own place.
 
 *At the top right.*
 
-1. Press Customise at the top right.
-2. Drag rows to reorder them, or switch them off.
-3. Save the result as your own layout.
+1. Drag a section by its grip to any side of another one, or let it float.
+2. Drag a panel button, such as Effects, out of the list to open it as its own section.
+3. Press Customise at the top right for ready layouts, buttons, hidden sections and the lock.
+4. Save the result as your own layout.
 
 ### Updates
 
