@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronRight, Diamond, Search as SearchIcon, X } fr
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { app, call_edit_key, edit, image, live, now, put, settle, useApp, usePlay, type MenuItem } from "./hooks";
 import { call, keyText } from "./api";
+import { WheelBtn } from "./Wheel";
 import { at, type Clip, type Param } from "./types";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -54,9 +55,9 @@ export function Prop({ clip, path, param, label, min, max, scale = 1, digits = 0
   return <div className="row prop"><span>{label}</span><div><Slider label={label} value={v * scale} min={min} max={max} digits={digits} unit={unit} home={home} fill={fill} onChange={locked ? () => {} : send} />
     <button type="button" className={cx("key", keys.length > 0 && "some", here && "on")} aria-label={`${here ? "Remove" : "Add"} ${label} keyframe`} title={here ? "Remove keyframe" : "Add keyframe at the playhead"} onClick={key}><Diamond size={10} fill={here ? "currentColor" : "none"} /></button></div></div>;
 }
+/** A colour: the swatch opens the colour wheel, the box takes a code. */
 export function Color({ value, onChange, label, clearable }: { value: string | null; onChange: (v: string | null, done: boolean) => void; label: string; clearable?: boolean }) {
-  const hex = value && value.startsWith("#") ? value.slice(0, 7) : "#ffffff";
-  return <span className="color"><label style={{ background: value ?? "transparent" }} className={cx(!value && "none")}><input type="color" aria-label={label} value={hex} onChange={(e) => onChange(e.target.value, false)} onBlur={() => settle()} /></label><Hex value={value} onChange={(v) => onChange(v, true)} label={label} />{clearable && value && <button type="button" aria-label={`Remove ${label}`} onClick={() => onChange(null, true)}><X size={11} /></button>}</span>;
+  return <span className="color"><WheelBtn className={cx("chip", !value && "none")} style={value ? { background: value } : undefined} label={label} value={value} onChange={onChange} /><Hex value={value} onChange={(v) => onChange(v, true)} label={label} />{clearable && value && <button type="button" aria-label={`Remove ${label}`} title={`Remove ${label.toLowerCase()}`} onClick={() => onChange(null, true)}><X size={11} /></button>}</span>;
 }
 function Hex({ value, onChange, label }: { value: string | null; onChange: (v: string) => void; label: string }) { const [t, set] = useState<string | null>(null); return <input className="num hex" aria-label={`${label} hex`} value={t ?? value ?? "None"} onFocus={(e) => { set(value ?? "#ffffff"); e.target.select(); }} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => { if (t && /^#?[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t)) onChange(t.startsWith("#") ? t : "#" + t); set(null); }} />; }
 export function Text({ value, onCommit, label, area, placeholder, type = "text", live: onLive }: { value: string; onCommit: (v: string) => void; label: string; area?: boolean; placeholder?: string; type?: string; live?: (v: string) => void }) {

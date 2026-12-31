@@ -8,7 +8,7 @@ import { Btn, cx, Empty, Icon, Pic, Row, Search, Section, Select, Slider, Tabs }
 import { MediaPanel } from "../modules/media";
 import { importFiles } from "../modules/media/services";
 import { Mcp } from "./Mcp";
-import { ColourPanel } from "./Colour";
+import { BigWheel, ColourPanel } from "./Colour";
 import { Custom } from "./Custom";
 import { Layers } from "./Layers";
 import { Cameras } from "./Cameras";
@@ -85,7 +85,7 @@ function Where() {
 let filters0: "ready" | "custom" = "ready";
 function Filters({ items }: { items: EffectDef[] }) {
   const [t, set] = useState(filters0);
-  return <><header className="ph"><h2>Filters</h2></header><Tabs tabs={[["ready", "Filters"], ["custom", "Custom"]]} value={t} onChange={(v) => { filters0 = v; set(v); }} />{t === "custom" ? <Custom /> : <Library key="filters" bare kind="effect" title="Filters" items={items} top={<Target />} />}</>;
+  return <><header className="ph"><h2>Filters</h2></header><Tabs tabs={[["ready", "Filters"], ["custom", "Custom"]]} value={t} onChange={(v) => { filters0 = v; set(v); }} />{t === "custom" ? <Custom top={<BigWheel />} /> : <Library key="filters" bare kind="effect" title="Filters" items={items} top={<Target />} />}</>;
 }
 /** The chosen tools panel, or always the same one when it has a section of its own. */
 export const Panel = (o: { only?: Tab }) => <Suspense fallback={null}><Chosen {...o} /></Suspense>;

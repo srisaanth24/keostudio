@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { call, MEDIA, pickFiles, pickSave } from "../api";
 import { edit, fail, task, toast, useApp, useClip, useProject } from "../hooks";
 import { Btn, cx, Pic, Row, Section, Slider, Tabs } from "../ui";
@@ -11,7 +11,7 @@ let kept: { from: From | null; study: Study | null; how: typeof START } = { from
 const LOOKS = MEDIA[0].extensions.filter((e) => !["wav", "mp3", "m4a", "aac", "flac", "ogg", "opus", "aif", "aiff", "wma"].includes(e));
 
 /** Custom colour: takes the light and colours of a picture or clip and gives them to the timeline. */
-export function Custom() {
+export function Custom({ top }: { top?: ReactNode }) {
   const p = useProject()!, f = useClip(), sel = useApp((s) => s.sel), [from, setFrom] = useState(kept.from), [study, setStudy] = useState(kept.study), [how, setHow] = useState(kept.how), [busy, setBusy] = useState(false), [all, setAll] = useState(false);
   useEffect(() => { kept = { from, study, how }; }, [from, study, how]);
   const learn = (r: From) => { setBusy(true); call<Study>("custom_study", { from: r }).then((s) => { setFrom(r); setStudy(s); }).catch(fail).finally(() => setBusy(false)); };
@@ -22,7 +22,7 @@ export function Custom() {
   const amount = (k: keyof typeof START, label: string, hint: string) => <Row label={label} hint={hint}><Slider label={label} value={how[k]} min={0} max={100} unit="%" home={START[k]} onChange={(v) => setHow((h) => ({ ...h, [k]: v }))} /></Row>;
   const pick = async () => { const [x] = await pickFiles("Choose a picture or video with the colours you want", [{ name: "Pictures and videos", extensions: LOOKS }]); if (x) learn({ path: x }); };
   const save = async () => { if (!one || !study) return; const x = await pickSave("Save this look", `${study.name}.cube`, [{ name: "Cube LUT", extensions: ["cube"] }]); if (x) call("lut_export", { clip: one.id, path: x }).then(() => toast("Look saved")).catch(fail); };
-  return <div className="scrolly mimic">
+  return <div className="scrolly mimic">{top}
     {study ? <figure className="ref"><img src={study.picture} alt={`Colours come from ${study.name}`} /><figcaption><b>{study.name}</b><span className="mute">{study.about}</span></figcaption><div className="swatches" role="img" aria-label={`Main colours: ${study.colors.join(", ")}`}>{study.colors.map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div></figure>
       : <p className="mute pad">Choose a picture or a clip that has the colours you like. KEO studies its light and colours on this computer and gives them to your timeline.</p>}
     <div className="chips pad"><Btn kind={study ? "" : "main"} disabled={busy} onClick={pick}>{busy ? "Studying…" : study ? "Choose another" : "Choose a picture or video"}</Btn><Btn disabled={busy || !f || f.track.kind !== "video"} title="Uses the selected clip the way it looks now" onClick={() => f && learn({ clip: f.clip.id })}>Use the selected clip</Btn></div>

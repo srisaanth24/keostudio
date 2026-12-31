@@ -13,7 +13,7 @@ export function Credits() {
 export function News() {
   const [t, set] = useState(""); useEffect(() => { call("news").then((v) => set(v.text)).catch(fail); }, []);
   const parts = t.split(/^## /m).slice(1, 6).map((s) => { const [v, ...l] = s.split("\n"); return { v, l: l.filter((x) => x.trim()) }; });
-  return <Modal title="What is new" wide foot={<Btn kind="main" onClick={shut}>Close</Btn>}><div className="helpdoc news">{parts.map((p) => <section key={p.v}><h3>Version {p.v}</h3><ul>{p.l.map((x, i) => <li key={i} className={/^\s+-/.test(x) ? "in" : ""}>{x.replace(/^\s*- /, "")}</li>)}</ul></section>)}</div></Modal>;
+  return <Modal title="What is new" wide foot={<Btn kind="main" onClick={shut}>Close</Btn>}><div className="helpdoc news">{parts.map((p) => <section key={p.v}><h3>Version {p.v}</h3><ul>{p.l.map((x, i) => <li key={i} className={/^\s+-/.test(x) ? "in" : ""}><span>{x.replace(/^\s*- /, "").split("**").map((w, n) => (n % 2 ? <b key={n}>{w}</b> : w))}</span></li>)}</ul></section>)}</div></Modal>;
 }
 export function Rights() {
   const [l, set] = useState<{ name: string; text: string }[]>([]), [on, setOn] = useState("own"); useEffect(() => { call("licences").then(set).catch(fail); }, []);

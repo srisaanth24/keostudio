@@ -20,13 +20,15 @@ type App = {
   cut: Cut | null; fxTo: "clip" | "layer";
   /** Keyframes chosen on the timeline, the marker whose card is open, and the two helpers beside the work. */
   keysel: { clip: string; frames: number[] } | null; marking: string | null; custom: boolean; helper: boolean;
+  /** The colour wheel opened from a menu or a tile. */
+  wheel: null | { at: { left: number; top: number; bottom: number }; label: string; value: string; use: { label: string; run: (hex: string) => void } };
   /** The file in the small media monitor. It stays there when the timeline plays. */
   watch: Viewed | null;
   set: (p: Partial<App>) => void;
 };
 export type MenuItem = null | { label: string; key?: string; run?: () => void; off?: boolean; on?: boolean; items?: MenuItem[] };
 export const useApp = create<App>((set) => ({
-  aiText: "", st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip", keysel: null, marking: null, custom: false, helper: false, watch: null,
+  aiText: "", st: null, lib: null, status: null, providers: [], settings: {}, ready: false, tab: "media", right: "props", rightOpen: true, leftOpen: true, dock: false, sel: [], media: [], range: null, zoom: 4, tool: "select", clipTab: "video", motionTab: "animations", modal: null, menu: null, toasts: [], overlay: null, drag: null, template: null, settingsPage: "general", full: false, chat: [], aiMode: "edit", focus: "clip", source: null, cut: null, fxTo: "clip", keysel: null, marking: null, custom: false, helper: false, watch: null, wheel: null,
   set,
 }));
 export const app = () => useApp.getState();
@@ -110,7 +112,7 @@ export async function act(cmd: string, args: object = {}): Promise<State | null>
 export async function edit(commands: Cmd[], label?: string, key?: string): Promise<State | null> { return act("edit", { commands, label, key }); }
 /** For sliders: only the newest value is sent, and a whole drag is one undo step. */
 const queue = new Map<string, { commands: Cmd[]; label?: string }>();
-let sending = false;
+let sending: Promise<void> | null = null;
 /** With "Make keyframes while I edit" on, moving something leaves a keyframe at the playhead. The first one keeps the old value at the start, so the change is a movement. */
 function byItself(commands: Cmd[]): Cmd[] | null {
   if (!app().settings.auto_key) return null; let did = false;
@@ -128,12 +130,10 @@ export async function live(key: string, commands: Cmd[], label?: string) {
   const own = byItself(commands);
   if (own) { commands = own; key = `auto:${now()}:${[...new Set(commands.map((c) => c.clip_id + c.property))].join()}`; }
   queue.set(key, { commands, label });
-  if (sending) return;
-  sending = true;
-  while (queue.size) { const [k, v] = queue.entries().next().value!; queue.delete(k); await edit(v.commands, v.label, k); }
-  sending = false;
+  return (sending ??= (async () => { while (queue.size) { const [k, v] = queue.entries().next().value!; queue.delete(k); await edit(v.commands, v.label, k); } sending = null; })());
 }
-export const settle = () => call("settle").catch(() => {});
+/** Ends a drag: what comes next is a new undo step. It waits for the last value of the drag. */
+export const settle = async (): Promise<any> => { await sending; await call("settle").catch(() => {}); };
 export async function task(cmd: string, args: object = {}) { try { const v = await call(cmd, args); if (v && typeof v === "object" && "open" in v) accept(v); poll(); } catch (e) { fail(e); } }
 export const running = (kind: string) => app().status?.tasks.some((t) => t.kind === kind && t.state === "running") ?? false;
 

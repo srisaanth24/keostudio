@@ -1,4 +1,6 @@
 import { checkUpdates, UpdateMenu, UpdateButton } from "./update";
+import { Guard as Shield } from "./Guard";
+import { AskedColour } from "./Wheel";
 import { ChevronDown, Clapperboard, FolderOpen, Gauge, HardDriveDownload, HardDrive, Images, Keyboard, LayoutPanelLeft, LayoutTemplate, PanelRight, Plus, Settings as Cog, Sparkles, TriangleAlert, Upload, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -186,7 +188,7 @@ export function App() {
       <Sections draw={(p) => (p === "player" ? <Guard name="The preview"><Player key={s.st!.open ? s.st!.project.id : ""} /></Guard> : p === "left" ? <aside className="left">{mon === "left" && <Monitor at="left" />}<Guard key={s.tab} name="This panel"><LeftPanel /></Guard></aside>
         : p === "right" ? <aside className="right"><RightSide mon={mon === "right"} /></aside> : p === "timeline" ? <div className="tlhold" onPointerDownCapture={(e) => { if (app().source && e.button === 0 && (e.target as HTMLElement).closest(".scroll")) closeSource(); }}><Guard name="The timeline"><Lanes /></Guard></div>
           : p === "graph" ? <Guard name="The graph editor"><Dock onAdd={addKey} onJump={jumpKey} /></Guard> : p.startsWith("tab:") ? <aside className="left"><Guard name="This panel"><LeftPanel only={p.slice(4) as any} /></Guard></aside> : null)} />{s.custom && <Suspense fallback={null}><Customise /></Suspense>}</div>{mon === "float" && <Monitor at="float" />}{s.helper && <Suspense fallback={null}><Helper /></Suspense>}</> : <Home />}
-    <RecordBar /><Tasks /><Toasts />{s.menu && <Menu {...s.menu} close={() => put({ menu: null })} />}<Suspense fallback={null}><Modals /></Suspense><Drag />{drop && <div className="dropveil"><Images size={30} />Drop to {open ? "import" : "open a project or start one from these files"}</div>}</div>;
+    <RecordBar /><Tasks /><Toasts />{s.menu && <Menu {...s.menu} close={() => put({ menu: null })} />}<Shield fail={() => { put({ modal: null }); toast("That window could not open. Your project is safe."); }}><Suspense fallback={null}><Modals /></Suspense></Shield><AskedColour /><Drag />{drop && <div className="dropveil"><Images size={30} />Drop to {open ? "import" : "open a project or start one from these files"}</div>}</div>;
 }
 async function dropped(paths: string[], x: number, y: number) {
   const k = paths.find((p) => /\.keoz?$/i.test(p));

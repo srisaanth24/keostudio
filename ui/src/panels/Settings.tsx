@@ -48,7 +48,7 @@ const PAGES: [string, string, any, string][] = [
   ["general", "General", SlidersHorizontal, "How KEO Studio looks, how hard it works and how it keeps your work safe."],
   ["editing", "Editing", Scissors, "How the timeline and player behave, and what a new project starts with."],
   ["media", "Files and storage", HardDrive, "What happens when you add files, and how much space is used."],
-  ["mcp", "Connect Claude", PlugZap, "Let Claude, or another AI app on this computer, edit with you. No API key is needed."],
+  ["mcp", "KEO MCP", PlugZap, "Let Claude, ChatGPT, Antigravity or another AI app edit with you. No API key is needed."],
   ["connections", "Online AI", Sparkles, `Optional. Ask KEO online, voice-over and pictures use your own key and are billed by the provider. Everything else runs on this ${PC}.`],
   ["extensions", "Extensions", Puzzle, "Extra effects and transitions made by other people."]];
 /** What the search box looks through: page, the words on the row, other words people use. */

@@ -4,6 +4,11 @@
 
 - **KEO MCP**: choose Claude Code, Claude, ChatGPT, Antigravity or your own AI app, and follow the steps for that one
 - The guide has a new chapter, "Work with an AI app", with things to ask for and what an AI app may do and see
+- **Colour wheel**: every colour in the app now opens a colour wheel beside it, with brightness, a colour code, often used colours and the ones you used last. A whole drag is one undo step
+- Text, shapes and backgrounds have a button for any colour, and Custom in Filters has the colour wheel on top
+- Titles, tabs, search boxes and labels line up in every panel, and the player's buttons stay in place in a small window
+- The quick colours under a text colour are full size again
+- A pop-up window that cannot open no longer blanks the whole app
 
 ## 0.16.0
 

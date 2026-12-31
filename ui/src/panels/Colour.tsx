@@ -26,8 +26,9 @@ function Wheel({ c, k, label }: { c: Clip; k: Tone; label: string }) {
   const v = c.grade[k]; return <div className="wheel"><span>{label}</span><Disc v={v} label={label} onChange={(x, d) => send(c, { [k]: x }, d)} /><Slider label={`${label} brightness`} value={v[3] * 100} min={-100} max={100} num={false} onChange={(m, done) => send(c, { [k]: [...v.slice(0, 3), m / 100] }, done)} /></div>;
 }
 const NONE = [0, 0, 0, 0];
-/** The big wheel at the top of Colour: pick a part of the picture, then drag towards a colour. */
-function BigWheel({ c }: { c?: Clip }) {
+/** The big wheel at the top of Colour and of Custom: pick a part of the picture, then drag towards a colour. */
+export function BigWheel() {
+  const f = useClip(), c = f?.track.kind === "video" ? f.clip : undefined;
   const [k, setK] = useState<Tone>("gamma"), v = c?.grade[k] ?? NONE, [x, y] = spot(v), n = Math.min(1, Math.hypot(x, y)), hue = useRef(30), label = TONES.find((t) => t[0] === k)![1]; if (n > 0.01) hue.current = hueOf(x, y);
   const set = (x: number[], done: boolean) => c && send(c, { [k]: x }, done, `Change ${label.toLowerCase()} colour`), any = !!c && TONES.some(([t]) => c.grade[t].some((q) => q));
   return <div className="bigwheel"><div className="tones" role="tablist">{TONES.map(([t, l]) => { const q = c?.grade[t] ?? NONE, [a, b] = spot(q), m = Math.min(1, Math.hypot(a, b)); return <button key={t} role="tab" aria-selected={t === k} className={cx(t === k && "on")} onClick={() => setK(t)}><i style={{ background: m < 0.01 ? "var(--line2)" : `hsl(${hueOf(a, b)} 90% ${88 - m * 33}%)` }} />{l}</button>; })}</div>
@@ -87,7 +88,7 @@ const gradeAll = async () => { const n = length(project()!); if (!n) return toas
 export function ColourPanel() {
   const f = useClip(), lib = useApp((s) => s.lib)!, sel = useApp((s) => s.sel), ok = f && f.track.kind === "video", cur = f?.clip.grade.lut;
   return <><header className="ph"><h2>Colour</h2><Btn disabled={!ok} onClick={() => task("auto_color", { clips: sel })}>Auto colour</Btn></header>
-    <div className="scrolly"><BigWheel c={ok ? f.clip : undefined} />
+    <div className="scrolly"><BigWheel />
     {!ok && <div className="chips mid"><Btn onClick={gradeAll}>Colour the whole edit</Btn></div>}<Section title="Custom: copy the colours of a picture" open={false}><Custom /></Section><h3 className="sub">Looks</h3>
     <div className="grid">{lib.looks.map((l) => <div key={l.id} className={cx("tile", cur === "builtin:" + l.id && "on")}><button className="hit" disabled={!ok} aria-label={`Apply ${l.name}`} onPointerDown={dragless} onClick={() => edit(sel.map((c) => ({ operation: "set_grade", clip_id: c, grade: { lut: cur === "builtin:" + l.id ? null : "builtin:" + l.id, lut_intensity: 1 } })), l.name)}><Pic strip="wipe" args={{ kind: "look", id: l.id }} /></button><span>{l.name}</span></div>)}</div><Section title="Scopes" open={false}><p className="mute">Measurements of the picture in the player, for checking brightness and colour.</p><Scopes /></Section></div></>;
 }
