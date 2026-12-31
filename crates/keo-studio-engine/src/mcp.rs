@@ -96,7 +96,7 @@ pub fn status() -> Value {
     let d = desk().lock();
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     json!({"on": d.stop.is_some(), "error": d.error, "frames": settings::get("mcp_frames"), "clients": d.seen.iter().map(|x| json!({"name": x.0, "at": x.1})).collect::<Vec<_>>(), "activity": d.log,
-        "command": format!("claude mcp add --scope user keo-studio -- \"{exe}\" --mcp"),
+        "path": exe, "command": format!("claude mcp add --scope user keo-studio -- \"{exe}\" --mcp"),
         "config": serde_json::to_string_pretty(&json!({"mcpServers": {"keo-studio": {"command": exe, "args": ["--mcp"]}}})).unwrap_or_default(),
         "tools": list().iter().map(|t| json!({"name": t.name, "title": title(t.name), "about": t.about})).collect::<Vec<_>>()})
 }

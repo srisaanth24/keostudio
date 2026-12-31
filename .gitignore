@@ -20,3 +20,6 @@ docs/images/
 *.tmp
 .claude/
 docs/*.pdf
+
+# The guide book is kept here as a PDF too.
+!docs/KEO-Studio-Guide-Book-*.pdf

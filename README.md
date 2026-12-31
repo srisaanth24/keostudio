@@ -25,7 +25,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 
 ## Learn it
 
-- **[Guide book](docs/guide-book.md)**: everything KEO Studio can do, in 13 short chapters. Also in the app under Help
+- **[Guide book](docs/guide-book.md)**: everything KEO Studio can do, in 14 short chapters. As a PDF: [Mac](docs/KEO-Studio-Guide-Book-Mac.pdf), [Windows](docs/KEO-Studio-Guide-Book-Windows.pdf). Also in the app under Help
 - **[Keyboard shortcuts](docs/shortcuts.md)** for Mac and Windows
 - **[What is new](CHANGELOG.md)**
 - Inside the app, press **Ask KEO**. It answers in plain words, shows you the button, and does simple jobs such as "split here" or "make it 30% smaller"
@@ -78,7 +78,7 @@ KEO Studio looks for a newer version on the Releases page when it opens (Setting
 
 ## KEO MCP
 
-Open KEO MCP in the app, turn it on, and add it to your AI app. For Claude Code on a Mac:
+Open KEO MCP in the app, turn it on, choose your AI app and follow its steps. There are steps for Claude Code, Claude, the ChatGPT desktop app, Antigravity, and any other app that can start a local MCP server (stdio). For Claude Code on a Mac:
 
 ```bash
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp

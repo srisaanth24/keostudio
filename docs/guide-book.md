@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.16.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.16.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -13,8 +13,9 @@ For version 0.16.0. This is the same guide as under Help in the app, and what As
 9. [People and backgrounds](#9-people-and-backgrounds)
 10. [Export and share](#10-export-and-share)
 11. [The app and your files](#11-the-app-and-your-files)
-12. [When something is wrong](#12-when-something-is-wrong)
-13. [Mouse, trackpad and keys](#13-mouse-trackpad-and-keys)
+12. [Work with an AI app](#12-work-with-an-ai-app)
+13. [When something is wrong](#13-when-something-is-wrong)
+14. [Mouse, trackpad and keys](#14-mouse-trackpad-and-keys)
 
 ## 1 Start here
 
@@ -1124,17 +1125,6 @@ Answers questions about KEO Studio, shows you where things are, and does simple 
 2. Tell it what to do: split here, make it 50% smaller, go to 1:20, add glitch, speed 2x.
 3. What is this? explains any button you point at.
 
-### Let AI edit with you
-
-Two ways to have an AI plan bigger edits. Both are optional.
-
-*On the left, under KEO MCP.*
-
-1. KEO MCP lets an AI app on this computer, such as Claude, use KEO Studio. Its own account pays for it.
-2. Settings, Online AI connects your own API key from a provider. You see what is sent before anything leaves, and the provider bills you.
-3. An AI app cannot delete or change your original files, use your keys, start a recording or change its own permissions.
-4. Every AI change is a draft or an ordinary step you can undo.
-
 ### Move the timeline
 
 The timeline can go to any side of any section, or float anywhere on the screen.
@@ -1215,16 +1205,110 @@ Every key in one list, and all of them can be changed.
 2. Click a key, then press the new combination.
 3. Reset all brings back the original keys.
 
+## 12 Work with an AI app
+
+Let Claude, ChatGPT, Antigravity or your own AI edit with you.
+
+![KEO MCP: turn it on, choose your AI app and follow its steps. In 0.16.0 all apps other than Claude Code are under “Claude and others”.](pictures/book/connect.jpg)
+
+### Let AI edit with you
+
+Two ways to have an AI plan bigger edits. Both are optional.
+
+*On the left, under KEO MCP.*
+
+1. KEO MCP lets an AI app on this computer use KEO Studio: Claude, the ChatGPT desktop app, Antigravity or any other that takes a local MCP server. The page has the steps for each. Its own account pays for it.
+2. Settings, Online AI connects your own API key from a provider. You see what is sent before anything leaves, and the provider bills you.
+3. An AI app cannot delete or change your original files, use your keys, start a recording or change its own permissions.
+4. Every AI change is a draft or an ordinary step you can undo.
+
+### Connect Claude Code
+
+For Claude in a terminal or a code editor.
+
+*On the left, under KEO MCP.*
+
+1. Open KEO MCP and turn on the switch.
+2. Copy the command for Claude Code and run it once in a terminal.
+3. Start a new Claude Code session and ask it to look at your project.
+
+### Connect the Claude app
+
+For the Claude app on this computer.
+
+*On the left, under KEO MCP.*
+
+1. Turn on KEO MCP and copy the settings for Claude.
+2. In Claude open Settings, Developer, and choose Edit Config.
+3. Paste them into the file. If it already lists other servers, add only the keo-studio part.
+4. Quit Claude and open it again.
+
+### Connect ChatGPT
+
+For the ChatGPT desktop app. ChatGPT in a web browser cannot reach apps on your computer.
+
+*On the left, under KEO MCP.*
+
+1. Turn on KEO MCP.
+2. In ChatGPT open Settings, MCP servers, and choose Add server.
+3. Name it keo-studio and choose STDIO.
+4. The command is the path shown on the KEO MCP page, and the argument is --mcp.
+5. Save it, choose Restart, and ask ChatGPT to look at your project.
+
+### Connect Antigravity
+
+For Google Antigravity.
+
+*On the left, under KEO MCP.*
+
+1. Turn on KEO MCP and copy the settings.
+2. In Antigravity open the … menu of the agent panel and choose MCP Servers.
+3. Choose Manage MCP Servers, then View raw config, and paste them there. If it already lists other servers, add only the keo-studio part.
+4. Save the file and refresh the list.
+
+### Connect your own AI
+
+For any other AI app that can start a local MCP server (stdio).
+
+*On the left, under KEO MCP.*
+
+1. Turn on KEO MCP and copy the settings.
+2. Paste them into the MCP settings of your AI app, and restart it.
+3. If it asks for a command and arguments, use the path in the settings and --mcp.
+
+### What to ask an AI app
+
+Say what you want in your own words. A few things that work well:
+
+*On the left, under KEO MCP.*
+
+1. Remove the pauses and add captions in Tamil.
+2. Give the whole timeline the colours of this photo.
+3. Turn this photo into a 3D photo with a slow push in.
+4. Cut the clips to the beat of the music and export it for Reels.
+
+### What an AI app may do and see
+
+You decide, and you can see everything it did.
+
+*On the left, under KEO MCP.*
+
+1. It works only while KEO Studio is open and the switch is on.
+2. It reads the timeline, file names and transcripts. It sees pictures from your video only when Let it see frames is on.
+3. It cannot delete files, use your API keys, start a recording or change these switches.
+4. Activity lists everything it did, and every change to a project can be undone.
+5. An AI app may send what it receives to its own provider.
+
 ### KEO MCP panel
 
-Lets Claude or another AI app on this computer use KEO Studio.
+Lets Claude, ChatGPT, Antigravity or your own AI app on this computer use KEO Studio.
 
 *On the left, under KEO MCP.*
 
 1. Turn on the switch.
-2. Copy the command and run it once in a terminal.
+2. Choose your AI app and follow its steps.
 
-## 12 When something is wrong
+## 13 When something is wrong
 
 Quick fixes for common problems.
 
@@ -1272,7 +1356,7 @@ A file was moved or renamed outside KEO Studio.
 
 1. Open Media storage and choose Relink.
 
-## 13 Mouse, trackpad and keys
+## 14 Mouse, trackpad and keys
 
 ### With the mouse
 

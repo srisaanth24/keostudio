@@ -1,5 +1,9 @@
 # What is new
 
+## Next
+
+- KEO MCP has its own steps for Claude Code, Claude, ChatGPT, Antigravity and any other AI app
+
 ## 0.16.0
 
 **Custom colour**

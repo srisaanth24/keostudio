@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the guide book from what the app knows: docs/guide-book.md, docs/shortcuts.md and, in releases/, one PDF each for Mac and Windows.
+"""Makes the guide book from what the app knows: docs/guide-book.md, docs/shortcuts.md and one PDF each for Mac and Windows, in docs/ and in releases/.
 
   build.py data.json          data.json is what data.js returns inside a running KEO Studio page.
 Pictures come from docs/pictures/book/<chapter id>.jpg."""
@@ -7,7 +7,7 @@ import json, re, subprocess, sys, html, pathlib
 root = pathlib.Path(__file__).resolve().parents[2]; here = pathlib.Path(__file__).parent
 d = json.load(open(sys.argv[1])); version = re.search(r'^version = "([^"]+)"', (root / "Cargo.toml").read_text(), re.M).group(1)
 pics = root / "docs/pictures/book"; keys = {k["id"]: k for k in d["keys"]}
-CAPTIONS = {"start": "The opening screen: start a project, use a template or open a recent one.", "timeline": "The timeline, with a transition between two clips and the playhead above them.", "place": "Under Layers: ready places for a layer, and ready split screens.", "text": "Ready styles on the left, everything about the letters on the right.", "captions": "Automatic captions, in the language's own letters or in English letters.", "sound": "Music, sound effects and ambience, four in a row. The round button plays one.", "look": "Effects are four in a row and move when you point at them.", "move": "Camera moves show what they do before you use them.", "people": "Everything about the picture itself is under AI on the right, free and on your computer.", "export": "Export a video, a GIF or only the sound.", "app": "The timeline beside the player, for a vertical video.", "help": "Ask KEO looks at your project and says what is wrong.", "keys": "Click any key in this window to change it."}
+CAPTIONS = {"start": "The opening screen: start a project, use a template or open a recent one.", "timeline": "The timeline, with a transition between two clips and the playhead above them.", "place": "Under Layers: ready places for a layer, and ready split screens.", "text": "Ready styles on the left, everything about the letters on the right.", "captions": "Automatic captions, in the language's own letters or in English letters.", "sound": "Music, sound effects and ambience, four in a row. The round button plays one.", "look": "Effects are four in a row and move when you point at them.", "move": "Camera moves show what they do before you use them.", "people": "Everything about the picture itself is under AI on the right, free and on your computer.", "export": "Export a video, a GIF or only the sound.", "app": "The timeline beside the player, for a vertical video.", "connect": "KEO MCP: turn it on, choose your AI app and follow its steps. In 0.16.0 all apps other than Claude Code are under “Claude and others”.", "help": "Ask KEO looks at your project and says what is wrong.", "keys": "Click any key in this window to change it."}
 def say(s, on):
     def key(i): k = keys.get(i); return k[on][0] if k and k[on] else (f"“{k['name']}”" if k else i)
     s = re.sub(r"\{(\w+)\}", lambda m: key(m.group(1)), s)
@@ -17,7 +17,7 @@ def say(s, on):
     return s
 panel = lambda t: t["name"].endswith(" panel")
 def markdown():
-    o = ["# KEO Studio guide book", "", f"For version {version}. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Mac.pdf), [Windows](https://github.com/srisaanth24/keostudio/releases/latest/download/KEO-Studio-Guide-Book-Windows.pdf).", ""]
+    o = ["# KEO Studio guide book", "", f"For version {version}. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).", ""]
     slug = lambda s: re.sub(r"[^a-z0-9 -]", "", s.lower()).replace(" ", "-")
     for i, c in enumerate(d["chapters"], 1): o.append(f"{i}. [{c['title']}](#{slug(str(i) + ' ' + c['title'])})")
     n = len(d["chapters"]) + 1; o += [f"{n}. [Mouse, trackpad and keys](#{n}-mouse-trackpad-and-keys)", ""]
@@ -52,7 +52,7 @@ def pdf(on, tmp):
         l = [k for k in d["keys"] if k["group"] == g and k[on]]
         for part in range(0, len(l), 16): blocks.append({"name": None if part else g, "html": f"<h3>{e(g)}{' (continued)' if part else ''}</h3>" + rows([(" ".join(f"<kbd>{e(x)}</kbd>" for x in k[on][:2]), e(k["name"])) for k in l[part:part + 16]])})
     chapters.append({"n": len(chapters) + 1, "id": "keys", "title": "Mouse, trackpad and keys", "about": "Every key can be changed: press the keyboard button at the top right.", "pic": f"file://{pics}/keys.jpg" if (pics / "keys.jpg").exists() else None, "cap": CAPTIONS["keys"], "blocks": blocks})
-    t = (here / "page.html").read_text().replace("/*DATA*/", json.dumps({"chapters": chapters, "version": version, "system": name, "logo": f"file://{root}/ui/public/logo.png", "cover": f"file://{pics}/cover.jpg"}, ensure_ascii=False))
+    t = (here / "page.html").read_text().replace("/*DATA*/", json.dumps({"chapters": chapters, "version": version, "system": name, "logo": f"file://{root}/ui/public/logo.png", "cover": f"file://{pics}/cover.jpg", "peak": f"file://{here}/peak.jpg"}, ensure_ascii=False))
     f = tmp / f"book-{on}.html"; f.write_text(t); (root / "releases").mkdir(exist_ok=True); out = root / f"releases/KEO-Studio-Guide-Book-{name}.pdf"
     print(name, subprocess.run([str(tmp / "pdf"), str(f), str(out)], capture_output=True, text=True, timeout=170).stdout.strip())
 markdown(); shortcuts()
@@ -60,3 +60,5 @@ import tempfile
 tmp = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(tempfile.mkdtemp()); tmp.mkdir(exist_ok=True)
 subprocess.run(["swiftc", "-O", str(here / "pdf.swift"), "-o", str(tmp / "pdf")], check=True)
 pdf("mac", tmp); pdf("windows", tmp)
+import shutil
+for f in (root / "releases").glob("KEO-Studio-Guide-Book-*.pdf"): shutil.copy(f, root / "docs" / f.name)
