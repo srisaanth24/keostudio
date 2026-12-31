@@ -1,5 +1,17 @@
 # What is new
 
+## 0.17.0
+
+**Continue on another device**
+
+- Export has a switch at the top: **Video**, or **Project**. Project puts your half-finished edit and its files in one .keoz file
+- You decide which files go along: all, only what the timeline uses, none, or each one by hand. The list shows every size and what is missing
+- Titles, captions, looks, fonts you added, picture sequences, transcripts and saved versions travel with it
+- **Import project** on the start page, beside New project, opens the file on the other Mac or Windows computer at the same moment you left
+- Coming back with a newer edit, choose to continue the project that is already there or to keep both. The earlier edit stays in Version history, and files you already have are not copied twice
+- A file that was damaged or only half copied is noticed before your projects are touched
+- A font you add can be used straight away, without opening KEO Studio again
+
 ## 0.16.1
 
 - **KEO MCP**: choose Claude Code, Claude, ChatGPT, Antigravity or your own AI app, and follow the steps for that one

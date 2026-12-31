@@ -4,6 +4,7 @@
 mod assistant;
 mod custom;
 mod photo3d;
+mod carry;
 /// Whether a path is an existing media file, for the window to hand to another app.
 pub fn is_media(path: &str) -> bool { let p = std::path::Path::new(path); p.is_absolute() && p.is_file() && keo_media::probe::supported(path) }
 pub mod library;
@@ -286,7 +287,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "sample" => tasks::spawn("open", "Preparing the sample project", move |c| { c.progress(0.2); let mut p = library::sample()?; let path = keo_project::free_path(&p.name); p.name = path.file_stem().unwrap_or_default().to_string_lossy().into(); keo_project::save(&p, &path)?; e.begin(p, path, true)?; Ok(Value::Null) }),
         "open" => {
             let path = PathBuf::from(s("path")?);
-            if path.extension().is_some_and(|x| x == "keoz") { return Ok(tasks::spawn("open", "Unpacking project", move |c| { let f = keo_project::archive::unpack(&path, &projects_dir(), &|v| c.progress(v))?; /* A copy of its own, so it never shares history with the original. */ let mut p = keo_project::load(&f)?; p.id = new_id("prj"); keo_project::save(&p, &f)?; e.begin(p, f, true)?; Ok(Value::Null) })); }
+            if path.extension().is_some_and(|x| x == "keoz") { return carry::import(path, "auto"); }
             let p = keo_project::load(&path)?;
             e.begin(p, path, true)?
         }
@@ -302,7 +303,10 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         "version_add" => json!(store().add_version(&*e.project()?, a["name"].as_str().unwrap_or("Version"))?),
         "version_delete" => { store().delete_version(s("id")?)?; Value::Null }
         "version_restore" => { let (p, _) = store().snapshot(s("id")?)?; e.commit("Restore version", "", |now| if p.id != now.id { invalid("That version belongs to another project") } else { let mut p = p; p.name = now.name.clone(); keo_project::refresh(&mut p); Ok((p, ())) })?; e.state()? }
-        "archive" => { let (p, out) = (e.project()?, PathBuf::from(s("path")?)); tasks::spawn("archive", "Exporting project archive", move |c| { keo_project::archive::pack(&p, &out, &|v| c.progress(v))?; Ok(json!({"path": out})) }) }
+        "archive" => carry::export(e, a)?,
+        "project_contents" => carry::contents(&*e.project()?),
+        "project_peek" => carry::peek(Path::new(s("path")?))?,
+        "project_import" => carry::import(PathBuf::from(s("path")?), a["mode"].as_str().unwrap_or("auto"))?,
 
         // Editing
         "edit" => {
@@ -576,7 +580,7 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
         // Export
         "export_formats" => { let p = e.project()?; json!({"formats": keo_export::formats(), "sizes": ([480, 720, 1080, 1440, 2160, 4320].map(|h| { let (w, x) = keo_export::output_size(&p, h); json!({"height": h, "width": w, "h": x}) }))}) }
         "export_estimate" => { let p = e.project()?; let o: keo_export::Options = arg(a, "options")?; let (w, h) = keo_export::output_size(&p, o.height); json!({"bytes": keo_export::estimate(&p, &p.active_sequence, &o), "width": w, "height": h, "auto": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "bitrate": keo_export::auto_bitrate(o.codec, w, h, o.fps.unwrap_or(p.settings.fps).fps()), "problem": keo_export::check_settings(&p, &p.active_sequence, &o).err().map(|e| e.to_string())}) }
-        "export_place" => json!(made("Exports", &keo_core::safe_name(s("name")?), a["ext"].as_str().filter(|x| ["mov", "gif", "m4a", "wav"].contains(x)).unwrap_or("mp4"))?),
+        "export_place" => json!(made("Exports", &keo_core::safe_name(s("name")?), a["ext"].as_str().filter(|x| ["mov", "gif", "m4a", "wav", "keoz"].contains(x)).unwrap_or("mp4"))?),
         "export" => {
             let (p, o) = e.with(|o| if o.draft.is_some() { invalid("Accept or reject the AI draft before exporting") } else { Ok(o.project.clone()) }).and_then(|p| Ok((p, arg::<keo_export::Options>(a, "options")?)))?;
             let mut keep = json!(o); keep["path"] = Value::Null;
@@ -598,8 +602,9 @@ fn run(e: &'static Engine, cmd: &str, a: &Value) -> Result<Value> {
             let f = PathBuf::from(s("path")?);
             if !matches!(keo_media::probe::ext(s("path")?).as_str(), "ttf" | "otf" | "ttc") { return invalid("Choose a TTF, OTF or TTC font file"); }
             let d = keo_core::data_dir().join("fonts"); std::fs::create_dir_all(&d)?;
-            std::fs::copy(&f, d.join(f.file_name().unwrap_or_default()))?;
-            json!({"message": "Font added. It appears after KEO Studio is reopened."})
+            let to = d.join(f.file_name().unwrap_or_default());
+            if !to.exists() { std::fs::copy(&f, &to)?; keo_render::vector::add_font(&to)?; }
+            json!({"message": "Font added"})
         }
         "mcp_status" => mcp::status(),
         "window" => { mcp::control::window(a); Value::Null }

@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.16.1. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.17.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -21,7 +21,7 @@ For version 0.16.1. This is the same guide as under Help in the app, and what As
 
 From an empty project to your first video.
 
-![The opening screen: start a project, use a template or open a recent one.](pictures/book/start.jpg)
+![The opening screen: start a project, import one from another device, use a template or open a recent one.](pictures/book/start.jpg)
 
 ### Make your first video
 
@@ -1046,7 +1046,7 @@ Cuts out a person, on this computer.
 
 From the timeline to a file.
 
-![Export a video, a GIF or only the sound.](pictures/book/export.jpg)
+![Export a video, a GIF or only the sound, or switch to Project to go on on another device.](pictures/book/export.jpg)
 
 ### Make a GIF
 
@@ -1093,6 +1093,18 @@ A smaller file is quicker to send.
 2. H.265 makes smaller files than H.264 that look the same, but older devices may not play them.
 3. The expected size is shown at the bottom.
 
+### Continue on another device
+
+Takes a half-finished edit to another Mac or Windows computer, where you go on at the same place.
+
+*At the top right.*
+
+1. Press Export and switch from Video to Project at the top.
+2. Choose which files go along: all of them, only what is used, or switch single files on and off. The size is shown at the bottom.
+3. Press Export project. You get one .keoz file with the timeline and its files. Copy it to the other device.
+4. There, open KEO Studio and press Import project on the start page, beside New project. It opens at the same moment, with your titles, fonts, captions and saved versions.
+5. To come back, export the project there and import it here. Continue it here puts the newer edit in place and keeps the earlier one in Version history. Keep both makes a second project.
+
 ### Export the video
 
 Makes the finished video file.
@@ -1115,7 +1127,7 @@ A project keeps your edit. Your videos stay in their own files.
 
 1. Press ⌘S. KEO Studio also saves by itself while you work.
 2. ⌘O opens another project, and the start page lists recent ones.
-3. Project, Export, Project archive packs the edit with its media in one file, to move it to another computer.
+3. To move it to another computer, press Export and switch to Project.
 
 ### Bring back an older version of a project
 

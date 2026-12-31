@@ -5,11 +5,31 @@ use resvg::{tiny_skia::{Pixmap, Transform as Tf}, usvg::{self, fontdb}};
 use parking_lot::Mutex;
 use std::{collections::HashMap, sync::{Arc, OnceLock}};
 
-static FONTS: OnceLock<Arc<fontdb::Database>> = OnceLock::new();
+static FONTS: parking_lot::RwLock<Option<Arc<fontdb::Database>>> = parking_lot::RwLock::new(None);
 /// Whether the computer's fonts have been read. The first time takes a while, most of all on Windows.
-pub fn fonts_ready() -> bool { FONTS.get().is_some() }
-pub fn fonts() -> &'static Arc<fontdb::Database> {
-    FONTS.get_or_init(|| { let mut d = fontdb::Database::new(); d.load_system_fonts(); let u = keo_core::data_dir().join("fonts"); let _ = std::fs::create_dir_all(&u); d.load_fonts_dir(u); Arc::new(d) })
+pub fn fonts_ready() -> bool { FONTS.read().is_some() }
+pub fn fonts() -> Arc<fontdb::Database> {
+    if let Some(f) = FONTS.read().as_ref() { return f.clone(); }
+    let mut w = FONTS.write();
+    w.get_or_insert_with(|| { let mut d = fontdb::Database::new(); d.load_system_fonts(); let u = font_folder(); let _ = std::fs::create_dir_all(&u); d.load_fonts_dir(u); Arc::new(d) }).clone()
+}
+/// Where fonts the user added are kept.
+pub fn font_folder() -> std::path::PathBuf { keo_core::data_dir().join("fonts") }
+/// Add a font file without a restart. The fonts that are there keep their numbers, so nothing drawn before changes.
+pub fn add_font(file: &std::path::Path) -> Result<()> {
+    let mut d = (*fonts()).clone(); let n = d.len();
+    d.load_font_file(file)?;
+    if d.len() == n { return Err(KeoError::Invalid("That font could not be read".into())); }
+    *FONTS.write() = Some(Arc::new(d)); Ok(())
+}
+/// The families the user added, each with its files. Fonts of the system are not theirs to pass on.
+pub fn own_fonts() -> Vec<(String, std::path::PathBuf)> {
+    let home = font_folder(); let mut v = vec![];
+    for f in fonts().faces() {
+        let p = match &f.source { fontdb::Source::File(p) => p.clone(), fontdb::Source::SharedFile(p, _) => p.clone(), _ => continue };
+        if p.starts_with(&home) { for n in &f.families { v.push((n.0.clone(), p.clone())); } }
+    }
+    v.sort(); v.dedup(); v
 }
 pub fn font_families() -> Vec<String> {
     let mut v: Vec<String> = fonts().faces().filter_map(|f| f.families.first().map(|x| x.0.clone())).filter(|n| !n.starts_with('.')).collect();
@@ -31,9 +51,9 @@ fn stand_in(c: char, used: &[fontdb::ID], db: &mut Arc<fontdb::Database>) -> Opt
     let has = |id: fontdb::ID| fonts().with_face_data(id, |d, i| rustybuzz::ttf_parser::Face::parse(d, i).ok().and_then(|f| f.glyph_index(c)).is_some()) == Some(true);
     let id = PLAIN.iter().find_map(|k| fonts().faces().find(|f| !skip.contains(&f.id) && f.families.iter().any(|n| n.0.to_lowercase().contains(k)) && has(f.id)).map(|f| f.id)).or_else(|| usvg::FontResolver::default_fallback_selector()(c, &skip, db))?;
     // The same family in the weight of the title.
-    let (base, found) = (fonts().face(*used.first()?)?, fonts().face(id)?);
+    let all = fonts(); let (base, found) = (all.face(*used.first()?)?, all.face(id)?);
     let name = &found.families.first()?.0;
-    fonts().faces().filter(|f| !skip.contains(&f.id) && f.families.first().is_some_and(|n| &n.0 == name)).min_by_key(|f| ((f.style != fontdb::Style::Normal) as i32 * 1000) + (f.weight.0 as i32 - base.weight.0 as i32).abs()).map(|f| f.id).filter(|i| has(*i)).or(Some(id))
+    all.faces().filter(|f| !skip.contains(&f.id) && f.families.first().is_some_and(|n| &n.0 == name)).min_by_key(|f| ((f.style != fontdb::Style::Normal) as i32 * 1000) + (f.weight.0 as i32 - base.weight.0 as i32).abs()).map(|f| f.id).filter(|i| has(*i)).or(Some(id))
 }
 fn options() -> usvg::Options<'static> {
     usvg::Options { fontdb: fonts().clone(), font_family: if cfg!(windows) { "Arial".into() } else { "Helvetica Neue".into() },

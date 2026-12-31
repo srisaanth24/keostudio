@@ -193,7 +193,8 @@ async function finished(t: Status["tasks"][number]) {
   if (t.kind === "template") { put({ sel: [], tab: "media", template: null }); toast("Template built. Every clip, title and effect can be edited.", "good"); setTimeout(() => window.dispatchEvent(new Event("keo-fit")), 60); }
   if (t.kind === "import") { if (r.errors?.length) toast(`${r.errors.length} file${r.errors.length > 1 ? "s" : ""} could not be imported: ${r.errors[0].file} - ${r.errors[0].error}`, "error"); else if (r.added) toast(`Imported ${r.added} ${r.added === 1 ? "file" : "files"}${r.same ? `. ${r.same} ${r.same === 1 ? "has" : "have"} the same contents as media you already had` : ""}`, "good"); else if (r.media?.length) toast("That media is already in this project"); put({ media: r.media ?? [] }); showNew(r.media ?? []); if (r.clips?.length) put({ sel: r.clips }); import("./modules/media/services").then((s) => s.arrived(t.id, r.media ?? [])); }
   if (t.kind === "record") { if (r.clip) put({ sel: [r.clip] }); return r.warn ? toast(r.warn, "error") : toast(r.clip ? "Recording added to the timeline" : "Recording added to Media", "good", { label: "Show file", run: () => import("./api").then((a) => a.reveal(r.path)) }); }
-  if (t.kind === "archive") toast("Project archive saved", "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(r.path)) });
+  if (t.kind === "open" && r.imported) import("./Carry").then((c) => c.arrived(r));
+  if (t.kind === "archive" && app().modal?.kind !== "export") toast("Project file saved", "good", { label: "Show", run: () => import("./api").then((a) => a.reveal(r.path)) });
   if (t.kind === "voice" || t.kind === "picture") { toast(t.kind === "voice" ? "Voice-over added" : "Picture added", "good"); if (r.clip) put({ sel: [r.clip] }); }
   if (t.kind === "speech_model") refreshLibrary();
   if (r.message) toast(r.message, "good");

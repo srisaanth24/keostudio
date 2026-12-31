@@ -135,7 +135,8 @@ fn tool(e: &'static Engine, name: &str, a: &Value, who: &str) -> Reply {
         "open_project" => {
             unsaved(e)?;
             if let Some(f) = a["path"].as_str() {
-                if !Path::new(f).is_absolute() || !Path::new(f).is_file() || !f.ends_with(&format!(".{}", keo_project::EXT)) { return invalid("path must be the full path of a KEO Studio project file"); }
+                if !Path::new(f).is_absolute() || !Path::new(f).is_file() || !(f.ends_with(".keo") || f.ends_with(".keoz")) { return invalid("path must be the full path of a KEO Studio project file"); }
+                if f.ends_with(".keoz") { return finish(run(e, "project_import", &json!({"path": f}))?); }
                 let v = run(e, "open", &json!({"path": f}))?;
                 return text(json!({"opened": v["project"]["name"]}));
             }
@@ -300,7 +301,7 @@ fn tools() -> Vec<Tool> {
         t("view_frames", "Look at up to 6 small pictures of the timeline. Works only if the user has allowed it.", true, json!({"frames": {"type": "array", "items": {"type": "integer"}, "maxItems": 6, "minItems": 1}}), &["frames"]),
         t("seek", "Control the player: move the playhead, play or stop, loop between two frames (an empty list ends the loop) and set the volume from 0 to 2.", false, json!({"frame": i, "play": b, "loop": {"type": "array", "items": {"type": "integer"}, "maxItems": 2}, "volume": n}), &[]),
         t("list_projects", "List the user's recent projects.", true, json!({}), &[]),
-        t("open_project", "Open a recent project by id, or a project file by full path.", false, json!({"project_id": s, "path": s}), &[]),
+        t("open_project", "Open a recent project by id, or a project file by full path. A .keoz file from another device is unpacked first, and never replaces a project that is already here.", false, json!({"project_id": s, "path": s}), &[]),
         t("new_project", "Create and open an empty project.", false, json!({"name": s, "width": i, "height": i, "fps": i}), &["name"]),
         t("save_project", "Save the open project.", false, json!({}), &[]),
         t("export_video", "Render the timeline to a new file in KEO Studio's Exports folder, all of it or from one frame to another. Existing files are never replaced.", false, json!({"name": s, "height": {"type": "integer", "description": "Shorter side in pixels: 480, 720, 1080, 1440 or 2160"}, "codec": {"enum": ["h264", "h265", "av1", "prores", "gif", "sound"], "description": "gif has no sound; sound writes only the sound"}, "container": {"enum": ["mp4", "mov", "m4a", "wav"]}, "fps": n, "bitrate_kbps": i, "sound": b, "from": i, "to": i}), &[]),

@@ -10,8 +10,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.16.1-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.16.1/KEO-Studio-0.16.1-Mac.dmg) (about 674 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.16.1-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.16.1/KEO-Studio-0.16.1-Windows-Setup.exe) (about 674 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.17.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.17.0/KEO-Studio-0.17.0-Mac.dmg) (about 674 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.17.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.17.0/KEO-Studio-0.17.0-Windows-Setup.exe) (about 674 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
 
@@ -55,6 +55,7 @@ The warnings appear once, because the apps are not signed with a paid developer 
 | **Colour** | Wheels for shadows, midtones and highlights, scopes, auto colour, 30 looks. **Custom** copies the light and colours of any picture or clip to your timeline |
 | **Record** | Your voice or your screen, straight into the project |
 | **Export** | H.264, H.265, AV1 and ProRes, where the computer supports them. Also GIF, or only the sound |
+| **Another device** | Export the project itself, choose which files go along, and go on with the same edit on another Mac or Windows computer |
 | **Pictures that explain** | Tools, blend modes, masks, looks, speed ramps and equaliser settings are shown as pictures instead of described in words |
 | **Your way** | Reorder and resize the workspace, five greys, button and clip colours, corners, letters, usual lengths, and any keyboard shortcut |
 

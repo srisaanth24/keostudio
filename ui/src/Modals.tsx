@@ -5,6 +5,7 @@ import { CropModal } from "./Crop";
 import { HelpModal } from "./Help";
 import { RecordDialog } from "./Record";
 import { Export } from "./Export";
+import { Bring } from "./Carry";
 import { useEffect, useState } from "react";
 import { Shortcuts } from "./KeysModal";
 import { call, inApp, openLink, pickSave, reveal } from "./api";
@@ -50,7 +51,7 @@ export function Modals() {
   const m = useApp((s) => s.modal), [gpu, setGpu] = useState<any>(null); useEffect(() => { if (m?.kind === "about") call("about").then(setGpu); if (m?.kind === "srt") { const { id, web } = m; shut(); pickSave("Save subtitles", `${project()?.name}.${web ? "vtt" : "srt"}`, [web ? { name: "WebVTT", extensions: ["vtt"] } : { name: "SubRip", extensions: ["srt"] }]).then((f) => { if (f) call("srt_export", { track: id, path: f }).then(() => toast("Subtitles saved", "good", { label: "Show", run: () => reveal(f) })).catch(fail); }); } }, [m]);
   if (!m) return null;
   switch (m.kind) {
-    case "rename": return <Name key={m.title} m={m} />; case "path": return <PathAsk m={m} />; case "new": return <NewProject />; case "export": return <Export />; case "swap": return <Swap />; case "queue": return <Queue />; case "versions": return <Versions />; case "silence": return <Silence />; case "consent": return <Consent m={m} />; case "track": return <TrackMix m={m} />;
+    case "bring": return <Bring key={m.f.file} f={m.f} />; case "rename": return <Name key={m.title} m={m} />; case "path": return <PathAsk m={m} />; case "new": return <NewProject />; case "export": return <Export />; case "swap": return <Swap />; case "queue": return <Queue />; case "versions": return <Versions />; case "silence": return <Silence />; case "consent": return <Consent m={m} />; case "track": return <TrackMix m={m} />;
     case "import": return <ImportDialog m={m as any} />; case "addvideo": return <AddVideo m={m as any} />; case "collection": return <CollectionDialog key={m.id ?? String(m.smart)} m={m as any} />; case "relink": return <RelinkDialog />; case "keolib": return <LibraryDialog />;
     case "look": return <Name m={{ title: "Save look", value: m.name, done: (v: string) => call("look_save", { clip: m.clip, name: v }).then((l) => { put({ settings: { ...app().settings, looks: l } }); toast("Look saved in Assets", "good"); }).catch(fail) }} />;
     case "textstyle": return <Name m={{ title: "Save text style", value: m.name, done: (v: string) => call("look_save", { clip: m.clip, name: v }).then((l) => { put({ settings: { ...app().settings, looks: l } }); toast("Saved. It is at the top of Text, and in the caption styles.", "good"); }).catch(fail) }} />;

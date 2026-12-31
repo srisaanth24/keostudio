@@ -80,6 +80,8 @@ impl Store {
     pub fn autosaves(&self, project: &str) -> Result<Vec<Saved>> { self.saved("SELECT id,project_id,name,at,path FROM autosaves WHERE project_id=?1 ORDER BY at DESC", &[&project]) }
     pub fn versions(&self, project: &str) -> Result<Vec<Saved>> { self.saved("SELECT id,project_id,name,at,'' FROM versions WHERE project_id=?1 ORDER BY at DESC, rowid DESC", &[&project]) }
     pub fn add_version(&self, p: &Project, name: &str) -> Result<String> { let id = new_id("ver"); self.c.lock().execute("INSERT INTO versions VALUES(?1,?2,?3,?4,?5)", params![id, p.id, name, now_ms(), serde_json::to_vec(p)?]).map_err(db)?; Ok(id) }
+    /// A version that came with a project file, under its own id and time. One that is already here stays as it is.
+    pub fn keep_version(&self, id: &str, p: &Project, name: &str, at: i64) -> Result<()> { self.c.lock().execute("INSERT OR IGNORE INTO versions VALUES(?1,?2,?3,?4,?5)", params![id, p.id, name, at, serde_json::to_vec(p)?]).map_err(db)?; Ok(()) }
     pub fn delete_version(&self, id: &str) -> Result<()> { self.c.lock().execute("DELETE FROM versions WHERE id=?1", [id]).map_err(db)?; Ok(()) }
     /// Read a version or recovery copy, with the file it belongs to.
     pub fn snapshot(&self, id: &str) -> Result<(Project, String)> {
@@ -137,6 +139,13 @@ impl Store {
         let mut q = c.prepare("SELECT kind,model,created_at FROM media_facts WHERE key=?1 ORDER BY kind").map_err(db)?;
         let r = q.query_map([key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db)?;
         r.collect::<rusqlite::Result<_>>().map_err(db)
+    }
+    /// Everything known about a file with its contents: kind, model and data.
+    pub fn facts_of(&self, key: &str) -> Result<Vec<(String, String, Value)>> {
+        let c = self.c.lock();
+        let mut q = c.prepare("SELECT kind,model,data FROM media_facts WHERE key=?1 ORDER BY kind").map_err(db)?;
+        let r = q.query_map([key], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))).map_err(db)?;
+        Ok(r.flatten().filter_map(|(k, m, d)| Some((k, m, serde_json::from_str(&d).ok()?))).collect())
     }
     /// Forget measurements of a file; an empty list forgets all of them.
     pub fn forget_facts(&self, key: &str, kinds: &[&str]) -> Result<()> {

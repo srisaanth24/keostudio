@@ -166,7 +166,7 @@ fn act(e: &'static Engine, name: &str, a: &Value, who: &str) -> Result<(Value, V
         "list_versions" => run(e, "versions", &json!({}))?,
         "save_version" => json!({"version": run(e, "version_add", &json!({"name": need("name")?}))?}),
         "restore_version" => { go("version_restore", json!({"id": need("version_id")?}))?; json!("Restored. Undo brings the later work back.") }
-        "pack_project" => { let p = e.project()?; let f = made("Exports", a["name"].as_str().unwrap_or(&p.name), "keoz")?; task("archive", json!({"path": f}))? }
+        "pack_project" => { let p = e.project()?; let f = made("Exports", a["name"].as_str().unwrap_or(&p.name), "keoz")?; task("archive", json!({"path": f, "media": a["files"].as_str().unwrap_or("all")}))? }
 
         // ---- Clips and looks ----
         "copy_clips" => { let l = many("clip_ids")?; clips(&l)?; let o = { let p = e.project()?; let v: Vec<PastedClip> = p.seq().tracks.iter().flat_map(|t| t.clips.iter().filter(|c| l.contains(&c.id)).map(|c| PastedClip { track_id: t.id.clone(), clip: c.clone() })).collect(); e.commit(&format!("{who}: Copy clips"), "", |p| ops::apply(p, &[EditCommand::PasteClips { clips: v, start: a["to_frame"].as_i64().unwrap_or(0).max(0), track_id: None, mode: Default::default() }]))? }; json!({"created": o.created}) }
@@ -310,7 +310,7 @@ pub(super) fn tools() -> Vec<Tool> {
         t("list_versions", "List the saved versions and recovery copies of the open project.", true, json!({}), &[]),
         t("save_version", "Keep the project as it is now as a named version.", false, json!({"name": s}), &["name"]),
         t("restore_version", "Go back to a version. This can be undone.", false, json!({"version_id": s}), &["version_id"]),
-        t("pack_project", "Put the project and all its media in one file in the Exports folder.", false, json!({"name": s}), &[]),
+        t("pack_project", "Put the project and its files in one .keoz file in the Exports folder, to go on editing on another device. files: all, only what the timeline uses, or none.", false, json!({"name": s, "files": {"enum": ["all", "used", "none"], "description": "Which media goes along"}}), &[]),
         t("copy_clips", "Copy clips with everything on them to another time.", false, json!({"clip_ids": l, "to_frame": i}), &["clip_ids", "to_frame"]),
         t("copy_look", "Give clips the effects and colour of another clip.", false, json!({"from_clip_id": s, "clip_ids": l}), &["from_clip_id", "clip_ids"]),
         t("save_look", "Save a clip's effects and colour as a look for every project. A title or caption also saves its text style, which then works as a style for new captions.", false, json!({"clip_id": s, "name": s}), &["clip_id", "name"]),

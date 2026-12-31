@@ -117,6 +117,29 @@ fn a_whole_editing_session() {
     assert!(clips(&ok("state", json!({}))).len() > 4);
     assert!(ok("home", json!({}))["recents"].as_array().unwrap().len() >= 2);
 
+    // Going on with a project on another device, and coming back with it.
+    let s = ok("state", json!({})); let (one, there) = (s["project"]["id"].as_str().unwrap().to_string(), s["path"].as_str().unwrap().to_string());
+    ok("save", json!({}));
+    let list = ok("project_contents", json!({}));
+    assert!(list["media"].as_array().unwrap().iter().all(|m| m["missing"] == false && m["size"].as_u64().unwrap() > 0), "{list:#}");
+    let trip = root().join("trip.keoz");
+    let t = wait(ok("archive", json!({"path": trip, "media": "all", "view": {"frame": 12}})));
+    assert_eq!(t["left_out"], json!([]));
+    let k = ok("project_peek", json!({"path": trip}));
+    assert!(k["here"]["path"] == there.as_str() && k["project"] == one.as_str() && k["clips"].as_u64().unwrap() > 4 && k["away"] == json!([]), "{k:#}");
+    let count = clips(&s).len(); let last = clips(&s)[0]["id"].clone();
+    edit(json!([{"operation": "remove_clips", "clip_ids": [last]}])); ok("save", json!({}));
+    // "Keep both" leaves the project here alone.
+    let t = wait(ok("project_import", json!({"path": trip, "mode": "copy"})));
+    let s = ok("state", json!({}));
+    assert!(clips(&s).len() == count && s["project"]["id"] != one.as_str() && s["path"] != there.as_str() && s["dirty"] == false && t["view"]["frame"] == 12, "{t:#}");
+    // "Update" goes on with it, keeps what was here as a version and copies no file a second time.
+    wait(ok("project_import", json!({"path": trip, "mode": "update"})));
+    let s = ok("state", json!({}));
+    assert!(clips(&s).len() == count && s["project"]["id"] == one.as_str() && s["path"] == there.as_str());
+    assert!(s["project"]["media"].as_array().unwrap().iter().all(|m| m["offline"] == false && !m["path"].as_str().unwrap().contains("From another device")), "{s:#}");
+    assert!(ok("versions", json!({}))["versions"][0]["name"].as_str().unwrap().contains("another device"));
+
     // Export through the queue.
     let mp4 = root().join("out.mp4");
     // The dialog asks before a file is chosen: good settings must not be reported as a problem.

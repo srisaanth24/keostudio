@@ -217,7 +217,8 @@ fn every_tool_works() {
     assert_eq!(a.clips().len(), n + 1);
     a.no("close_project", json!({}));
     a.go("save_project", json!({}));
-    a.go("pack_project", json!({"name": "Packed"}));
+    let packed = a.go("pack_project", json!({"name": "Packed", "files": "used"}))["path"].clone();
+    assert!(packed.as_str().unwrap().ends_with("Packed.keoz"));
     a.go("copy_media_into_project", json!({"media_ids": [photo]}));
     assert!(face.exists(), "originals stay");
     let moved = root.join("moved"); std::fs::create_dir_all(&moved).unwrap();
@@ -292,6 +293,8 @@ fn every_tool_works() {
     let file = dispatch("state", json!({})).unwrap()["path"].clone();
     a.go("open_project", json!({"path": file}));
     a.no("open_project", json!({"path": "/etc/hosts"}));
+    let came = a.go("open_project", json!({"path": packed}));
+    assert!(came["missing"] == 0 && dispatch("state", json!({})).unwrap()["path"] != file, "{came}");
     let font = ["/System/Library/Fonts/Supplemental/Arial.ttf", "C:\\Windows\\Fonts\\arial.ttf"].into_iter().find(|p| std::path::Path::new(p).exists());
     if let Some(f) = font { a.go("add_font", json!({"path": f})); }
     a.no("add_font", json!({"path": face}));
