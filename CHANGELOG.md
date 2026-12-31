@@ -9,6 +9,7 @@
 - Titles, tabs, search boxes and labels line up in every panel, and the player's buttons stay in place in a small window
 - The quick colours under a text colour are full size again
 - A pop-up window that cannot open no longer blanks the whole app
+- A 3D photo no longer shows a mirrored strip at its edges when the camera moves far. KEO enlarges the photo by just as much as the move needs
 - Zooming a long timeline is smoother: clip pictures and sound waves are drawn once when the zoom rests, not at every step
 
 ## 0.16.0

@@ -52,5 +52,19 @@ impl View {
         ((d - self.sharp).abs() / d * self.blur * 1.2 * unit).min(70.0 * unit)
     }
 }
+/// How large a flat layer at depth `z` has to be to fill a `w` x `h` picture for this camera at frame `f` of its clip. 1 is as large as the picture.
+/// Nothing when the camera looks past the layer altogether.
+pub fn reach(cam: &Clip, f: f64, w: f64, h: f64, z: f64) -> Option<f64> {
+    let v = View::new(Some((cam, f)), w, h, 1.0);
+    let mut most = 0.0f64;
+    for (x, y) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
+        let q = [x * w / v.lens, y * h / v.lens, 1.0];
+        let d: [f64; 3] = std::array::from_fn(|i| (0..3).map(|j| v.turn[i][j] * q[j]).sum());
+        let t = (z - v.eye[2]) / d[2];
+        if !t.is_finite() || t <= 0.0 { return None; }
+        most = most.max((v.eye[0] + t * d[0]).abs() / (w * 0.5)).max((v.eye[1] + t * d[1]).abs() / (h * 0.5));
+    }
+    Some(most)
+}
 /// A layer that needs the 3D pass.
 pub fn deep(c: &Clip) -> bool { let t = &c.transform; [&t.z, &t.rotation_x, &t.rotation_y].iter().any(|p| p.animated() || p.value != 0.0) }

@@ -3,7 +3,7 @@ pub mod demo;
 pub mod gpu;
 pub mod lut;
 mod passes;
-mod space;
+pub mod space;
 pub mod vector;
 
 use gpu::*;

@@ -3,6 +3,7 @@
 use crate::{tasks::Ctx, tools::{clip, media_of}, view::still};
 use keo_core::{invalid, KeoError, Result};
 use keo_motion_tracking::vision;
+use keo_render::space;
 use keo_timeline::{command::Move3d, *};
 
 /// What stands in front, 0..1, for every pixel of a `w` x `h` picture.
@@ -113,6 +114,13 @@ pub fn need(p: &Project, id: &str) -> Result<()> {
     if p.seq().tracks.iter().flat_map(|t| &t.clips).any(|x| x.camera.is_some() && x.start < c.end() && x.end() > c.start) { return invalid("There is already a 3D camera over this photo"); }
     Ok(())
 }
+/// How much larger both layers must be so that the camera never sees past their edges. Beyond this the edge is mirrored.
+const MOST: f64 = 1.6;
+/// These begin or end away from the picture on purpose.
+fn stays(m: Move3d) -> bool { !matches!(m, Move3d::FlyIn | Move3d::FlyOut | Move3d::Turn | Move3d::Tumble) }
+fn room(cam: &Clip, w: f64, h: f64, layers: &[(f64, f64)]) -> f64 {
+    (0..cam.duration).flat_map(|f| layers.iter().map(move |(z, size)| space::reach(cam, f as f64, w, h, *z).map_or(MOST, |v| v / size))).fold(1.0, f64::max).min(MOST)
+}
 pub fn make(p: &Project, id: &str, movement: Move3d, amount: f64, x: &Ctx) -> Result<(Project, String)> {
     need(p, id)?;
     let c = clip(p, id)?.clone();
@@ -135,12 +143,14 @@ pub fn make(p: &Project, id: &str, movement: Move3d, amount: f64, x: &Ctx) -> Re
     let at = p.seq().tracks.iter().position(|t| t.clips.iter().any(|v| v.id == id)).ok_or_else(|| KeoError::NotFound("That clip is no longer on the timeline".into()))?;
     let far = camera_distance(pw as f64, ph as f64);
     let mut over = 1;
+    let mut sides = vec![];
     for (label, m, z) in [("Photo background", &scene, far * 0.16), ("Photo person", &person, 0.0)] {
         ops::apply(&q, &[EditCommand::AddMedia { asset: Box::new(m.clone()) }]).map(|v| q = v.0)?;
         let mut l = Clip::new(m.name.clone(), ClipSource::Media { media_id: m.id.clone() }, c.start, c.duration);
         l.fit = Fit::Cover; l.three_d = true; l.mirror_edges = z > 0.0;
         l.transform.z = z.into(); l.transform.scale = ((far + z) / far).into();
         l.animation_in = c.animation_in.clone(); l.animation_out = c.animation_out.clone(); l.animation_combo = c.animation_combo.clone();
+        sides.push((l.id.clone(), z, (far + z) / far));
         let mut t = Track::new(TrackKind::Video, label); t.clips = vec![l];
         q.seq_mut().tracks.insert(at + over, t); over += 1;
     }
@@ -150,13 +160,30 @@ pub fn make(p: &Project, id: &str, movement: Move3d, amount: f64, x: &Ctx) -> Re
     let mut t = Track::new(TrackKind::Video, "3D camera"); t.clips = vec![cam];
     q.seq_mut().tracks.insert(at + over, t);
     for v in q.seq_mut().tracks[at].clips.iter_mut().filter(|v| v.id == id) { v.enabled = false; }
-    let q = ops::apply(&q, &[EditCommand::Animate3d { clip_id: cam_id, movement, amount: amount.clamp(0.02, 1.0), easing: keo_keyframes::Easing::EaseInOut, from: None, length: None }])?.0;
+    let mut q = ops::apply(&q, &[EditCommand::Animate3d { clip_id: cam_id.clone(), movement, amount: amount.clamp(0.02, 1.0), easing: keo_keyframes::Easing::EaseInOut, from: None, length: None }])?.0;
+    // Both grow together, so the person stays where they stand in the picture.
+    let more = room(clip(&q, &cam_id)?, pw as f64, ph as f64, &sides.iter().map(|s| (s.1, s.2)).collect::<Vec<_>>());
+    if more > 1.0 && stays(movement) { for l in q.seq_mut().tracks.iter_mut().flat_map(|t| &mut t.clips) { if let Some(s) = sides.iter().find(|s| s.0 == l.id) { l.transform.scale = (s.2 * more * 1.002).into(); } } }
     Ok((q, "Made a 3D photo. The original clip is still there, switched off.".into()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_camera_never_sees_past_the_photo() {
+        use Move3d::*;
+        for (w, h) in [(1920u32, 1080u32), (1080, 1920)] { for m in [OrbitLeft, OrbitRight, PushIn, PullOut, TruckLeft, TruckRight, CraneUp, CraneDown, Roll, FlyIn, FlyOut, Vertigo, Handheld, Swing, Turn, Tumble, Float, ArcReveal, LiftUp, LowerDown, GlideLeft, GlideRight, CraneReveal, SpiralIn, SpiralOut, Overhead, GroundRise, FocusPull, FocusAway, Suspense, VertigoOut, WhipTurn, Pendulum, Drone, Walk, Quake, FlyThrough, DutchPush] {
+            let mut p = Project::new("x", ProjectSettings::default()); p.settings.width = w; p.settings.height = h;
+            let mut cam = Clip::new("3D camera", ClipSource::Adjustment, 0, 120); cam.camera = Some(Camera::default()); let id = cam.id.clone();
+            let mut t = Track::new(TrackKind::Video, "V"); t.clips = vec![cam]; p.seq_mut().tracks.push(t);
+            let q = ops::apply(&p, &[EditCommand::Animate3d { clip_id: id.clone(), movement: m, amount: 0.15, easing: keo_keyframes::Easing::EaseInOut, from: None, length: None }]).unwrap().0;
+            let far = camera_distance(w as f64, h as f64); let b = far * 0.16;
+            let r = room(clip(&q, &id).unwrap(), w as f64, h as f64, &[(b, (far + b) / far), (0.0, 1.0)]);
+            println!("{w}x{h} {m:?} {r:.3}");
+            assert!(r < MOST || !stays(m) || (m == Overhead && w > h), "{m:?} needs more room");
+        } }
+    }
     #[test]
     fn holes_take_the_colours_around_them() {
         let (w, h) = (160, 90);
