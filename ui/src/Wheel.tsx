@@ -28,8 +28,11 @@ export function Wheel({ at, label, value, onChange, close, use }: { at: Box; lab
   // Grey has no hue of its own, so the wheel keeps the one it had.
   useEffect(() => { if (!busy.current && toHex(last.current) !== cur) { last.current = toHsv(cur); setHsv(last.current); } }, [cur]);
   useLayoutEffect(() => { const b = el.current!.getBoundingClientRect(), below = at.bottom + 6; setPos({ left: Math.max(8, Math.min(at.left, innerWidth - b.width - 8)), top: Math.max(8, below + b.height <= innerHeight - 8 ? below : at.top - 6 - b.height >= 8 ? at.top - 6 - b.height : innerHeight - b.height - 8) }); }, [at.left, at.top, at.bottom]);
-  useEffect(() => { const back = document.activeElement as HTMLElement | null; disc.current?.focus({ preventScroll: true }); return () => { if (picked.current) remember(picked.current); back?.focus?.({ preventScroll: true }); }; }, []);
-  useEffect(() => { const f = (e: PointerEvent) => { const t = e.target as Element; if (!el.current?.contains(t) && !t.closest?.("[data-wheel=open]")) close(); }; addEventListener("pointerdown", f, true); return () => removeEventListener("pointerdown", f, true); }, [close]);
+  useEffect(() => { const was = document.activeElement as HTMLElement | null, back = was?.matches(":focus-visible") ? was : null; disc.current?.focus({ preventScroll: true }); return () => { if (picked.current) remember(picked.current); back?.focus?.({ preventScroll: true }); }; }, []);
+  useEffect(() => { const f = (e: PointerEvent) => { const t = e.target as Element; if (!el.current?.contains(t) && !t.closest?.("[data-wheel=open]")) close(); }; addEventListener("pointerdown", f, true);
+    // A press beside the controls takes the keyboard out of the box, and Escape still belongs to it.
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }; addEventListener("keydown", k, true);
+    return () => { removeEventListener("pointerdown", f, true); removeEventListener("keydown", k, true); }; }, [close]);
   const step = (n: Hsv, done: boolean) => { last.current = n; setHsv(n); const x = toHex(n); if (done) picked.current = x; onChange(x, done); };
   const end = () => { busy.current = false; step(last.current, true); };
   const spin = (e: React.PointerEvent) => { busy.current = true; const b = disc.current!.getBoundingClientRect(); follow(e, (q) => { const x = ((q.clientX - b.left) / b.width) * 2 - 1, y = ((q.clientY - b.top) / b.height) * 2 - 1, n = Math.min(1, Math.hypot(x, y)), v = last.current[2]; step([n < 0.03 ? last.current[0] : ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360, n < 0.03 ? 0 : n, v < 0.02 ? 1 : v], false); }, end); };

@@ -695,6 +695,15 @@ Makes a picture brighter, warmer, stronger or calmer.
 2. Auto colour is a good start.
 3. Drag the big wheel towards a colour, or use Adjust for light and contrast.
 
+### Choose any colour
+
+Every colour in KEO Studio opens the same colour wheel, right beside it.
+
+1. Click a colour, or the rainbow button after the quick colours.
+2. Drag in the wheel to choose the colour and below it for how bright it is. You see it on the video while you drag.
+3. Or type a colour code such as #2f7cf6. The colours you used last are at the bottom.
+4. One undo takes the whole change back.
+
 ### Copy the colours of a picture
 
 Studies the light and colours of a picture, a video or a clip and gives them to your timeline.

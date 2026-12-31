@@ -31,9 +31,11 @@ export function filmstrip(m: Media) {
   return s;
 }
 const Picture = memo(function Picture({ c, m, zoom, a, b, h, r, audio }: { c: Clip; m: Media; zoom: number; a: number; b: number; h: number; r: number; audio: boolean }) {
-  const el = useRef<HTMLCanvasElement>(null), w = Math.max(1, Math.round(b - a));
+  const el = useRef<HTMLCanvasElement>(null), w = Math.max(1, Math.round(b - a)), drawn = useRef(0);
   useEffect(() => {
-    let live = true; const cv = el.current!, d = Math.min(2, devicePixelRatio); cv.width = w * d; cv.height = h * d; const g = cv.getContext("2d")!; g.scale(d, d);
+    let live = true;
+    // During a zoom the picture that is there is stretched, and drawn sharp once when the zoom rests.
+    const draw = () => { drawn.current = zoom; const cv = el.current!, d = Math.min(2, devicePixelRatio); cv.width = w * d; cv.height = h * d; const g = cv.getContext("2d")!; g.scale(d, d);
     const src = sourceAt(c, r), sound = m.has_audio && (audio || (m.kind === "video" && !c.audio.muted)), wh = audio ? h : 14, top = h - wh;
     if (!audio && m.kind !== "audio") filmstrip(m).then((s) => { if (!live) return; const tw = Math.max(20, (top + (sound ? 0 : wh)) * (s.w / s.h)), hh = sound ? top : h; for (let x = Math.floor(a / tw) * tw; x < b; x += tw) { const i = Math.min(s.count - 1, Math.max(0, Math.round(src((x + tw / 2) / zoom) / s.interval))); g.drawImage(s.img, i * s.w, 0, s.w, s.h, x - a, 0, tw, hh); } }).catch(() => {});
     if (sound) wave({ media: m.id }).then((v) => {
@@ -41,8 +43,9 @@ const Picture = memo(function Picture({ c, m, zoom, a, b, h, r, audio }: { c: Cl
       const s = src((a + 0) / zoom) * 40, e = src((a + w) / zoom) * 40, line = !c.speed.keyframes?.length;
       for (let x = 0; x < w; x++) { const i0 = line ? s + ((e - s) * x) / w : src((a + x) / zoom) * 40, i1 = line ? s + ((e - s) * (x + 1)) / w : src((a + x + 1) / zoom) * 40; let pk = 0; for (let i = Math.floor(Math.min(i0, i1)); i <= Math.max(i0, i1) && i < v.length; i++) if (v[i] > pk) pk = v[i]; const y = Math.min(1, (pk / 255) ** 1.4 * vol) * (wh / 2 - 1); g.rect(x, top + wh / 2 - y, 1, Math.max(0.6, y * 2)); }
       g.fill();
-    }).catch(() => {});
-    return () => { live = false; };
+    }).catch(() => {}); };
+    const wait = drawn.current && drawn.current !== zoom ? window.setTimeout(draw, 110) : (draw(), 0);
+    return () => { live = false; clearTimeout(wait); };
   }, [c.source_in, c.duration, c.reverse, c.speed, c.audio.volume_db, c.audio.muted, m.path, zoom, a, b, h]);
   return <canvas ref={el} style={{ left: a, width: w, height: h }} />;
 });

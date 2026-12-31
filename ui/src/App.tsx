@@ -168,7 +168,7 @@ export function App() {
     (async () => { for (;;) { try { accept(await call("state")); break; } catch { await new Promise((r) => setTimeout(r, 500)); } } await Promise.all([refreshLibrary(), refreshSettings()]).catch(fail); put({ ready: true }); poll(); if (app().settings.updates !== false) checkUpdates(true); call("translator_auto").then(poll).catch(() => {}); if (app().settings.start_with === "last" && !given && !app().st?.open) { const h = await call("home").catch(() => null), r = h?.recents.find((r: any) => r.exists); if (r && !h.recover?.length && !given && !app().st?.open) task("open", { path: r.path }); } })();
     addEventListener("keydown", keys);
     // A clicked button gives focus back, so Space always means play.
-    const rest = () => setTimeout(() => { const a = document.activeElement as HTMLElement | null; if (a?.closest("button,[role=slider]") && !a.matches(":focus-visible") && !a.closest(".modal")) a.blur(); }); addEventListener("pointerup", rest);
+    const rest = () => setTimeout(() => { const a = document.activeElement as HTMLElement | null; if (a?.closest("button,[role=slider]") && !a.matches(":focus-visible") && !a.closest("[role=dialog]")) a.blur(); }); addEventListener("pointerup", rest);
     const ask = (e: Event) => put({ modal: { kind: "path", ...(e as CustomEvent).detail } }); addEventListener("keo-ask-path", ask);
     const ctx = (e: Event) => { if (!(e.target as HTMLElement).closest("input,textarea")) e.preventDefault(); }; addEventListener("contextmenu", ctx);
     let off: (() => void)[] = [];
