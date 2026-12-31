@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.16.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.16.1. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -1209,7 +1209,7 @@ Every key in one list, and all of them can be changed.
 
 Let Claude, ChatGPT, Antigravity or your own AI edit with you.
 
-![KEO MCP: turn it on, choose your AI app and follow its steps. In 0.16.0 all apps other than Claude Code are under “Claude and others”.](pictures/book/connect.jpg)
+![KEO MCP: turn it on, choose your AI app and follow its steps.](pictures/book/connect.jpg)
 
 ### Let AI edit with you
 

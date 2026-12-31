@@ -1,8 +1,9 @@
 # What is new
 
-## Next
+## 0.16.1
 
-- KEO MCP has its own steps for Claude Code, Claude, ChatGPT, Antigravity and any other AI app
+- **KEO MCP**: choose Claude Code, Claude, ChatGPT, Antigravity or your own AI app, and follow the steps for that one
+- The guide has a new chapter, "Work with an AI app", with things to ask for and what an AI app may do and see
 
 ## 0.16.0
 
