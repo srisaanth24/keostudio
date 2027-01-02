@@ -1,5 +1,10 @@
 # What is new
 
+## 0.17.3
+
+- **KEO MCP** has steps for more AI apps: Claude, Claude Code, Codex, ChatGPT, Antigravity, Gemini CLI, Cursor, VS Code, Copilot CLI, OpenCode and LM Studio, and for any other app. Choose yours and copy what it needs
+- The guide under Help has the same steps
+
 ## 0.17.2
 
 - **Typing**: letters no longer go missing when you type quickly in a title, above all on a slower computer

@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.17.2. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.17.3. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -1229,7 +1229,7 @@ Every key in one list, and all of them can be changed.
 
 ## 12 Work with an AI app
 
-Let Claude, ChatGPT, Antigravity or your own AI edit with you.
+Let Claude, Codex, ChatGPT, Gemini, Cursor or another AI app edit with you.
 
 ![KEO MCP: turn it on, choose your AI app and follow its steps.](pictures/book/connect.jpg)
 
@@ -1239,20 +1239,10 @@ Two ways to have an AI plan bigger edits. Both are optional.
 
 *On the left, under KEO MCP.*
 
-1. KEO MCP lets an AI app on this computer use KEO Studio: Claude, the ChatGPT desktop app, Antigravity or any other that takes a local MCP server. The page has the steps for each. Its own account pays for it.
+1. KEO MCP lets an AI app on this computer use KEO Studio: Claude, Codex, ChatGPT, Antigravity, Gemini, Cursor, VS Code, Copilot, OpenCode, LM Studio or any other that takes a local MCP server. The page has the steps for each. Its own account pays for it.
 2. Settings, Online AI connects your own API key from a provider. You see what is sent before anything leaves, and the provider bills you.
 3. An AI app cannot delete or change your original files, use your keys, start a recording or change its own permissions.
 4. Every AI change is a draft or an ordinary step you can undo.
-
-### Connect Claude Code
-
-For Claude in a terminal or a code editor.
-
-*On the left, under KEO MCP.*
-
-1. Open KEO MCP and turn on the switch.
-2. Copy the command for Claude Code and run it once in a terminal.
-3. Start a new Claude Code session and ask it to look at your project.
 
 ### Connect the Claude app
 
@@ -1260,10 +1250,30 @@ For the Claude app on this computer.
 
 *On the left, under KEO MCP.*
 
-1. Turn on KEO MCP and copy the settings for Claude.
+1. Open KEO MCP, turn on the switch and choose Claude. Copy the settings.
 2. In Claude open Settings, Developer, and choose Edit Config.
 3. Paste them into the file. If it already lists other servers, add only the keo-studio part.
 4. Quit Claude and open it again.
+
+### Connect Claude Code
+
+For Claude in a terminal or a code editor.
+
+*On the left, under KEO MCP.*
+
+1. Open KEO MCP, turn on the switch and choose Claude Code.
+2. Copy the command and run it once in a terminal.
+3. Start a new Claude Code session and ask it to look at your project.
+
+### Connect Codex
+
+For Codex in a terminal or a code editor.
+
+*On the left, under KEO MCP.*
+
+1. Open KEO MCP, turn on the switch and choose Codex.
+2. Copy the command and run it once in a terminal.
+3. Start a new Codex session. The ChatGPT desktop app uses the same list, so it is connected too.
 
 ### Connect ChatGPT
 
@@ -1271,7 +1281,7 @@ For the ChatGPT desktop app. ChatGPT in a web browser cannot reach apps on your 
 
 *On the left, under KEO MCP.*
 
-1. Turn on KEO MCP.
+1. Open KEO MCP, turn on the switch and choose ChatGPT.
 2. In ChatGPT open Settings, MCP servers, and choose Add server.
 3. Name it keo-studio and choose STDIO.
 4. The command is the path shown on the KEO MCP page, and the argument is --mcp.
@@ -1283,20 +1293,41 @@ For Google Antigravity.
 
 *On the left, under KEO MCP.*
 
-1. Turn on KEO MCP and copy the settings.
+1. Open KEO MCP, turn on the switch and choose Antigravity. Copy the settings.
 2. In Antigravity open the … menu of the agent panel and choose MCP Servers.
 3. Choose Manage MCP Servers, then View raw config, and paste them there. If it already lists other servers, add only the keo-studio part.
 4. Save the file and refresh the list.
 
-### Connect your own AI
+### Connect Gemini, Copilot or OpenCode
 
-For any other AI app that can start a local MCP server (stdio).
+For AI apps that run in a terminal.
 
 *On the left, under KEO MCP.*
 
-1. Turn on KEO MCP and copy the settings.
-2. Paste them into the MCP settings of your AI app, and restart it.
-3. If it asks for a command and arguments, use the path in the settings and --mcp.
+1. Open KEO MCP, turn on the switch and choose Gemini CLI, Copilot CLI or OpenCode.
+2. Copy the command and run it once in a terminal.
+3. Start the AI app again and ask it to look at your project.
+
+### Connect Cursor or VS Code
+
+For the AI inside a code editor.
+
+*On the left, under KEO MCP.*
+
+1. Open KEO MCP, turn on the switch and choose Cursor or VS Code.
+2. For Cursor, paste the settings into the file mcp.json in the folder .cursor of your home folder.
+3. For VS Code, choose MCP: Add Server from the Command Palette, then Command (stdio), and paste the command.
+4. Restart the editor.
+
+### Connect any other AI app
+
+For LM Studio, and for any other AI app that can start a local MCP server (stdio).
+
+*On the left, under KEO MCP.*
+
+1. Open KEO MCP, turn on the switch and choose LM Studio or Any other app.
+2. Paste the settings into the MCP settings of your AI app, and restart it.
+3. If it asks for a command and arguments, use the command shown and --mcp.
 
 ### What to ask an AI app
 
@@ -1323,7 +1354,7 @@ You decide, and you can see everything it did.
 
 ### KEO MCP panel
 
-Lets Claude, ChatGPT, Antigravity or your own AI app on this computer use KEO Studio.
+Lets Claude, Codex, ChatGPT, Gemini, Cursor or another AI app on this computer use KEO Studio.
 
 *On the left, under KEO MCP.*
 

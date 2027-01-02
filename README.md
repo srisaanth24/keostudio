@@ -10,8 +10,8 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.17.2-Mac.dmg](https://github.com/srisaanth24/keostudiobetaprogram/releases/download/v0.17.2/KEO-Studio-0.17.2-Mac.dmg) (about 674 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.17.2-Windows-Setup.exe](https://github.com/srisaanth24/keostudiobetaprogram/releases/download/v0.17.2/KEO-Studio-0.17.2-Windows-Setup.exe) (about 674 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.17.3-Mac.dmg](https://github.com/srisaanth24/keostudiobetaprogram/releases/download/v0.17.3/KEO-Studio-0.17.3-Mac.dmg) (about 674 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.17.3-Windows-Setup.exe](https://github.com/srisaanth24/keostudiobetaprogram/releases/download/v0.17.3/KEO-Studio-0.17.3-Windows-Setup.exe) (about 674 MB) | 64-bit Windows 10 or 11 |
 
 All versions are on the [Releases page](https://github.com/srisaanth24/keostudiobetaprogram/releases).
 
@@ -79,7 +79,7 @@ KEO Studio looks for a newer version on the Releases page when it opens (Setting
 
 ## KEO MCP
 
-Open KEO MCP in the app, turn it on, choose your AI app and follow its steps. There are steps for Claude Code, Claude, the ChatGPT desktop app, Antigravity, and any other app that can start a local MCP server (stdio). For Claude Code on a Mac:
+Open KEO MCP in the app, turn it on, choose your AI app and follow its steps. There are steps for Claude, Claude Code, Codex, the ChatGPT desktop app, Antigravity, Gemini CLI, Cursor, VS Code, Copilot CLI, OpenCode, LM Studio, and any other app that can start a local MCP server (stdio). For Claude Code on a Mac:
 
 ```bash
 claude mcp add --scope user keo-studio -- "/Applications/KEO Studio.app/Contents/MacOS/keo-studio" --mcp
