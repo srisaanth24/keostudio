@@ -1,5 +1,18 @@
 # What is new
 
+## 0.17.2
+
+- **Typing**: letters no longer go missing when you type quickly in a title, above all on a slower computer
+- **Transitions**: the settings stay open while you change the length, the type or anything else, and after Undo
+- **Ask KEO**: "add music" adds music from the start of the video instead of a picture of a note. It also knows moods and sounds: "add sad music", "add happy travel music", "add a whoosh sound"
+- **Updates** look at the project's new name on GitHub, keostudiobetaprogram. Earlier versions are forwarded there by GitHub
+
+## 0.17.1
+
+- **3D camera**: trying one move after another no longer carries the camera further away each time. Every move starts from where you placed the camera
+- Choosing another move also takes back the lens change of Vertigo, Suspense and Fly through, the blur of Pull focus and the tilt of Roll
+- The same goes for the 3D moves of pictures, titles and elements
+
 ## 0.17.0
 
 **Continue on another device**

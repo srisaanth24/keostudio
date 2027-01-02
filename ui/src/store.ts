@@ -99,7 +99,9 @@ export function accept(v: State): State {
   const old = app().st; if (old?.open && v.open && old !== v && old.project.id === v.project.id) v.project = share(old.project, v.project);
   const ids = new Set(v.open ? v.project.sequences.flatMap((s) => s.tracks.flatMap((t) => t.clips.map((c) => c.id))) : []);
   const same = app().st?.open && v.open && app().st!.project.id === v.project.id;
-  put({ st: v, sel: same ? app().sel.filter((i) => ids.has(i)) : [], ...(same ? {} : { range: null, media: [], overlay: null, source: null, watch: null, keysel: null, marking: null, focus: "clip" as const }) });
+  // The cut whose transition is being changed stays open, as long as its clip is still there.
+  const cut = app().cut;
+  put({ st: v, sel: same ? app().sel.filter((i) => ids.has(i)) : [], cut: same && cut && ids.has(cut.clip) ? cut : null, ...(same ? {} : { range: null, media: [], overlay: null, source: null, watch: null, keysel: null, marking: null, focus: "clip" as const }) });
   return v;
 }
 /** With a media monitor beside it, the main player always belongs to the timeline. A change to the timeline is shown there at once. */

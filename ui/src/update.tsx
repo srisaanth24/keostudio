@@ -9,8 +9,8 @@ import { app, fail, put, setting, toast, useApp, type MenuItem } from "./hooks";
 import { bytes } from "./types";
 import { Btn, cx, menu, Modal, Row, Tabs, Toggle } from "./ui";
 
-export const RELEASES = "https://github.com/srisaanth24/keostudio/releases";
-export const ISSUES = "https://github.com/srisaanth24/keostudio/issues";
+export const RELEASES = "https://github.com/srisaanth24/keostudiobetaprogram/releases";
+export const ISSUES = "https://github.com/srisaanth24/keostudiobetaprogram/issues";
 type Found = { version: string; current: string; notes?: string | null; ready: boolean; older?: boolean };
 type Version = { version: string; date: string; notes?: string | null; now: boolean; older: boolean };
 /** One place for the state of an update, so closing the card does not stop or forget a download. */

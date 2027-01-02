@@ -47,7 +47,7 @@ pub async fn update_check(app: AppHandle) -> Result<Value, String> {
     Ok(r)
 }
 
-const PROJECT: &str = "srisaanth24/keostudio";
+const PROJECT: &str = "srisaanth24/keostudiobetaprogram";
 /// Plain x.y.z only: it becomes part of an address.
 fn plain(v: &str) -> bool { v.len() < 24 && v.split('.').count() == 3 && v.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) }
 fn number(v: &str) -> Vec<u32> { v.split('.').map(|n| n.parse().unwrap_or(0)).collect() }

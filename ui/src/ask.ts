@@ -1,7 +1,7 @@
 import { cutTo } from "./panels/Cameras";
 import { act, allClips, app, edit, findClip, length, mediaOf, now, place, project, put, rate, seek, seqOf, task } from "./hooks";
 import { applyMove, backdrop, background, resizeTo, selectSide, setAspect, turn } from "./actions";
-import { plainly, inLibrary, type Found } from "./guide";
+import { hears, plainly, inLibrary, type Found } from "./guide";
 import { importFiles } from "./modules/media/services";
 import { openCaptions } from "./panels/Text";
 import { touch } from "./Preview";
@@ -92,20 +92,34 @@ export const asks = (q: string) => ASKS.test(plainAsk(q));
 const plainAsk = (q: string) => q.trim().replace(/^(?:(?:hey |ok )?keo[, ]+|please |kindly |(?:can|could|will|would) you (?:please )?|i want to |i want you to |i need to )+/i, "");
 /** One word may be a search as well as an order, so these ask before they act. */
 export const bare = (q: string) => plainAsk(q).split(/\s+/).length < 2 && !/^(undo|redo|play|pause|save)$/i.test(plainAsk(q));
-const add = (f: Found): Job => ({ name: `Add ${f.name}`, undo: true, run: () => { if (f.kind === "effect" && !app().sel.length) { const { c } = aim("clip"); if (c) put({ sel: [c.id] }); } return place({ kind: f.kind, id: f.id, label: f.name }); } });
+/** Music goes under the whole video, from its start. Any other sound goes to the playhead. */
+const hear = (id: string, name: string): Job => { const music = app().lib?.sounds.find((x) => x.id === id)?.category === "music"; return { name: music ? `Add music: ${name}` : `Add the sound ${name}`, undo: true, run: async () => {
+  const end = length(project()), s = app().lib!.sounds.find((x) => x.id === id)!, r = await act("add_sound", { id, start: music ? 0 : now(), ...(music && end ? { duration: Math.min(end, Math.floor(s.seconds * rate())) } : {}) }); if (r?.created) put({ sel: r.created.slice(-1) }); } }; };
+const USUAL = "music_lofi";
+/** "Add music", "put some sad music", "add a whoosh sound". A song KEO Studio does not have opens the Audio panel. */
+function sound(s: string, sure = true): Job | null {
+  const m = /^(?:add|put|insert|use|give)\b\s*(.+)$/.exec(s); if (!m || !hears(m[1]) || /\b(fade|volume|beats?|markers?|sync|duck|caption|louder|quieter|effects? to|voice|left|right|sides?|mono|only|lower|higher|own track)\b/.test(m[1])) return null;
+  const l = app().lib?.sounds ?? [], f = inLibrary(m[1], true)[0], x = f && l.find((y) => y.id === f.id); if (x) return hear(x.id, x.name);
+  const open = { name: "Open Audio", undo: false, run: () => put({ tab: "audio", leftOpen: true }) };
+  const rest = m[1].replace(/\b(music|songs?|tune|track|background|some|good|nice|free|any|to|in|under|for|on|from|library|this|whole|video|clip|timeline|project|here|it|of|and|with|more|another|put|add)\b/g, "").trim();
+  return !rest && /\b(music|songs?|tune)\b/.test(m[1]) && l.some((y) => y.id === USUAL) ? hear(USUAL, l.find((y) => y.id === USUAL)!.name) : sure ? null : open;
+}
+const add = (f: Found): Job => f.kind === "sound" ? hear(f.id, f.name) : ({ name: `Add ${f.name}`, undo: true, run: () => { if (f.kind === "effect" && !app().sel.length) { const { c } = aim("clip"); if (c) put({ sel: [c.id] }); } return place({ kind: f.kind, id: f.id, label: f.name }); } });
 /** Tamil and Hindi put the verb last: "background remove pannu", "idha split karo". */
 const verbFirst = (s: string) => { const w = s.split(" "), v = /^(remove|split|add|blur|cut|delete|mute|unmute|make|save|export|import|duplicate|freeze|reverse|flip|rotate|select|play|undo)$/, i = w.findIndex((x) => v.test(x)); return i > 0 ? [w[i], ...w.slice(0, i), ...w.slice(i + 1)].join(" ") : s; };
 /** What a sentence tells KEO Studio to do, if it knows how. */
 export function job(raw: string): Job | null {
   if (!project()) return null;
   raw = plainAsk(raw); const t = words(raw); if (t && !/^(animation|effect|style|behind|follow)/i.test(t)) return { name: `Add the text “${t.slice(0, 40)}”`, undo: true, run: async () => { const had = app().lib?.texts.find((x) => x.id === "plain"), v = await edit([{ operation: "add_text", start: now(), duration: Math.max(1, Math.round(rate() * (app().settings.title_seconds ?? 4))), text: { ...(had?.text ?? {}), content: t } }], "Add text"); const id = v?.created?.at(-1); if (id) put({ sel: [id], right: "props", rightOpen: true, clipTab: "text" }); } };
-  const s = plainly(raw), turned = verbFirst(s); for (const x of s === turned ? [s] : [s, turned]) for (const [r, f] of RULES) if (r.test(x)) { const j = f(x, raw); if (j) return j; }
+  const s = plainly(raw), turned = verbFirst(s), ear = sound(s) ?? sound(turned) ?? (/^(music|sound)$/.test(s) && s !== raw.toLowerCase() ? sound("add " + s) : null); if (ear) return ear;
+  for (const x of s === turned ? [s] : [s, turned]) for (const [r, f] of RULES) if (r.test(x)) { const j = f(x, raw); if (j) return j; }
   if (/^(?:make|turn|convert|change)\b.*\bblack\s*(?:and|&|n)?\s*white\b/i.test(raw)) { const l = inLibrary("black & white").filter((x) => x.kind === "effect" && /black.*white/i.test(x.name)); if (l.length) return add(l[0]); }
   // "Add glitch", "put a snow effect on it": a thing of the library, when the name fits.
+  const shelf = sound(s, false); if (shelf) return shelf;
   const m = /^(?:add|put|apply|use|give)\b\s*(.+)$/.exec(s); if (m) { const l = inLibrary(m[1], true); if (l.length) return add(l[0]); }
   return null;
 }
-const ABOUT: [RegExp, string][] = [[/smaller|bigger|^Size|frame$/i, "Make a clip smaller or bigger"], [/^Split|^Trim/, "Split a clip"], [/^Go to|^Play$|^Pause/, "Move around in the timeline"], [/timeline/, "Zoom the timeline"], [/^Speed/, "Speed and slow motion"], [/backwards/, "Play a clip backwards"], [/louder|quieter|volume|Mute|Fade|sound on/i, "Volume and fades"], [/^Turn|Flip|Mirror/, "Rotate or flip a clip"], [/middle/, "Put a clip in the middle or at a side"], [/Opacity/, "Blend modes and opacity"], [/^Delete/, "Delete a clip and close the gap"], [/^Select/, "Select one clip or many"], [/text “/, "Add plain text"], [/project \d/, "Frame shape"], [/Undo|Redo/, "Undo a mistake"], [/^Save/, "Save and open projects"], [/Clean/, "Clean up a voice"], [/colours/, "Change the colours of a clip"], [/^Remove the background/, "Remove a background"], [/Import/, "Import files"], [/Open Export$/, "Export the video"], [/copy behind/, "Behind a clip that does not fill the frame"], [/^Add /, "Add an effect"]];
+const ABOUT: [RegExp, string][] = [[/smaller|bigger|^Size|frame$/i, "Make a clip smaller or bigger"], [/^Split|^Trim/, "Split a clip"], [/^Go to|^Play$|^Pause/, "Move around in the timeline"], [/timeline/, "Zoom the timeline"], [/^Speed/, "Speed and slow motion"], [/backwards/, "Play a clip backwards"], [/louder|quieter|volume|Mute|Fade|sound on/i, "Volume and fades"], [/^Turn|Flip|Mirror/, "Rotate or flip a clip"], [/middle/, "Put a clip in the middle or at a side"], [/Opacity/, "Blend modes and opacity"], [/^Delete/, "Delete a clip and close the gap"], [/^Select/, "Select one clip or many"], [/^Add (music|the sound)|^Open Audio/, "Add music"], [/text “/, "Add plain text"], [/project \d/, "Frame shape"], [/Undo|Redo/, "Undo a mistake"], [/^Save/, "Save and open projects"], [/Clean/, "Clean up a voice"], [/colours/, "Change the colours of a clip"], [/^Remove the background/, "Remove a background"], [/Import/, "Import files"], [/Open Export$/, "Export the video"], [/copy behind/, "Behind a clip that does not fill the frame"], [/^Add /, "Add an effect"]];
 /** The page of the guide book a job belongs to. */
 export const aboutJob = (j: Job) => ABOUT.find(([r]) => r.test(j.name))?.[1];
 /** What is worth doing next, judged by the open project and what is selected. */

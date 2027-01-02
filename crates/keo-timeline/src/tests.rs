@@ -298,6 +298,31 @@ fn nothing_is_covered_when_a_clip_goes_above() {
     let (q, o) = apply(&p, &[EditCommand::AddSolid { start: 10, duration: 30, track_id: Some(v1.clone()), color: "#ff0000".into() }]).unwrap();
     assert_eq!(len(&q, &a), Some((0, 60))); assert!(at(&q, &o.created[0]) > at(&q, &a));
 }
+/// Trying one movement after another gives the same as choosing the last one straight away.
+#[test]
+fn trying_3d_moves_does_not_drift() {
+    let all = ["push_in","pull_out","truck_left","truck_right","lift_up","lower_down","glide_left","glide_right","orbit_left","orbit_right","arc_reveal","spiral_in","spiral_out","pendulum","swing","roll","crane_up","crane_down","crane_reveal","ground_rise","overhead","drone","fly_in","fly_out","fly_through","vertigo","vertigo_out","focus_pull","focus_away","suspense","dutch_push","handheld","walk","float","whip_turn","quake"];
+    let run = |q: &mut Project, v: serde_json::Value| { let c: EditCommand = serde_json::from_value(v).unwrap(); let (n, o) = apply(q, &[c]).unwrap(); *q = n; o.created };
+    for camera in [true, false] {
+        let mut start = project();
+        let id = if camera { run(&mut start, serde_json::json!({"operation":"add_camera","start":0,"duration":60})) } else { run(&mut start, serde_json::json!({"operation":"add_solid","start":0,"duration":60,"color":"#ff0000"})) }.last().unwrap().clone();
+        for (k, v) in [("x", 40.0), ("z", 120.0), ("rotation", 7.0)] { run(&mut start, serde_json::json!({"operation":"set_property","clip_id":id,"property":format!("transform.{k}"),"value":v})); }
+        let go = |q: &mut Project, m: &str| run(q, serde_json::json!({"operation":"animate_3d","clip_id":id,"movement":m,"amount":0.4}));
+        let look = |q: &Project| { let c = q.sequences[0].tracks.iter().flat_map(|t| &t.clips).find(|c| c.id == id).unwrap().clone(); (serde_json::to_value(&c.transform).unwrap(), serde_json::to_value(&c.camera).unwrap()) };
+        let list: Vec<&str> = all.iter().copied().filter(|m| camera || !(m.starts_with("vertigo") || m.starts_with("focus"))).collect();
+        let mut tried = start.clone();
+        for m in list.iter().chain(list.iter().rev()).chain(["fly_in", "fly_in", "fly_in"].iter()) {
+            let mut once = start.clone(); go(&mut once, m); go(&mut tried, m);
+            assert_eq!(look(&once), look(&tried), "{m}, camera {camera}");
+        }
+    }
+    // A camera that 0.17.0 moved comes back too.
+    let mut q = project(); let far = camera_distance(q.settings.width as f64, q.settings.height as f64);
+    let id = run(&mut q, serde_json::json!({"operation":"add_camera","start":0,"duration":60})).last().unwrap().clone();
+    run(&mut q, serde_json::json!({"operation":"set_keyframes","clip_id":id,"property":"transform.z","keyframes":[{"frame":0,"value":-far},{"frame":59,"value":0.0}]}));
+    run(&mut q, serde_json::json!({"operation":"animate_3d","clip_id":id,"movement":"fly_in","amount":0.4}));
+    let c = q.sequences[0].tracks.iter().flat_map(|t| &t.clips).find(|c| c.id == id).unwrap(); assert_eq!(c.transform.z.at(59.0), 0.0);
+}
 #[test]
 fn camera_shots_join_without_a_jump() {
     let p = project();

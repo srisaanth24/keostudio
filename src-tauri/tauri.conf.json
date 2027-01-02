@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "KEO Studio", "version": "0.17.0", "identifier": "studio.keo.desktop",
+  "productName": "KEO Studio", "version": "0.17.2", "identifier": "studio.keo.desktop",
   "build": { "frontendDist": "../ui/dist", "devUrl": "http://localhost:7421", "beforeBuildCommand": "npm run build", "beforeDevCommand": "npm run dev" },
   "app": {
     "windows": [{ "label": "main", "title": "KEO Studio", "width": 1440, "height": 860, "minWidth": 1024, "minHeight": 600, "center": true, "backgroundColor": "#161616", "theme": "Dark" }],
     "security": { "csp": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'" }
   },
-  "plugins": { "updater": { "endpoints": ["https://github.com/srisaanth24/keostudio/releases/latest/download/latest.json"], "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGRDM0NkI0MTY4NTE5NzcKUldSM0dZVVd0RWJUWHdhc1lCM3JibWk4QVZzc0s1RzJCWDNxL0xvcXNUemVDZnFRMlhXUndMRTcK", "requireSignedVersion": true, "windows": { "installMode": "passive" } } },
+  "plugins": { "updater": { "endpoints": ["https://github.com/srisaanth24/keostudiobetaprogram/releases/latest/download/latest.json"], "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGRDM0NkI0MTY4NTE5NzcKUldSM0dZVVd0RWJUWHdhc1lCM3JibWk4QVZzc0s1RzJCWDNxL0xvcXNUemVDZnFRMlhXUndMRTcK", "requireSignedVersion": true, "windows": { "installMode": "passive" } } },
   "bundle": {
     "active": true, "createUpdaterArtifacts": true, "targets": ["app"], "category": "Video", "publisher": "KEO Library", "copyright": "© 2026 KEO Library. All rights reserved.", "shortDescription": "AI-powered video editor",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],

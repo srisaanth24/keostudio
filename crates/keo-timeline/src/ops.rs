@@ -342,8 +342,20 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
             let near = if cam { 1.0 } else { -1.0 };
             let side = if cam { 1.0 } else { -1.0 };
             let old = c.transform.clone();
-            let base = (old.x.at(0.0), old.y.at(0.0), old.z.at(0.0));
-            let mut t = Transform { x: Param::from(base.0), y: Param::from(base.1), z: Param::from(base.2), rotation_x: 0.0.into(), rotation_y: 0.0.into(), rotation: old.rotation.at(0.0).into(), ..old };
+            // Where the clip rests without its movement. A ready movement keeps that place in `value`, or trying one after another would carry it further away each time.
+            let rest = |q: &Param| match (q.keyframes.first(), q.keyframes.last()) {
+                (Some(a), Some(b)) if cam && b.value == 0.0 && a.value == q.value => 0.0, // Moved by a version that did not keep it.
+                _ => q.value,
+            };
+            let base = (rest(&old.x), rest(&old.y), rest(&old.z));
+            let roll = rest(&old.rotation);
+            // Another movement also takes back what the last one did to the lens and the focus. Keyframes made by hand stay.
+            if let Some(k) = c.camera.as_mut().filter(|_| from.is_none_or(|f| f <= 0)) {
+                let made = |q: &Param, v: f64| q.keyframes.len() == 2 && q.keyframes.iter().any(|k| (k.value - v).abs() < 1e-6);
+                if made(&k.lens, 50.0) { k.lens = 50.0.into(); }
+                if made(&k.focus, far * 0.75) { k.focus = 0.0.into(); k.blur = 0.0.into(); }
+            }
+            let mut t = Transform { x: Param::from(base.0), y: Param::from(base.1), z: Param::from(base.2), rotation_x: 0.0.into(), rotation_y: 0.0.into(), rotation: roll.into(), ..old };
             let (turn, tilt) = (a * 60.0, a * 40.0);
             use Move3d::*;
             match movement {
@@ -419,6 +431,7 @@ fn run(p: &mut Project, cmd: &EditCommand) -> Result<Outcome> {
                 DutchPush => { t.rotation = key(0.0, a * 34.0); t.z = key(base.2, base.2 + near * far * a * 0.45); t.rotation_y = key(0.0, -turn * 0.3); }
             }
             if let Some((at, n)) = joined.filter(|_| from.is_some_and(|f| f > 0)) { join(&mut t, &whole.0, at, n, c.duration, |t| [&mut t.x, &mut t.y, &mut t.z, &mut t.rotation_x, &mut t.rotation_y, &mut t.rotation]); if let (Some(k), Some(o)) = (&mut c.camera, &whole.1) { join(k, o, at, n, c.duration, |k| [&mut k.lens, &mut k.focus, &mut k.blur]); for f in &mut k.lens.keyframes { f.value = f.value.clamp(12.0, 200.0); } } }
+            for (q, v) in [(&mut t.x, base.0), (&mut t.y, base.1), (&mut t.z, base.2), (&mut t.rotation_x, 0.0), (&mut t.rotation_y, 0.0), (&mut t.rotation, roll)] { q.value = v; }
             c.transform = t;
         }
         RemoveClips { clip_ids, ripple: r } => {

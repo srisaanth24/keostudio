@@ -1,6 +1,6 @@
 # KEO Studio guide book
 
-For version 0.17.0. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
+For version 0.17.2. This is the same guide as under Help in the app, and what Ask KEO answers from. Keys are written for the Mac; on Windows use Ctrl for ⌘, Shift for ⇧ and Alt for ⌥. As a PDF: [Mac](KEO-Studio-Guide-Book-Mac.pdf), [Windows](KEO-Studio-Guide-Book-Windows.pdf).
 
 1. [Start here](#1-start-here)
 2. [The timeline](#2-the-timeline)
@@ -545,6 +545,7 @@ Puts music or a sound effect under the video.
 1. Open Audio and press the round button to listen.
 2. Click a sound to add it at the playhead, or import your own file.
 3. Lower it with the line on the clip, or under Volume.
+4. Or tell Ask KEO: add music, add sad music, add a whoosh sound.
 
 ### Lower the music while someone talks
 

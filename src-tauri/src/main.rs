@@ -30,11 +30,11 @@ fn open_media(path: String) -> Result<(), String> {
     c.arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 /// Pages the interface may open in the browser.
-const SITES: [&str; 4] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/", "https://github.com/srisaanth24/keostudio/"];
+const SITES: [&str; 4] = ["https://platform.claude.com/", "https://platform.openai.com/", "https://ffmpeg.org/", "https://github.com/srisaanth24/keostudiobetaprogram/"];
 #[tauri::command]
 fn link(url: String) -> Result<(), String> {
     // A new report carries a title and a text, which need the sign between them.
-    let report = url.starts_with("https://github.com/srisaanth24/keostudio/issues/new?");
+    let report = url.starts_with("https://github.com/srisaanth24/keostudiobetaprogram/issues/new?");
     if url.len() > 7000 || !SITES.iter().any(|s| url.starts_with(s)) || url.contains(['"', ' ', '|', '^', '\n']) || (url.contains('&') && !report) { return Err("That link is not allowed".into()); }
     let mut c = if cfg!(target_os = "macos") { Command::new("/usr/bin/open") } else if cfg!(windows) { let mut c = Command::new("rundll32"); c.arg("url.dll,FileProtocolHandler"); c } else { Command::new("xdg-open") };
     c.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())

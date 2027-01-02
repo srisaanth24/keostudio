@@ -10,10 +10,10 @@
 
 | Computer | Installer | Needs |
 |---|---|---|
-| **Mac** | [KEO-Studio-0.17.0-Mac.dmg](https://github.com/srisaanth24/keostudio/releases/download/v0.17.0/KEO-Studio-0.17.0-Mac.dmg) (about 674 MB) | Apple silicon (M1 or newer), macOS 12 or later |
-| **Windows** | [KEO-Studio-0.17.0-Windows-Setup.exe](https://github.com/srisaanth24/keostudio/releases/download/v0.17.0/KEO-Studio-0.17.0-Windows-Setup.exe) (about 674 MB) | 64-bit Windows 10 or 11 |
+| **Mac** | [KEO-Studio-0.17.2-Mac.dmg](https://github.com/srisaanth24/keostudiobetaprogram/releases/download/v0.17.2/KEO-Studio-0.17.2-Mac.dmg) (about 674 MB) | Apple silicon (M1 or newer), macOS 12 or later |
+| **Windows** | [KEO-Studio-0.17.2-Windows-Setup.exe](https://github.com/srisaanth24/keostudiobetaprogram/releases/download/v0.17.2/KEO-Studio-0.17.2-Windows-Setup.exe) (about 674 MB) | 64-bit Windows 10 or 11 |
 
-All versions are on the [Releases page](https://github.com/srisaanth24/keostudio/releases).
+All versions are on the [Releases page](https://github.com/srisaanth24/keostudiobetaprogram/releases).
 
 ## Install
 

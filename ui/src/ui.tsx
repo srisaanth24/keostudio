@@ -61,9 +61,13 @@ export function Color({ value, onChange, label, clearable }: { value: string | n
 }
 function Hex({ value, onChange, label }: { value: string | null; onChange: (v: string) => void; label: string }) { const [t, set] = useState<string | null>(null); return <input className="num hex" aria-label={`${label} hex`} value={t ?? value ?? "None"} onFocus={(e) => { set(value ?? "#ffffff"); e.target.select(); }} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => { if (t && /^#?[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t)) onChange(t.startsWith("#") ? t : "#" + t); set(null); }} />; }
 export function Text({ value, onCommit, label, area, placeholder, type = "text", live: onLive }: { value: string; onCommit: (v: string) => void; label: string; area?: boolean; placeholder?: string; type?: string; live?: (v: string) => void }) {
-  const [t, set] = useState(value);
-  useEffect(() => set(value), [value]);
-  const p = { value: t, "aria-label": label, placeholder, className: "text", spellCheck: false, onChange: (e: any) => { set(e.target.value); onLive?.(e.target.value); }, onBlur: () => t !== value && onCommit(t) };
+  const [t, set] = useState(value), sent = useRef<string[]>([]), typed = useRef(0);
+  // While someone types, answers to earlier letters arrive late. Those must not replace the newer words in the box.
+  useEffect(() => {
+    const i = sent.current.indexOf(value), late = i >= 0 && i < sent.current.length - 1 && performance.now() - typed.current < 3000;
+    sent.current = i < 0 ? [] : sent.current.slice(i + 1); if (!late) set(value);
+  }, [value]);
+  const p = { value: t, "aria-label": label, placeholder, className: "text", spellCheck: false, onChange: (e: any) => { set(e.target.value); if (onLive) { typed.current = performance.now(); sent.current.push(e.target.value); onLive(e.target.value); } }, onBlur: () => t !== value && onCommit(t) };
   return area ? <textarea rows={3} {...p} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") e.currentTarget.blur(); }} /> : <input type={type} {...p} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} />;
 }
 /** How a moving preview is played: what kind of thing it shows decides its speed and the frame it rests on. */
